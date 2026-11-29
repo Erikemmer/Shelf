@@ -699,7 +699,8 @@ final class LibraryModel {
         selectedBookID = visible[next].id
     }
 
-    /// Walks the book folders and notes which have a cover file.
+    /// Walks the book folders and notes which have a cover file, putting back
+    /// any cover an interrupted swap left in its hidden holder.
     ///
     /// Off the main actor, because it is one or two `stat` calls per book and a
     /// library can hold thousands. Called from `reload`, before the totals and
@@ -710,8 +711,12 @@ final class LibraryModel {
             return
         }
         let books = entries
+        // The same walk, and now also the one place a cover a crash stranded
+        // mid-swap comes back: a folder with no cover gets one directory
+        // listing, a folder with one costs what it always did
+        // (`CoverReplacement.scan`, ADR 0020 addendum).
         coversOnDisk = await Task.detached(priority: .utility) {
-            CoverFile.booksWithACover(in: root, entries: books)
+            CoverReplacement.scan(root: root, entries: books).withCover
         }.value
     }
 

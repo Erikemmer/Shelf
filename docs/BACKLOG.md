@@ -1182,8 +1182,11 @@ as it was.
       (10 October 2026). `Commit.wrote` carries `leftBehind`, the inspector
       says so; `recoverAsides` restores or re-trashes `.shelf-cover-aside-*`
       on the next replace; failure branches tested.
-- [ ] Run `recoverAsides` when a book is selected or a library opens, so a
-      book a crash left without a cover is restored without a replace.
+- [x] Run `recoverAsides` when a library opens, so a book a crash left without
+      a cover is restored without a replace (29 November 2026): inside the
+      existing cover walk, coverless folders only (`CoverReplacement.scan`,
+      ADR 0020 addendum). A covered folder with a leftover holder is still
+      only retried on the next replace; no selection hook.
 - [x] **`FileManager.trashItem` fails reproducibly inside the `swift test`
       runner process, not in `shelf-tool` or the app.** Confirmed with two
       standalone `swift` scripts that ran the identical write-then-trash
