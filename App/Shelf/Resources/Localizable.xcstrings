@@ -5846,6 +5846,40 @@
         }
       }
     },
+    "Different values": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschiedene Werte"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Different values"
+          }
+        }
+      }
+    },
+    "applies to all selected books, ⏎ or clicking away saves": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gilt für alle gewählten Bücher, ⏎ oder Wegklicken speichert"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "applies to all selected books, ⏎ or clicking away saves"
+          }
+        }
+      }
+    },
     "Mixed": {
       "extractionState": "manual",
       "localizations": {
@@ -7689,19 +7723,19 @@
         }
       }
     },
-    "Rating, read status, tags and shelves apply to all of them.": {
+    "Rating, read status, tags, shelves, publisher, language and date apply to all of them.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bewertung, Gelesen-Status, Schlagwörter und Regale gelten für alle."
+            "value": "Bewertung, Gelesen-Status, Schlagwörter, Regale, Verlag, Sprache und Datum gelten für alle."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rating, read status, tags and shelves apply to all of them."
+            "value": "Rating, read status, tags, shelves, publisher, language and date apply to all of them."
           }
         }
       }
