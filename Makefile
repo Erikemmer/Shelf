@@ -33,9 +33,17 @@ bootstrap: ## First-time setup on a Mac: check Xcode, install XcodeGen, run test
 	open Shelf.xcodeproj
 	@echo "✅ Bootstrap done – press ⌘R in Xcode to run Shelf."
 
-test: ## Run ShelfCore unit tests (macOS and Linux), then the app-side tests (macOS only, docs/adr/0023-…)
+# The app-side half needs xcodebuild. Where there is none (Linux, the CI
+# container) it is skipped with a loud line; on a Mac nothing is ever skipped
+# silently: Darwin always goes on to test-app, and a Mac without xcodebuild
+# fails there, as before.
+test: ## Run ShelfCore unit tests, then the app-side tests where xcodebuild exists (docs/adr/0023-…)
 	swift test --scratch-path $(SCRATCH)
-	$(MAKE) test-app
+	@if [ "$$(uname -s)" = "Darwin" ] || command -v xcodebuild >/dev/null 2>&1; then \
+		$(MAKE) test-app; \
+	else \
+		echo "make test: SKIPPED the app-side tests (ShelfAppTests) – no xcodebuild on this platform ($$(uname -s)). Only ShelfCore was tested; run 'make test' on a Mac for the rest."; \
+	fi
 
 test-core: ## Run only the ShelfCore unit tests
 	swift test --scratch-path $(SCRATCH)
@@ -52,6 +60,7 @@ lint: ## Check formatting with swift-format, and that no script can start Shelf 
 	swift format lint --recursive --strict Sources Tests App
 	Scripts/check-shelf-guard.sh
 	Scripts/check-current-app-guard.sh
+	Scripts/test-current-shelf-app.sh
 	Scripts/check-screen-awake-guard.sh
 	Scripts/check-array-guard.sh
 
@@ -60,7 +69,6 @@ format: ## Reformat sources in place
 
 project: ## Generate Shelf.xcodeproj from project.yml (needs: brew install xcodegen)
 	xcodegen generate
-	Scripts/test-current-shelf-app.sh
 
 app: project ## Build the macOS app, Release (needs Xcode) – this is what gets started
 	@# Signs with a Developer ID if the keychain has one (SHELF_ADHOC=1 to not),
