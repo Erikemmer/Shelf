@@ -3,6 +3,18 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## CI — the app-side tests run on every PR; `make test` no longer fails on Linux · 29 November 2026
+
+`.github/workflows/ci.yml`, job `app-macos`: a step runs `xcodebuild test
+-only-testing:ShelfAppTests` (the command of `make test-app`) after the project
+is generated. First run on the PR, Xcode 16.4 on `macos-15`: "Executed 11 tests,
+with 0 failures" — all eleven `CoverImage` tests, HEIC/TIFF ones included, pass
+there as on the Mac (Xcode 27.2). `make test` now runs `make test-app` only on
+Darwin or where `xcodebuild` is found; elsewhere it prints `make test: SKIPPED
+the app-side tests …` after `swift test`. On a Mac it never skips. Not verified:
+the Linux branch of the recipe was run as its shell snippet with a faked `uname`
+and an empty `PATH`, not on a real Linux box. ADR 0023 has an addendum.
+
 ## Fix — `make smoke` and the screenshot scripts check their own working tree's build · 29 November 2026
 
 `find_current_shelf_app` (`Scripts/current-shelf-app.sh`) chose among every

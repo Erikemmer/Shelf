@@ -224,7 +224,7 @@ split between the core and the window is the same one `EmptiedFolder` has from
 **`ShelfAppTests`** (`App/ShelfTests/`) is the project's one app-side test
 target, added for this pair: an unhosted bundle that compiles `CoverImage.swift`
 and `Strings.swift` into itself, so no app and no window start
-(`docs/adr/0023-…`). `make test` runs it after `swift test`; Linux CI does not.
+(`docs/adr/0023-…`). `make test` runs it after `swift test` where `xcodebuild` exists (on a platform without it the step is skipped with a SKIPPED line, never silently on a Mac); the `app-macos` CI job runs it too.
 
 The core never opens an image. It knows a magic number (`CoverFile`) and a
 ceiling (`CoverImageRule.maxEdgePixels`, 1 600 px, which is 1.6× the largest
