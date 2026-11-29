@@ -100,3 +100,30 @@ Named, because a deleted test is a claim nobody is checking any more:
   the old one come back, and find the replaced file in the Trash. That is the
   trade this ADR is making, and it is the trade every other editable field in
   Shelf already makes.
+
+## Addendum — 29 November 2026: a stranded cover comes back when the library opens
+
+`recoverAsides` ran only at the start of the next `replace` in the same
+folder, so a book a crash had left without a cover showed none until somebody
+set a new one. It now also runs from `CoverReplacement.scan`, which is the
+walk over the book folders `LibraryModel.refreshCoversOnDisk` already made at
+every open and reload (it replaced `CoverFile.booksWithACover` there).
+
+- **Where, and why not elsewhere.** Opening a library reads the index and
+  walks no folders; the only per-folder pass is "does this book have a cover".
+  A book a crash left coverless is exactly one for which that answer is *no*,
+  so only coverless folders pay one directory listing, and covered folders cost
+  what they cost before. A second full walk, or a hook on selection, was not
+  needed for the case that matters (the missing cover).
+- **Deliberately not covered.** A folder that *has* a cover and a leftover holder
+  (the Trash refused after a finished swap) is not visited on open: the book is
+  right, the holder is clutter, and finding it takes a listing of every folder.
+  The next `replace` there still re-offers it to the Trash.
+- **The rule holds.** The scan only renames pictures inside the book folder
+  back to their own names, never over an existing file, never `removeItem` on a
+  picture; the Trash is not asked at all in the coverless state. What cannot
+  be moved back stays in its holder (`Scan.leftBehind`).
+- **Generation and cache.** The crashed swap had already written the bumped
+  generation to the OPF (`commit` writes it first), so the restored old cover is
+  read under a key that never held a picture; the loader does not cache a
+  missing cover. Nothing to reset.

@@ -3,6 +3,36 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — a book a crash left without a cover gets it back when the library opens · 29 November 2026
+
+`CoverReplacement.replace` moves the old cover into a hidden
+`.shelf-cover-aside-*` folder, puts the new one in, then trashes the old one.
+A process dying between the two renames left the book without a cover, and
+`recoverAsides` only ran at the start of the *next replace* in that folder. It
+now also runs from the walk `LibraryModel.refreshCoversOnDisk` already made at
+every open and reload: `CoverReplacement.scan` replaces
+`CoverFile.booksWithACover` there, answers the same question, and for a folder
+with **no** cover also lists it once and renames stranded pictures back to
+their own names (never over an existing file, never `removeItem`, the Trash is
+not asked). Folders that have a cover are not listed. Not done on purpose: a
+folder with a cover *and* a leftover holder (Trash refused) is still only
+retried on the next replace. ADR 0020 has an addendum; `docs/BACKLOG.md`'s item
+is ticked. Eight tests in `CoverRecoveryTests`: crash state restored and found
+by the grid check, every picture of a holder going back, covered folder left alone, covered state re-offered to the
+Trash, unmovable picture stays and is reported, refusing Trash keeps
+everything, clean folders untouched, same answer as before when nothing is
+stranded.
+
+Measured (Mac of this session, release build, `shelf-tool import` of 4 996
+synthetic EPUBs into `~/Library/Caches/Shelf/synthetic-cover-recover-lib`,
+median of 15 alternating runs, warm file cache, run inside the test process):
+walk before / after — all books as generated (96 of 4 996 coverless):
+123 ms / 140 ms; with 10 % of books made coverless (586): 139 ms / 222 ms. So
+about 0.15–0.2 ms per coverless folder and nothing for a folder with a cover;
+the walk is off the main actor (`.utility`). Not measured: a cold file cache,
+the window's open time end to end, an HDD or a network volume, and a real
+process death between the two renames (only the resulting state is tested).
+
 ## Test — the first app-side test target covers `CoverImage` · 11 November 2026
 
 `ShelfAppTests` (`project.yml`, `App/ShelfTests/`): an unhosted unit-test
