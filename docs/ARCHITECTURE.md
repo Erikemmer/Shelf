@@ -400,6 +400,15 @@ What "the same value" and "Mixed" mean across a selection is `AcrossBooks`, in
 the core, because a tag on *every* book and a tag on *some* of them are
 different things and drawing them alike loses work.
 
+Text fields follow the same shape for three fields only — publisher, language
+and date (`BookField.isEditableAcrossSelection`). `BookField.applyAcross` asks
+`apply` once per book, so a date and a language go through the single-book
+checks; a bad value is refused for every book, a field left empty over
+*different* values changes nothing, and an empty field over a *shared* value
+clears it everywhere. `LibraryModel.commit` hands the changed books to `edit`,
+which gives one undo step. Title, authors, series and description are still
+refused there.
+
 ## Reading a format
 
 ```

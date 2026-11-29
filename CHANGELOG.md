@@ -3,6 +3,31 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Feature — publisher, language and date across a selection · 29 November 2026
+
+With several books selected, **Publisher, Language and Published** can be set
+for all of them at once (backlog, "What 2c deliberately did not do"). Title,
+authors, series and description stay read-only: a title typed once into twelve
+books is a mistake with twelve copies.
+
+- **Shows:** the value when every selected book has it; otherwise an empty
+  field whose placeholder reads "Different values" / "Verschiedene Werte".
+- **Writes** only when the field is finished (⏎ or focus loss), one
+  `metadata.opf` and one index row per book that actually changes, one undo
+  step ("Publisher (12 books)"). Never a book file.
+- **Same rules as one book:** `BookField.applyAcross` asks `apply` once per
+  book, so the date parser and the trimming are the single-book ones. A bad
+  date is refused for every book. (There is no separate `LanguageCode` type in
+  the repo; the single-book rule for language is "trimmed", and so it is here.)
+- **Decision — clearing:** an empty field over *different* values does nothing
+  (it is empty because the books disagree, and focus loss would otherwise wipe
+  them); an empty field over a *shared* value clears it for all, which is a
+  deletion the person made.
+- Tests: `AcrossFieldEditTests` (12), including OPF written for two books with
+  the book files byte-for-byte unchanged. `Scripts/multi-fields-shot.sh`
+  photographs the selection in both languages. New strings in
+  `Localizable.xcstrings`; the selection header now names the three fields.
+
 ## Test — the first app-side test target covers `CoverImage` · 11 November 2026
 
 `ShelfAppTests` (`project.yml`, `App/ShelfTests/`): an unhosted unit-test
