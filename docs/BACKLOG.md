@@ -1443,6 +1443,21 @@ first (possibly stale) one discovery happened to pick; more than one match
 takes the newest and says so in one line. All twenty-one scripts call it.
 `docs/CHANGELOG.md`, Sprint 11, Aufräum-Sitzung Teil A.
 
+## Follow-up — the stamp proves the commit, not the working tree · done (29 November 2026)
+
+Two worktrees on the same commit each have a DerivedData root stamped with the
+same `HEAD`; `find_current_shelf_app` took the newest of them, so `make smoke`
+in one tree could measure the other's build (seen 11 November 2026: "2 built
+candidates are stamped with HEAD"). The stamp check itself stays. Added the
+working tree: DerivedData's own `info.plist` carries `WorkspacePath`, the
+`.xcodeproj` the root was made for, and a candidate counts only when that is
+this checkout's `Shelf.xcodeproj` (physical paths compared). Chosen over
+`xcodebuild -showBuildSettings` because that is a slow call per run and needs
+the project generated; the plist is a read. Foreign candidates are named on
+stderr with their workspace. `Scripts/test-current-shelf-app.sh` tests the rule
+on a fixture; the real measurement (two worktrees, one commit, two builds) is in
+`CHANGELOG.md`.
+
 ## Follow-up — the size the cover row left out · done
 
 Sprint 11, Schritt 3's own cover row (above) described a cover as "JPG,

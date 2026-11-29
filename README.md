@@ -84,7 +84,7 @@ after the first refused attempt.
 ## Everyday commands
 
 ```bash
-make test          # ShelfCore's tests — these run on Linux too
+make test          # ShelfCore's tests (Linux too; there the app-side tests are skipped with a notice)
 make lint          # swift-format, strict
 make format        # reformat in place
 make project       # regenerate Shelf.xcodeproj from project.yml
