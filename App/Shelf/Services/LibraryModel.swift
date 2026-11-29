@@ -1907,8 +1907,34 @@ final class LibraryModel {
         // written to twelve books is not an edit, it is a mistake with twelve
         // copies — so the inspector draws these read-only when several books
         // are selected, and this refuses them even if something else asks.
-        guard !hasMultipleSelection, let entry = selectedEntry else { return }
+        //
+        // Publisher, language and date are the exception (`isEditableAcrossSelection`):
+        // facts a batch of books really does share.
+        if hasMultipleSelection {
+            commitAcrossSelection(field, typed, undoManager: undoManager)
+            return
+        }
+        guard let entry = selectedEntry else { return }
         handle(field.apply(typed, to: entry.book), key: field.rawValue, entry: entry, undoManager: undoManager)
+    }
+
+    /// A finished field with several books selected: one write per changed
+    /// book, one undo step for all of them, nothing at all when the core says
+    /// the field was not really edited or any book refuses the value.
+    private func commitAcrossSelection(_ field: BookField, _ typed: String, undoManager: UndoManager?) {
+        let books = selectedEntries
+        switch field.applyAcross(typed, to: books.map(\.book)) {
+        case .unchanged:
+            if fieldRejection?.key == field.rawValue { fieldRejection = nil }
+        case .rejected(let why):
+            fieldRejection = FieldRejection(key: field.rawValue, message: Loc.message(for: why))
+        case .changed(let edited):
+            fieldRejection = nil
+            let byID = Dictionary(uniqueKeysWithValues: edited.map { ($0.id, $0) })
+            edit(books, actionName: Loc.core(field.label), undoManager: undoManager) { book in
+                if let new = byID[book.id] { book = new }
+            }
+        }
     }
 
     func commitIdentifier(scheme: String, value: String, undoManager: UndoManager?) {

@@ -424,6 +424,62 @@ extension BookField {
     }
 }
 
+/// What came of typing into a field across a selection.
+public enum AcrossFieldOutcome: Equatable, Sendable {
+    /// The books that actually change, already edited. A book that already
+    /// shows the value is not in the list, so it is not rewritten.
+    case changed([Book])
+    case unchanged
+    /// Nothing is written for any book.
+    case rejected(BookFieldRejection)
+}
+
+extension BookField {
+    /// The three fields that may be typed once and written to every selected
+    /// book: facts a batch of books really does share.
+    ///
+    /// Title, authors, series and description stay one book at a time. "A title
+    /// typed once into twelve books is a mistake with twelve copies" (BACKLOG,
+    /// 2c). The series index is a position within *one* series and means
+    /// nothing in common.
+    public var isEditableAcrossSelection: Bool {
+        switch self {
+        case .publisher, .published, .language: return true
+        case .title, .authors, .seriesName, .seriesIndex, .description: return false
+        }
+    }
+
+    /// Applies what was typed to every book of a selection.
+    ///
+    /// `apply` asked once per book, so a date and a language go through exactly
+    /// the checks and the normalisation the single field has and there is no
+    /// second rulebook. Three rules are specific to a selection:
+    ///
+    /// - **A field left empty over different values does nothing.** It is empty
+    ///   because the books disagree, not because somebody asked for it to be
+    ///   cleared; committing it on focus loss would otherwise wipe three
+    ///   different publishers just by clicking past them.
+    /// - **Clearing a *shared* value clears it everywhere.** There the empty
+    ///   field was a value the person deleted, which is a decision.
+    /// - **Rejected for one is rejected for all.** A date that does not parse
+    ///   is not written to the books it happens to be harmless for.
+    public func applyAcross(_ typed: String, to books: [Book]) -> AcrossFieldOutcome {
+        guard isEditableAcrossSelection, !books.isEmpty else { return .unchanged }
+        let value = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.isEmpty, sharedText(across: books) == nil { return .unchanged }
+
+        var changed: [Book] = []
+        for book in books {
+            switch apply(value, to: book) {
+            case .changed(let edited): changed.append(edited)
+            case .unchanged: continue
+            case .rejected(let why): return .rejected(why)
+            }
+        }
+        return changed.isEmpty ? .unchanged : .changed(changed)
+    }
+}
+
 /// What a handful of books have in common, for an inspector showing several at
 /// once.
 ///

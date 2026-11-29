@@ -120,7 +120,7 @@ struct InspectorView: View {
                 Text(Loc.count("%lld books selected", model.selection.count))
                     .font(.callout)
                     .foregroundStyle(Slate.accent)
-                Text(Loc.string("Rating, read status, tags and shelves apply to all of them."))
+                Text(Self.appliesToAll)
                     .font(.caption2)
                     .foregroundStyle(Slate.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -136,6 +136,12 @@ struct InspectorView: View {
     /// publisher", which is a different fact — and it is the one that would
     /// invite somebody to fill it in.
     private static let mixed = Loc.string("Mixed")
+
+    /// What an editable field over several books shows while they disagree.
+    private static let appliesToAll = Loc.string(
+        "Rating, read status, tags, shelves, publisher, language and date apply to all of them.")
+
+    private static let differentValues = Loc.string("Different values")
 
     // MARK: Cover
 
@@ -814,11 +820,36 @@ struct InspectorView: View {
     /// A named row in the Details block.
     @ViewBuilder
     private func row(_ which: BookField, of entry: LibraryEntry) -> some View {
-        if model.hasMultipleSelection {
+        if model.hasMultipleSelection, !which.isEditableAcrossSelection {
             lockedRow(which)
+        } else if model.hasMultipleSelection {
+            editableAcrossRow(which)
         } else {
             editableRow(which, of: entry)
         }
+    }
+
+    /// Publisher, language or date across a selection.
+    ///
+    /// The value when the books agree; when they differ the field is empty and
+    /// its placeholder says so, and it stays empty until somebody types. The
+    /// write happens only when the field is finished, as for one book, and
+    /// `commit` ignores an untouched field — clicking through twelve books'
+    /// publishers writes nothing. Clearing a shared value clears it for all.
+    private func editableAcrossRow(_ which: BookField) -> some View {
+        let shared = model.sharedText(which)
+        return VStack(alignment: .leading, spacing: 2) {
+            SlateEditableRow(
+                name: Loc.core(which.label), value: shared ?? "",
+                placeholder: shared == nil ? Self.differentValues : Loc.core(which.placeholder),
+                help: Self.help(
+                    for: which, ending: Loc.string("applies to all selected books, ⏎ or clicking away saves"))
+            ) { model.commit(which, $0, undoManager: undoManager) }
+            note(for: which.rawValue)
+        }
+        // A new selection is a new field: without this the box would keep what
+        // was typed into the previous one.
+        .id("\(which.rawValue)-\(model.selection.hashValue)")
     }
 
     private func editableRow(_ which: BookField, of entry: LibraryEntry) -> some View {
