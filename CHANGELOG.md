@@ -29,6 +29,12 @@ runs in. A same-commit build from another tree is listed on stderr as foreign
 and never chosen. The stamp check stays; `SMOKE_APP`/`SHOT_APP` still override.
 `Scripts/test-current-shelf-app.sh` (in `make lint`) tests it against a fixture
 DerivedData: two trees, same commit, the other one newer — each picks its own.
+Measured on the dev Mac: this tree and a second worktree (`pruefkette-beleg`,
+detached at the same `68bac03`, removed afterwards) each ran `make app`; the two
+DerivedData roots both carried the stamp `68bac03`, their `WorkspacePath`s named
+the two different checkouts, and `find_current_shelf_app` run from each tree
+returned that tree's own bundle. Not measured: the old rule's wrong pick on that
+pair (it takes the newer of two equal stamps by mtime).
 
 ## Test — the first app-side test target covers `CoverImage` · 11 November 2026
 
