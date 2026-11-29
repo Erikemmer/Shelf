@@ -60,6 +60,7 @@ format: ## Reformat sources in place
 
 project: ## Generate Shelf.xcodeproj from project.yml (needs: brew install xcodegen)
 	xcodegen generate
+	Scripts/test-current-shelf-app.sh
 
 app: project ## Build the macOS app, Release (needs Xcode) – this is what gets started
 	@# Signs with a Developer ID if the keychain has one (SHELF_ADHOC=1 to not),

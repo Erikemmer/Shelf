@@ -3,6 +3,21 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — `make smoke` and the screenshot scripts check their own working tree's build · 29 November 2026
+
+`find_current_shelf_app` (`Scripts/current-shelf-app.sh`) chose among every
+`Shelf.app` under DerivedData that was stamped with `HEAD`. The stamp proves the
+commit, not the working tree: with two worktrees on one commit (measured
+11 November 2026: "2 built candidates are stamped with HEAD") `make smoke` could
+test the other tree's build, uncommitted changes included. A candidate now also
+has to come from this repository's own `Shelf.xcodeproj`: Xcode records the
+project a DerivedData root was made for as `WorkspacePath` in that root's
+`info.plist`, and the search compares it (physical paths) with the checkout it
+runs in. A same-commit build from another tree is listed on stderr as foreign
+and never chosen. The stamp check stays; `SMOKE_APP`/`SHOT_APP` still override.
+`Scripts/test-current-shelf-app.sh` (in `make lint`) tests it against a fixture
+DerivedData: two trees, same commit, the other one newer — each picks its own.
+
 ## Test — the first app-side test target covers `CoverImage` · 11 November 2026
 
 `ShelfAppTests` (`project.yml`, `App/ShelfTests/`): an unhosted unit-test
