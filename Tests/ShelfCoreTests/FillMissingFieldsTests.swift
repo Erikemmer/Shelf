@@ -229,19 +229,30 @@ struct FillMissingFieldsTests {
 
     @Test("Progress is reported once per book, in order")
     func progressReportedOncePerBook() async {
-        actor Recorder {
-            var seen: [(Int, Int)] = []
-            func record(_ done: Int, _ total: Int) { seen.append((done, total)) }
+        // The callback is synchronous, so record synchronously: spawning a
+        // `Task` per call and sleeping 50 ms for them to land made the order
+        // and the count depend on pool scheduling, which a loaded two- or
+        // three-core CI runner does not deliver in time (29 Nov 2026).
+        final class Recorder: @unchecked Sendable {
+            private let lock = NSLock()
+            private var storage: [(Int, Int)] = []
+            func record(_ done: Int, _ total: Int) {
+                lock.lock()
+                defer { lock.unlock() }
+                storage.append((done, total))
+            }
+            var seen: [(Int, Int)] {
+                lock.lock()
+                defer { lock.unlock() }
+                return storage
+            }
         }
         let recorder = Recorder()
         _ = await FillMissingFields.plan(
             over: [entry(title: "One", authors: []), entry(title: "Two", authors: [], number: 2)],
             fetcher: fetcher([]),
-            progress: { done, total in Task { await recorder.record(done, total) } })
-        // The callback itself is synchronous per book; give the recorder's
-        // tasks a moment to land before reading them back.
-        try? await Task.sleep(for: .milliseconds(50))
-        let seen = await recorder.seen
+            progress: { done, total in recorder.record(done, total) })
+        let seen = recorder.seen
         #expect(seen.map(\.0) == [1, 2])
         #expect(seen.map(\.1) == [2, 2])
     }
