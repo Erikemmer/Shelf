@@ -91,9 +91,12 @@ final class LibraryModel {
     /// The saved device whose sync sheet is currently open, if any.
     var syncingSavedDeviceID: UUID?
 
+    @ObservationIgnored private var isRestoringViewSettings = false
+
     /// Saves how the library is being looked at, without touching anything
     /// else in the descriptor.
     private func rememberView() {
+        guard !isRestoringViewSettings else { return }
         guard var descriptor, let library else { return }
         let settings = LibraryViewSettings(
             mode: viewMode,
@@ -472,10 +475,12 @@ final class LibraryModel {
             self.descriptor = descriptor
             // Before anything is read, so the first query is in the order the
             // library was left in rather than in the default one.
+            isRestoringViewSettings = true
             order = descriptor.view.order
             viewMode = descriptor.view.mode
             tableColumns = descriptor.view.tableColumns
             hiddenSidebarSections = Set(descriptor.view.hiddenSidebarSections)
+            isRestoringViewSettings = false
             savedDevices = descriptor.savedDevices
             self.index = index
             self.loader = loader
