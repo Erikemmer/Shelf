@@ -29,6 +29,8 @@ struct ContentView: View {
         // "My Library — Shelf" while one is open, plain "Shelf" before.
         .navigationTitle(model.library.map { "\($0.name) — Shelf" } ?? "Shelf")
         .toolbar { toolbarContent }
+        .toolbarBackground(Slate.panelBackground, for: .windowToolbar)
+        .toolbarBackground(.visible, for: .windowToolbar)
         .overlay(alignment: .top) { banners }
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
             FolderDrop.handle(providers, into: model)
@@ -122,6 +124,7 @@ struct ContentView: View {
                     .frame(width: Theme.inspectorWidth)
             }
         }
+        .clipped()
     }
 
     /// The middle column: the strip, and under it whichever view is chosen.
