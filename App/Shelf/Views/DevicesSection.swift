@@ -3,50 +3,199 @@ import SlateKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The sidebar's *Devices* section: what is plugged in, how much room is left
-/// on it, and how many of its books Shelf recognises (CONCEPT §8.1).
-///
-/// A device row is a **drop target**: dragging books onto it is one of the two
-/// ways to send them, ⌘⇧S being the other. It is not a filter — clicking it
-/// selects the device for the menu items rather than narrowing the grid, which
-/// is why this section is its own view instead of a sixth case in
-/// `SidebarView.rows(for:)`.
+/// The sidebar's *Devices* section: saved reader selections (for syncing via
+/// Calibre Wireless / KOReader or USB) plus currently connected devices.
 struct DevicesSection: View {
     @Environment(LibraryModel.self) private var model
 
+    @State private var isCreatingDevice = false
+    @State private var newDeviceName = ""
+    @State private var renamingDevice: SavedDevice?
+    @State private var renameDraft = ""
+    @State private var deletingDevice: SavedDevice?
+
     var body: some View {
         Group {
-            SlateSidebarSection(SidebarSection.devices.rawValue)
+            header
+            ForEach(model.savedDevices) { saved in
+                savedDeviceRow(for: saved)
+            }
             if model.devices.devices.isEmpty {
-                Text(SidebarSection.devices.emptyNote)
-                    .font(.caption2)
-                    .foregroundStyle(Slate.textSecondary)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 2)
+                if model.savedDevices.isEmpty {
+                    Text(SidebarSection.devices.emptyNote)
+                        .font(.caption2)
+                        .foregroundStyle(Slate.textSecondary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 2)
+                }
+                if let address = model.devices.wirelessAddressHint {
+                    Text("KOReader WLAN: \(address)")
+                        .font(.caption2)
+                        .foregroundStyle(Slate.textSecondary)
+                        .textSelection(.enabled)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 2)
+                }
             } else {
                 ForEach(model.devices.devices) { device in
                     row(for: device)
                 }
             }
         }
+        .alert(Loc.string("New Device"), isPresented: $isCreatingDevice) {
+            TextField(Loc.string("Device name"), text: $newDeviceName)
+            Button(Loc.string("Create")) {
+                model.createSavedDevice(name: newDeviceName)
+                newDeviceName = ""
+            }
+            Button(Loc.string("Cancel"), role: .cancel) { newDeviceName = "" }
+        } message: {
+            Text(Loc.string("Create a device to collect books and sync them over WLAN (KOReader) or USB."))
+        }
+        .alert(
+            renamingDevice.map { Loc.string("Rename “%@”", $0.name) } ?? "",
+            isPresented: Binding(
+                get: { renamingDevice != nil },
+                set: { if !$0 { renamingDevice = nil } })
+        ) {
+            TextField(Loc.string("Device name"), text: $renameDraft)
+            Button(Loc.string("Save")) {
+                if let dev = renamingDevice {
+                    model.renameSavedDevice(dev.id, to: renameDraft)
+                }
+                renamingDevice = nil
+            }
+            Button(Loc.string("Cancel"), role: .cancel) { renamingDevice = nil }
+        }
+        .confirmationDialog(
+            deletingDevice.map { Loc.string("Remove device “%@”?", $0.name) } ?? "",
+            isPresented: Binding(
+                get: { deletingDevice != nil },
+                set: { if !$0 { deletingDevice = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button(Loc.string("Remove Device"), role: .destructive) {
+                if let dev = deletingDevice { model.deleteSavedDevice(dev.id) }
+                deletingDevice = nil
+            }
+            Button(Loc.string("Cancel"), role: .cancel) { deletingDevice = nil }
+        } message: {
+            Text(Loc.string("The books stay in your library and on your reader. Only this saved device selection is removed."))
+        }
     }
+
+    private var header: some View {
+        HStack(spacing: 4) {
+            SlateSidebarSection(SidebarSection.devices.title)
+            Spacer(minLength: 0)
+            Button {
+                newDeviceName = "Kindle"
+                isCreatingDevice = true
+            } label: {
+                Image(systemName: "plus").font(.caption2)
+            }
+            .buttonStyle(.plain)
+            .focusable()
+            .foregroundStyle(Slate.textSecondary)
+            .help(Loc.string("New Device"))
+            .accessibilityLabel(Loc.string("New Device"))
+            .padding(.trailing, 12)
+        }
+    }
+
+    // MARK: Saved device row
+
+    private func savedDeviceRow(for saved: SavedDevice) -> some View {
+        let isConnected = model.devices.preferredSyncTarget != nil
+        let isActive = model.filter.savedDeviceID == saved.id
+        let bookCount = saved.bookIDs.count
+        let statusText = isConnected ? Loc.string("Connected") : Loc.string("Offline")
+
+        return SlateSidebarRow(
+            icon: isConnected ? "wifi" : "ipad.and.iphone",
+            count: bookCount,
+            isActive: isActive,
+            help: Loc.string("Show selection for “%@” — drop books here to add them", saved.name),
+            title: {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(saved.name)
+                        .foregroundStyle(Slate.textPrimary)
+                        .lineLimit(1)
+                    Text(statusText)
+                        .font(.caption2)
+                        .foregroundStyle(isConnected ? Slate.accent : Slate.textSecondary)
+                        .lineLimit(1)
+                }
+            },
+            accessory: {
+                Button {
+                    model.devices.resetSyncPhase()
+                    model.syncingSavedDeviceID = saved.id
+                } label: {
+                    Image(systemName: "arrow.triangle.2.circlepath").font(.caption2)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(isConnected ? Slate.accent : Slate.textSecondary)
+                .help(Loc.string("Sync “%@”…", saved.name))
+                .accessibilityLabel(Loc.string("Sync “%@”…", saved.name))
+            },
+            action: { _ in
+                model.filter = LibraryFilter(
+                    collection: .all,
+                    savedDeviceID: saved.id,
+                    savedDeviceName: saved.name)
+            }
+        )
+        .dropDestination(for: String.self) { items, _ in
+            let ids = items.compactMap(UUID.init(uuidString:))
+            guard !ids.isEmpty else { return false }
+            model.addBooks(ids, toSavedDevice: saved.id)
+            return true
+        }
+        .contextMenu {
+            Button(Loc.string("Sync “%@”…", saved.name)) {
+                model.devices.resetSyncPhase()
+                model.syncingSavedDeviceID = saved.id
+            }
+            if !model.selection.isEmpty {
+                Button(Loc.string("Add Selected Books to “%@”", saved.name)) {
+                    model.addBooks(Array(model.selection), toSavedDevice: saved.id)
+                }
+            }
+            Divider()
+            Toggle(
+                Loc.string("Remove unselected books on sync"),
+                isOn: Binding(
+                    get: { saved.removeUnselectedOnSync },
+                    set: { model.setRemoveUnselectedOnSync($0, for: saved.id) }
+                )
+            )
+            Divider()
+            Button(Loc.string("Rename…")) {
+                renameDraft = saved.name
+                renamingDevice = saved
+            }
+            Button(Loc.string("Remove Device…"), role: .destructive) {
+                deletingDevice = saved
+            }
+        }
+    }
+
+    // MARK: Connected hardware/wireless device row
 
     private func row(for device: ConnectedDevice) -> some View {
         SlateSidebarRow(
             icon: icon(for: device),
             count: nil,
-            isActive: model.devices.selectedDeviceID == device.id,
+            isActive: model.devices.selectedDeviceID == device.id && model.filter.savedDeviceID == nil,
             help: Loc.string(
                 "%1$@ at %2$@ — drop books here to send them", device.profile.name,
-                device.volume.url.path),
+                device.isWireless ? WirelessPayloads.wirelessLabel : device.volume.url.path),
             title: {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(device.name)
                         .foregroundStyle(Slate.textPrimary)
                         .lineLimit(1)
-                    // Free space is what somebody checks before dragging 200
-                    // books onto a card, so it is on the row rather than
-                    // behind a click.
                     Text(model.devices.subtitle(for: device))
                         .font(.caption2)
                         .foregroundStyle(Slate.textSecondary)
@@ -54,28 +203,36 @@ struct DevicesSection: View {
                 }
             },
             accessory: {
-                Button {
-                    model.devices.eject(device)
-                } label: {
-                    Image(systemName: "eject.fill").font(.caption2)
+                HStack(spacing: 6) {
+                    Button {
+                        model.devices.selectedDeviceID = device.id
+                        model.showDeviceContents(device)
+                    } label: {
+                        Image(systemName: "list.bullet").font(.caption2)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Slate.textSecondary)
+                    .help(Loc.string("Show What Is on “%@”…", device.name))
+                    .accessibilityLabel(Loc.string("Show What Is on “%@”…", device.name))
+
+                    Button {
+                        model.devices.eject(device)
+                    } label: {
+                        Image(systemName: "eject.fill").font(.caption2)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Slate.textSecondary)
+                    .disabled(model.devices.phase.isRunning || model.devices.syncPhase.isRunning)
+                    .help(
+                        model.devices.phase.isRunning
+                            ? Loc.string("A transfer is running — it has to finish or be stopped first")
+                            : Loc.string("Eject “%@”", device.name)
+                    )
+                    .accessibilityLabel(Loc.string("Eject %@", device.name))
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(Slate.textSecondary)
-                // Never during a transfer (CONCEPT §8.4). The model refuses it
-                // as well — this only keeps a disabled thing from looking
-                // available.
-                .disabled(model.devices.phase.isRunning)
-                .help(
-                    model.devices.phase.isRunning
-                        ? Loc.string("A transfer is running — it has to finish or be stopped first")
-                        : Loc.string("Eject “%@”", device.name)
-                )
-                .accessibilityLabel(Loc.string("Eject %@", device.name))
             },
             action: { _ in model.devices.selectedDeviceID = device.id }
         )
-        // Books dragged onto the device. The same payload the grid drags
-        // (a book's id as text), so one drop target serves both views.
         .dropDestination(for: String.self) { items, _ in
             let ids = items.compactMap(UUID.init(uuidString:))
             guard !ids.isEmpty else { return false }
@@ -88,7 +245,7 @@ struct DevicesSection: View {
             Button(Loc.string("Show What Is on “%@”…", device.name)) { model.showDeviceContents(device) }
             Divider()
             Button(Loc.string("Eject “%@”", device.name)) { model.devices.eject(device) }
-                .disabled(model.devices.phase.isRunning)
+                .disabled(model.devices.phase.isRunning || model.devices.syncPhase.isRunning)
             if device.wasChosenByHand {
                 Button(Loc.string("Stop Treating This as a Device")) {
                     model.devices.forgetManualAssignment(for: device)
@@ -97,9 +254,8 @@ struct DevicesSection: View {
         }
     }
 
-    /// A device the person vouched for by hand is drawn differently, because it
-    /// is a different claim: Shelf recognised the others.
     private func icon(for device: ConnectedDevice) -> String {
-        device.wasChosenByHand ? "externaldrive.badge.questionmark" : "ipad.and.iphone"
+        if device.isWireless { return "wifi" }
+        return device.wasChosenByHand ? "externaldrive.badge.questionmark" : "ipad.and.iphone"
     }
 }

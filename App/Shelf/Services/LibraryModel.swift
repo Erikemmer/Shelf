@@ -78,13 +78,173 @@ final class LibraryModel {
         didSet { if tableColumns != oldValue { rememberView() } }
     }
 
+    /// Raw identifiers (`SidebarSection.rawValue`) of sidebar sections the user
+    /// chose to hide. Persisted per library in `library.json`.
+    var hiddenSidebarSections: Set<String> = [] {
+        didSet { if hiddenSidebarSections != oldValue { rememberView() } }
+    }
+
+    /// User-defined reader profiles with curated sync lists, persisted in
+    /// `library.json`.
+    private(set) var savedDevices: [SavedDevice] = []
+
+    /// The saved device whose sync sheet is currently open, if any.
+    var syncingSavedDeviceID: UUID?
+
     /// Saves how the library is being looked at, without touching anything
     /// else in the descriptor.
     private func rememberView() {
         guard var descriptor, let library else { return }
-        let settings = LibraryViewSettings(mode: viewMode, order: order, tableColumns: tableColumns)
+        let settings = LibraryViewSettings(
+            mode: viewMode,
+            order: order,
+            tableColumns: tableColumns,
+            hiddenSidebarSections: hiddenSidebarSections.sorted())
         guard descriptor.view != settings else { return }
         descriptor.view = settings
+        try? library.write(descriptor)
+        self.descriptor = descriptor
+    }
+
+    // MARK: Sidebar customisation
+
+    func isSidebarSectionVisible(_ section: SidebarSection) -> Bool {
+        !hiddenSidebarSections.contains(section.rawValue)
+    }
+
+    func toggleSidebarSection(_ section: SidebarSection) {
+        if hiddenSidebarSections.contains(section.rawValue) {
+            hiddenSidebarSections.remove(section.rawValue)
+        } else {
+            hiddenSidebarSections.insert(section.rawValue)
+            // If hiding a section whose filter is currently active, clear it.
+            switch section {
+            case .tags where filter.tag != nil: filter.tag = nil
+            case .authors where filter.author != nil: filter.author = nil
+            case .series where filter.series != nil: filter.series = nil
+            case .publishers where filter.publisher != nil: filter.publisher = nil
+            case .formats where filter.format != nil: filter.format = nil
+            case .shelves where filter.shelfPath != nil: filter.shelfPath = nil
+            case .devices where filter.savedDeviceID != nil:
+                filter.savedDeviceID = nil
+                filter.savedDeviceName = nil
+            default: break
+            }
+        }
+    }
+
+    func showAllSidebarSections() {
+        hiddenSidebarSections.removeAll()
+    }
+
+    // MARK: Saved devices
+
+    func savedDevice(id: UUID) -> SavedDevice? {
+        savedDevices.first { $0.id == id }
+    }
+
+    @discardableResult
+    func createSavedDevice(name: String) -> SavedDevice {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let device = SavedDevice(name: trimmed.isEmpty ? "Kindle" : trimmed)
+        savedDevices.append(device)
+        persistSavedDevices()
+        return device
+    }
+
+    func renameSavedDevice(_ id: UUID, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let idx = savedDevices.firstIndex(where: { $0.id == id }) else { return }
+        savedDevices[idx].name = trimmed
+        if filter.savedDeviceID == id { filter.savedDeviceName = trimmed }
+        persistSavedDevices()
+    }
+
+    func deleteSavedDevice(_ id: UUID) {
+        savedDevices.removeAll { $0.id == id }
+        if filter.savedDeviceID == id {
+            filter.savedDeviceID = nil
+            filter.savedDeviceName = nil
+        }
+        if syncingSavedDeviceID == id { syncingSavedDeviceID = nil }
+        persistSavedDevices()
+    }
+
+    func setRemoveUnselectedOnSync(_ enabled: Bool, for deviceID: UUID) {
+        guard let idx = savedDevices.firstIndex(where: { $0.id == deviceID }) else { return }
+        guard savedDevices[idx].removeUnselectedOnSync != enabled else { return }
+        savedDevices[idx].removeUnselectedOnSync = enabled
+        persistSavedDevices()
+    }
+
+    func addBooks(_ bookIDs: [UUID], toSavedDevice deviceID: UUID) {
+        guard let idx = savedDevices.firstIndex(where: { $0.id == deviceID }) else { return }
+        var existing = Set(savedDevices[idx].bookIDs)
+        var changed = false
+        for id in bookIDs where existing.insert(id).inserted {
+            savedDevices[idx].bookIDs.append(id)
+            changed = true
+        }
+        guard changed else { return }
+        persistSavedDevices()
+        if filter.savedDeviceID == deviceID { applyFilter(matching: nil) }
+    }
+
+    func removeBooks(_ bookIDs: [UUID], fromSavedDevice deviceID: UUID) {
+        guard let idx = savedDevices.firstIndex(where: { $0.id == deviceID }) else { return }
+        let removeSet = Set(bookIDs)
+        let before = savedDevices[idx].bookIDs.count
+        savedDevices[idx].bookIDs.removeAll { removeSet.contains($0) }
+        guard savedDevices[idx].bookIDs.count != before else { return }
+        persistSavedDevices()
+        if filter.savedDeviceID == deviceID { applyFilter(matching: nil) }
+    }
+
+    func recordSyncedDigests(
+        _ digests: [UUID: String],
+        removedBookIDs: Set<UUID>,
+        for deviceID: UUID
+    ) {
+        guard let idx = savedDevices.firstIndex(where: { $0.id == deviceID }) else { return }
+        for (bookID, digest) in digests where !digest.isEmpty {
+            savedDevices[idx].syncedDigests[bookID] = digest
+        }
+        for bookID in removedBookIDs {
+            savedDevices[idx].syncedDigests.removeValue(forKey: bookID)
+        }
+        persistSavedDevices()
+    }
+
+    @discardableResult
+    func importBooksFromConnectedDevice(_ device: ConnectedDevice, into deviceID: UUID) -> Int {
+        guard let idx = savedDevices.firstIndex(where: { $0.id == deviceID }) else { return 0 }
+        let files = devices.files(on: device)
+        let entriesByID = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
+        var existing = Set(savedDevices[idx].bookIDs)
+        var added = 0
+        for file in files {
+            guard let bookID = file.bookID, let entry = entriesByID[bookID] else { continue }
+            if existing.insert(bookID).inserted {
+                savedDevices[idx].bookIDs.append(bookID)
+                added += 1
+            }
+            if savedDevices[idx].syncedDigests[bookID] == nil,
+               let fmt = entry.formats.first(where: { $0.format == file.format }) ?? entry.preferredFormat,
+               !fmt.sha256.isEmpty
+            {
+                savedDevices[idx].syncedDigests[bookID] = fmt.sha256
+            }
+        }
+        if added > 0 {
+            persistSavedDevices()
+            if filter.savedDeviceID == deviceID { applyFilter(matching: nil) }
+        }
+        return added
+    }
+
+    private func persistSavedDevices() {
+        guard var descriptor, let library else { return }
+        descriptor.savedDevices = savedDevices
         try? library.write(descriptor)
         self.descriptor = descriptor
     }
@@ -315,6 +475,8 @@ final class LibraryModel {
             order = descriptor.view.order
             viewMode = descriptor.view.mode
             tableColumns = descriptor.view.tableColumns
+            hiddenSidebarSections = Set(descriptor.view.hiddenSidebarSections)
+            savedDevices = descriptor.savedDevices
             self.index = index
             self.loader = loader
             importModel = ImportModel(library: library, index: index)
@@ -529,9 +691,16 @@ final class LibraryModel {
     }
 
     private func applyFilter(matching ids: Set<UUID>?) {
+        let savedDeviceBookIDs: Set<UUID>? = filter.savedDeviceID.flatMap { did in
+            savedDevice(id: did).map { Set($0.bookIDs) }
+        }
         visible = entries.filter { entry in
             if let ids, !ids.contains(entry.id) { return false }
-            return filter.matches(entry, coversOnDisk: coversOnDisk, duplicates: duplicateGroups)
+            return filter.matches(
+                entry,
+                coversOnDisk: coversOnDisk,
+                duplicates: duplicateGroups,
+                savedDeviceBookIDs: savedDeviceBookIDs)
         }
         // Narrowed to one series, the grid is in series order, whatever the
         // sort menu says. A series has exactly one order that means anything,
@@ -1730,11 +1899,13 @@ final class LibraryModel {
     private func commitCoverChange(_ bytes: Data?, to entry: LibraryEntry) async {
         guard let library, let index else { return }
         let startedAt = ContinuousClock.now
+        let writtenEntry: LibraryEntry
         do {
             switch try await CoverReplacement.commit(bytes, to: entry, library: library, index: index) {
             case .wrote(let updated, let leftBehind):
                 TimingLog.shared.metadataWritten(MetadataChange.Field.cover.label, since: startedAt)
                 replace(updated)
+                writtenEntry = updated
                 errorMessage = nil
                 coverLeftBehind = leftBehind
             case .refused(let refusal):
@@ -1754,6 +1925,7 @@ final class LibraryModel {
         await loader?.forget(entry.id)
         coverRefreshRequest += 1
         totals = (try? await index.totals(coversOnDisk: coversOnDisk)) ?? totals
+        await autoWriteEPUBIfEligible(writtenEntry)
     }
 
     /// What the stored answers take up, for the menu item that names it.
@@ -1829,8 +2001,29 @@ final class LibraryModel {
             // So a book that has just been marked read leaves "Unread" at once.
             refilter()
             errorMessage = nil
+            let epubFields: Set<MetadataChange.Field> = [
+                .title, .authors, .publisher, .published, .language, .description,
+            ]
+            if change.fields.contains(where: { epubFields.contains($0) }) {
+                await autoWriteEPUBIfEligible(updated)
+            }
         } catch {
             show(error, doing: Loc.string("save the change to “%@”", entry.book.title))
+        }
+    }
+
+    /// Writes metadata and cover changes directly into the DRM-free EPUB on
+    /// disk when eligible, keeping `metadata.opf` and the `.epub` in sync.
+    private func autoWriteEPUBIfEligible(_ entry: LibraryEntry) async {
+        guard let library, let index else { return }
+        guard EPUBWrite.isEligible(entry) else { return }
+        guard case .success(let plan) = EPUBWrite.plan(for: entry, library: library),
+              plan.hasChange
+        else { return }
+        let report = await EPUBWrite.run([plan], entries: [entry.id: entry], library: library, index: index)
+        if case .wrote = report.outcomes.first?.result,
+           let refreshed = try? await index.entry(id: entry.id) {
+            replace(refreshed)
         }
     }
 

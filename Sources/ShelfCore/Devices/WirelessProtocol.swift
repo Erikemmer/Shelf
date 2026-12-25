@@ -1,0 +1,323 @@
+import Foundation
+
+/// Opcodes for the Calibre Smart Device / Wireless Device protocol used by
+/// KOReader's built-in "Connect to Calibre" plugin (`calibre.koplugin`).
+public enum WirelessOpcode: Int, Codable, Sendable, Equatable {
+    case ok = 0
+    case setCalibreDeviceInfo = 1
+    case setCalibreDeviceName = 2
+    case getDeviceInformation = 3
+    case totalSpace = 4
+    case freeSpace = 5
+    case getBookCount = 6
+    case sendBooklists = 7
+    case sendBook = 8
+    case getInitializationInfo = 9
+    case bookDone = 11
+    case noop = 12
+    case deleteBook = 13
+    case getBookFileSegment = 14
+    case getBookMetadata = 15
+    case sendBookMetadata = 16
+    case displayMessage = 17
+    case calibreBusy = 18
+    case setLibraryInfo = 19
+    case error = 20
+    case getCollections = 21
+    case updateCollections = 22
+}
+
+/// Wire framing for the Calibre Smart Device protocol:
+/// `<decimal byte length>[<opcode>,<json object>]`.
+public enum WirelessFraming {
+
+    public enum DecodeError: Error, Equatable {
+        case invalidLengthPrefix
+        case invalidFrameStructure
+    }
+
+    public static func encode(opcode: WirelessOpcode, payloadData: Data = Data("{}".utf8)) -> Data {
+        var body = Data("[\(opcode.rawValue),".utf8)
+        body.append(payloadData)
+        body.append(Data("]".utf8))
+        var frame = Data("\(body.count)".utf8)
+        frame.append(body)
+        return frame
+    }
+
+    public static func encode<T: Encodable>(opcode: WirelessOpcode, payload: T) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.withoutEscapingSlashes]
+        let payloadData = try encoder.encode(payload)
+        return encode(opcode: opcode, payloadData: payloadData)
+    }
+
+    /// Attempts to decode one complete frame from the front of `buffer`.
+    /// Returns `nil` when more bytes are needed.
+    public static func decodeNext(from buffer: inout Data) throws -> (opcode: WirelessOpcode, payloadData: Data)? {
+        guard !buffer.isEmpty else { return nil }
+
+        // Read leading ASCII decimal length up to '[' (0x5B).
+        var digitsEnd: Int?
+        let scanLimit = min(buffer.count, 16)
+        for i in 0..<scanLimit {
+            let byte = buffer[buffer.startIndex + i]
+            if byte == 0x5B { // '['
+                digitsEnd = i
+                break
+            }
+            if byte < 0x30 || byte > 0x39 {
+                throw DecodeError.invalidLengthPrefix
+            }
+        }
+
+        guard let prefixLength = digitsEnd else {
+            if buffer.count >= 16 { throw DecodeError.invalidLengthPrefix }
+            return nil
+        }
+
+        guard prefixLength > 0,
+              let lengthString = String(data: buffer.prefix(prefixLength), encoding: .utf8),
+              let bodyLength = Int(lengthString),
+              bodyLength >= 2
+        else {
+            throw DecodeError.invalidLengthPrefix
+        }
+
+        let totalNeeded = prefixLength + bodyLength
+        guard buffer.count >= totalNeeded else { return nil }
+
+        let bodySlice = buffer.subdata(in: (buffer.startIndex + prefixLength)..<(buffer.startIndex + totalNeeded))
+        buffer.removeFirst(totalNeeded)
+
+        guard let parsed = try JSONSerialization.jsonObject(with: bodySlice) as? [Any],
+              parsed.count >= 2,
+              let rawOpcode = parsed[0] as? Int,
+              let opcode = WirelessOpcode(rawValue: rawOpcode)
+        else {
+            throw DecodeError.invalidFrameStructure
+        }
+
+        let payloadData = try JSONSerialization.data(withJSONObject: parsed[1], options: [.withoutEscapingSlashes])
+        return (opcode, payloadData)
+    }
+}
+
+/// UDP broadcast discovery constants and reply formatter for KOReader.
+public enum WirelessDiscovery {
+    /// Standard ports KOReader's `calibre.koplugin` probes with `"hello"`.
+    public static let broadcastPorts: [UInt16] = [54982, 48123, 39001, 44044, 59678]
+    public static let defaultTCPPort: UInt16 = 9090
+
+    public static func replyData(hostname: String, tcpPort: UInt16) -> Data {
+        Data("calibre wireless device client (on \(hostname));9090,\(tcpPort)".utf8)
+    }
+}
+
+/// One book reported by KOReader during `GET_BOOK_COUNT` / `NOOP` metadata sync.
+public struct WirelessBookRecord: Equatable, Sendable {
+    public var priKey: Int
+    public var lpath: String
+    public var uuid: UUID?
+    public var title: String?
+    public var authors: [String]
+    public var byteSize: Int64
+    public var lastModified: Date?
+
+    public init(
+        priKey: Int, lpath: String, uuid: UUID? = nil, title: String? = nil,
+        authors: [String] = [], byteSize: Int64 = 0, lastModified: Date? = nil
+    ) {
+        self.priKey = priKey
+        self.lpath = lpath
+        self.uuid = uuid
+        self.title = title
+        self.authors = authors
+        self.byteSize = byteSize
+        self.lastModified = lastModified
+    }
+}
+
+/// Matches books reported by KOReader against Shelf's library entries.
+public enum WirelessDeviceMatching {
+
+    public static func matchedFiles(
+        from records: [WirelessBookRecord], to entries: [LibraryEntry]
+    ) -> [DeviceFile] {
+        var byID: [UUID: LibraryEntry] = [:]
+        var byFileName: [String: UUID] = [:]
+        for entry in entries {
+            byID[entry.id] = entry
+            for format in entry.formats {
+                let candidate = DeviceFileName.of(
+                    entry.book, format: format.format, pattern: DeviceFileName.defaultPattern)
+                byFileName[candidate.lowercased()] = entry.id
+                byFileName[format.fileName.lowercased()] = entry.id
+            }
+        }
+
+        return records.compactMap { record in
+            let url = URL(fileURLWithPath: record.lpath)
+            let format = BookFileFormat.of(url) ?? .epub
+            var matchedBookID: UUID?
+            var matchedBy: DeviceFile.Match?
+
+            if let uuid = record.uuid, byID[uuid] != nil {
+                matchedBookID = uuid
+                matchedBy = .manifest
+            } else {
+                let baseName = (record.lpath as NSString).lastPathComponent.lowercased()
+                if let id = byFileName[baseName] {
+                    matchedBookID = id
+                    matchedBy = .name
+                }
+            }
+
+            return DeviceFile(
+                path: record.lpath,
+                format: format,
+                byteSize: record.byteSize,
+                modifiedAt: record.lastModified ?? Date(),
+                bookID: matchedBookID,
+                matchedBy: matchedBy
+            )
+        }
+        .sorted { $0.path.localizedCaseInsensitiveCompare($1.path) == .orderedAscending }
+    }
+}
+
+/// Typed JSON payloads exchanged with KOReader during handshake & transfer.
+public enum WirelessPayloads {
+
+    public struct InitRequest: Encodable, Sendable {
+        public var serverProtocolVersion: Int = 1
+        public var validExtensions: [String] = ["epub", "kepub", "pdf", "cbz", "cbr", "mobi", "azw3"]
+        public var passwordChallenge: String = ""
+        public var currentLibraryName: String
+        public var currentLibraryUUID: String
+        public var calibre_version: [Int] = [7, 0, 0]
+        public var canSupportUpdateBooks: Bool = true
+        public var canSupportLpathChanges: Bool = true
+        public var pubdateFormat: String = "yyyy-MM-dd"
+        public var timestampFormat: String = "yyyy-MM-dd"
+        public var lastModifiedFormat: String = "yyyy-MM-dd"
+
+        public init(libraryName: String, libraryUUID: String) {
+            self.currentLibraryName = libraryName
+            self.currentLibraryUUID = libraryUUID
+        }
+    }
+
+    public struct InitResponse: Decodable, Sendable {
+        public var appName: String?
+        public var deviceKind: String?
+        public var deviceName: String?
+        public var versionOK: Bool?
+        public var maxBookContentPacketLen: Int?
+    }
+
+    public struct FreeSpaceResponse: Decodable, Sendable {
+        public var free_space_on_device: Int64?
+    }
+
+    public struct BookCountResponse: Decodable, Sendable {
+        public var count: Int?
+    }
+
+    public struct BookIDResponse: Decodable, Sendable {
+        public var priKey: Int
+        public var uuid: String?
+        public var lpath: String
+        public var last_modified: String?
+    }
+
+    public struct BookMetadataRequest: Encodable, Sendable {
+        public var title: String
+        public var authors: [String]
+        public var uuid: String
+        public var lpath: String
+        public var size: Int64
+        public var tags: [String]
+        public var series: String?
+        public var series_index: Double?
+        public var publisher: String?
+        public var comments: String?
+        public var languages: [String]
+
+        public init(entry: LibraryEntry, lpath: String, size: Int64) {
+            self.title = entry.book.title
+            self.authors = entry.book.authors
+            self.uuid = entry.id.uuidString.lowercased()
+            self.lpath = lpath
+            self.size = size
+            self.tags = entry.book.tags
+            self.series = entry.book.series?.name
+            self.series_index = entry.book.series?.index
+            self.publisher = entry.book.publisher
+            self.comments = entry.book.description
+            self.languages = entry.book.language.map { [$0] } ?? []
+        }
+    }
+
+    public struct SendBookRequest: Encodable, Sendable {
+        public var lpath: String
+        public var length: Int64
+        public var thisBook: Int
+        public var totalBooks: Int
+        public var metadata: BookMetadataRequest
+        public var willStreamBinary: Bool = true
+        public var canSupportLpathChanges: Bool = true
+
+        public init(
+            lpath: String, length: Int64, thisBook: Int, totalBooks: Int,
+            metadata: BookMetadataRequest
+        ) {
+            self.lpath = lpath
+            self.length = length
+            self.thisBook = thisBook
+            self.totalBooks = totalBooks
+            self.metadata = metadata
+        }
+    }
+
+    public struct DeleteBookRequest: Encodable, Sendable {
+        public var lpaths: [String]
+        public init(lpaths: [String]) { self.lpaths = lpaths }
+    }
+
+    public struct SetLibraryInfoRequest: Encodable, Sendable {
+        public var libraryName: String
+        public var libraryUuid: String
+        public init(libraryName: String = "Shelf", libraryUuid: String = "shelf-library") {
+            self.libraryName = libraryName
+            self.libraryUuid = libraryUuid
+        }
+    }
+
+    public struct EjectNoopRequest: Encodable, Sendable {
+        public var ejecting: Bool = true
+        public init() {}
+    }
+
+    public static let fallbackHostName = "Mac"
+    public static let fallbackDeviceName = "KOReader"
+    public static let wirelessLabel = "WLAN"
+    public static let fallbackRefusalMessage = "The device did not accept the file."
+}
+
+extension DeviceProfile {
+    /// Virtual wireless profile for KOReader connected over Wi-Fi.
+    /// Prefers `.epub` first so Shelf sends the cover-patched EPUBs natively.
+    public static let koreaderWireless = DeviceProfile(
+        id: "koreader",
+        name: "KOReader",
+        markers: [],
+        volumeNames: [],
+        booksFolder: "",
+        formats: [.epub, .kepub, .pdf, .cbz, .cbr, .mobi, .azw3],
+        preferredFormats: [.epub, .kepub, .pdf, .cbz, .cbr, .mobi, .azw3],
+        fileNamePattern: DeviceFileName.defaultPattern,
+        readBack: .fileList,
+        note: nil
+    )
+}

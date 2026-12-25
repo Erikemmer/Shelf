@@ -341,6 +341,15 @@ private struct DeviceAndReaderSheets: ViewModifier {
             }
             .sheet(
                 isPresented: Binding(
+                    get: { model.syncingSavedDeviceID != nil },
+                    set: { if !$0 { model.syncingSavedDeviceID = nil } })
+            ) {
+                if let savedID = model.syncingSavedDeviceID {
+                    DeviceSyncSheet(savedDeviceID: savedID).environment(model)
+                }
+            }
+            .sheet(
+                isPresented: Binding(
                     get: { model.isDeviceContentsSheetPresented },
                     set: { model.isDeviceContentsSheetPresented = $0 })
             ) {

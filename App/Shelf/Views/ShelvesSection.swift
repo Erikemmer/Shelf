@@ -307,6 +307,29 @@ struct BookMenu: View {
                 }
             }
         }
+        if !model.savedDevices.isEmpty {
+            let bookIDs = books.map(\.id)
+            Menu(Loc.string("Add to Device")) {
+                ForEach(model.savedDevices) { dev in
+                    Button(dev.name) {
+                        model.addBooks(bookIDs, toSavedDevice: dev.id)
+                    }
+                }
+            }
+            let matchingDevices = model.savedDevices.filter { dev in
+                let set = Set(dev.bookIDs)
+                return bookIDs.contains { set.contains($0) }
+            }
+            if !matchingDevices.isEmpty {
+                Menu(Loc.string("Remove from Device")) {
+                    ForEach(matchingDevices) { dev in
+                        Button(dev.name) {
+                            model.removeBooks(bookIDs, fromSavedDevice: dev.id)
+                        }
+                    }
+                }
+            }
+        }
         Divider()
         Button(
             model.selection.count > 1
