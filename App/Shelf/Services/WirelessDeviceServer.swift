@@ -108,66 +108,78 @@ final class WirelessDeviceServer {
 
     private func startUDPListeners() {
         let host = Host.current().localizedName ?? WirelessPayloads.fallbackHostName
+        let tcpPort = self.listeningPort
         for port in WirelessDiscovery.broadcastPorts {
-            let fd = Darwin.socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
-            guard fd >= 0 else { continue }
-
-            var yes: Int32 = 1
-            _ = Darwin.setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size))
-            _ = Darwin.setsockopt(fd, SOL_SOCKET, SO_REUSEPORT, &yes, socklen_t(MemoryLayout<Int32>.size))
-            _ = Darwin.setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &yes, socklen_t(MemoryLayout<Int32>.size))
-            _ = Darwin.fcntl(fd, F_SETFL, O_NONBLOCK)
-
-            var addr = sockaddr_in()
-            addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-            addr.sin_family = sa_family_t(AF_INET)
-            addr.sin_port = port.bigEndian
-            addr.sin_addr = in_addr(s_addr: INADDR_ANY.bigEndian)
-
-            let bound = withUnsafePointer(to: &addr) { ptr in
-                ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockPtr in
-                    Darwin.bind(fd, sockPtr, socklen_t(MemoryLayout<sockaddr_in>.size))
-                }
+            if let source = Self.makeUDPSource(port: port, host: host, tcpPort: tcpPort, queue: udpQueue) {
+                udpSources.append(source)
             }
-            guard bound == 0 else {
-                Darwin.close(fd)
-                continue
-            }
-
-            let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: udpQueue)
-            let tcpPort = self.listeningPort
-            source.setEventHandler {
-                var buffer = [UInt8](repeating: 0, count: 1024)
-                var senderAddr = sockaddr_storage()
-                var senderLen = socklen_t(MemoryLayout<sockaddr_storage>.size)
-
-                let received = withUnsafeMutablePointer(to: &senderAddr) { ptr in
-                    ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockPtr in
-                        Darwin.recvfrom(fd, &buffer, buffer.count, 0, sockPtr, &senderLen)
-                    }
-                }
-                guard received > 0 else { return }
-
-                let text = String(decoding: buffer[0..<received], as: UTF8.self)
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                guard text.lowercased().hasPrefix("hello") else { return }
-
-                let reply = WirelessDiscovery.replyData(hostname: host, tcpPort: tcpPort)
-                reply.withUnsafeBytes { rawBuf in
-                    guard let base = rawBuf.baseAddress else { return }
-                    withUnsafePointer(to: &senderAddr) { ptr in
-                        ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockPtr in
-                            _ = Darwin.sendto(fd, base, reply.count, 0, sockPtr, senderLen)
-                        }
-                    }
-                }
-            }
-            source.setCancelHandler {
-                Darwin.close(fd)
-            }
-            source.resume()
-            udpSources.append(source)
         }
+    }
+
+    /// `nonisolated` on purpose: `DispatchSource` event and cancel handlers run on
+    /// `queue`, never on the main actor. Creating them inside a `@MainActor` method
+    /// makes Swift 6 inherit main-actor isolation on the closures and trip
+    /// `_dispatch_assert_queue_fail` when the source fires or cancels.
+    private nonisolated static func makeUDPSource(
+        port: UInt16, host: String, tcpPort: UInt16, queue: DispatchQueue
+    ) -> DispatchSourceRead? {
+        let fd = Darwin.socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
+        guard fd >= 0 else { return nil }
+
+        var yes: Int32 = 1
+        _ = Darwin.setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size))
+        _ = Darwin.setsockopt(fd, SOL_SOCKET, SO_REUSEPORT, &yes, socklen_t(MemoryLayout<Int32>.size))
+        _ = Darwin.setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &yes, socklen_t(MemoryLayout<Int32>.size))
+        _ = Darwin.fcntl(fd, F_SETFL, O_NONBLOCK)
+
+        var addr = sockaddr_in()
+        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_port = port.bigEndian
+        addr.sin_addr = in_addr(s_addr: INADDR_ANY.bigEndian)
+
+        let bound = withUnsafePointer(to: &addr) { ptr in
+            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockPtr in
+                Darwin.bind(fd, sockPtr, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        guard bound == 0 else {
+            Darwin.close(fd)
+            return nil
+        }
+
+        let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
+        source.setEventHandler {
+            var buffer = [UInt8](repeating: 0, count: 1024)
+            var senderAddr = sockaddr_storage()
+            var senderLen = socklen_t(MemoryLayout<sockaddr_storage>.size)
+
+            let received = withUnsafeMutablePointer(to: &senderAddr) { ptr in
+                ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockPtr in
+                    Darwin.recvfrom(fd, &buffer, buffer.count, 0, sockPtr, &senderLen)
+                }
+            }
+            guard received > 0 else { return }
+
+            let text = String(decoding: buffer[0..<received], as: UTF8.self)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard text.lowercased().hasPrefix("hello") else { return }
+
+            let reply = WirelessDiscovery.replyData(hostname: host, tcpPort: tcpPort)
+            reply.withUnsafeBytes { rawBuf in
+                guard let base = rawBuf.baseAddress else { return }
+                withUnsafePointer(to: &senderAddr) { ptr in
+                    ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockPtr in
+                        _ = Darwin.sendto(fd, base, reply.count, 0, sockPtr, senderLen)
+                    }
+                }
+            }
+        }
+        source.setCancelHandler {
+            Darwin.close(fd)
+        }
+        source.resume()
+        return source
     }
 
     // MARK: - Session & Handshake
