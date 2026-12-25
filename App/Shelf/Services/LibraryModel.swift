@@ -149,7 +149,7 @@ final class LibraryModel {
     @discardableResult
     func createSavedDevice(name: String) -> SavedDevice {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let device = SavedDevice(name: trimmed.isEmpty ? "Kindle" : trimmed)
+        let device = SavedDevice(name: trimmed.isEmpty ? Loc.string("Kindle") : trimmed)
         savedDevices.append(device)
         persistSavedDevices()
         return device

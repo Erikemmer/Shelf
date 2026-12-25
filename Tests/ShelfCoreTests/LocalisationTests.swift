@@ -238,6 +238,7 @@ struct LocalisationTests {
         // than written inline at the `UserDefaults` call, which is why
         // `notDrawing`'s "forKey" does not catch it.
         "de.erikemmer.shelf.keepFoldersInStep",
+        "wirelessServerEnabled",
         "libarchive (version unknown)", "Shelf",
         // A sort sentinel and a line break, neither of which anybody reads.
         "\\u{10FFFF}", "\\n",

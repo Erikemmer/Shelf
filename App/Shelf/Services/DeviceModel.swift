@@ -63,6 +63,13 @@ final class DeviceModel {
 
     private(set) var wirelessAddressHint: String?
 
+    private static let wirelessEnabledKey = "wirelessServerEnabled"
+    /// Whether Shelf listens for KOReader on the local network (TCP 9090 + UDP discovery).
+    private(set) var isWirelessEnabled: Bool = {
+        if UserDefaults.standard.object(forKey: wirelessEnabledKey) == nil { return true }
+        return UserDefaults.standard.bool(forKey: wirelessEnabledKey)
+    }()
+
     @ObservationIgnored private let watcher = DeviceWatcher()
     @ObservationIgnored private let wirelessServer = WirelessDeviceServer()
     @ObservationIgnored private var transferTask: Task<Void, Never>?
@@ -76,13 +83,33 @@ final class DeviceModel {
             guard let self else { return }
             Task { @MainActor in await self.refresh() }
         }
-        wirelessServer.start()
-        wirelessAddressHint = WirelessDeviceServer.localIPv4Address().map {
-            "\($0):\(wirelessServer.listeningPort)"
+        if isWirelessEnabled {
+            wirelessServer.start()
+            wirelessAddressHint = WirelessDeviceServer.localIPv4Address().map {
+                "\($0):\(wirelessServer.listeningPort)"
+            }
+        } else {
+            wirelessAddressHint = nil
         }
         watcher.start { [weak self] in
             guard let self else { return }
             Task { @MainActor in await self.refresh() }
+        }
+        Task { await refresh() }
+    }
+
+    func setWirelessEnabled(_ enabled: Bool) {
+        guard isWirelessEnabled != enabled else { return }
+        isWirelessEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: Self.wirelessEnabledKey)
+        if enabled {
+            wirelessServer.start()
+            wirelessAddressHint = WirelessDeviceServer.localIPv4Address().map {
+                "\($0):\(wirelessServer.listeningPort)"
+            }
+        } else {
+            wirelessServer.stop()
+            wirelessAddressHint = nil
         }
         Task { await refresh() }
     }

@@ -13120,23 +13120,6 @@
         }
       }
     },
-    "Connected to %1 (%2)": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verbunden mit %1 (%2)"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connected to %1 (%2)"
-          }
-        }
-      }
-    },
     "Waiting for KOReader at %@": {
       "extractionState": "manual",
       "localizations": {
@@ -13252,23 +13235,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sync complete"
-          }
-        }
-      }
-    },
-    "New: %1 · Updated: %2 · Removed: %3": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neu: %1 · Aktualisiert: %2 · Entfernt: %3"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New: %1 · Updated: %2 · Removed: %3"
           }
         }
       }
@@ -13456,6 +13422,193 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add all library books currently on this device to the selection"
+          }
+        }
+      }
+    },
+    "KOReader WLAN enabled — click to turn off": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KOReader-WLAN aktiv – zum Deaktivieren klicken"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KOReader WLAN enabled — click to turn off"
+          }
+        }
+      }
+    },
+    "KOReader WLAN disabled — click to turn on": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KOReader-WLAN deaktiviert – zum Aktivieren klicken"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KOReader WLAN disabled — click to turn on"
+          }
+        }
+      }
+    },
+    "Disable KOReader WLAN": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KOReader-WLAN deaktivieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disable KOReader WLAN"
+          }
+        }
+      }
+    },
+    "Enable KOReader WLAN": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KOReader-WLAN aktivieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable KOReader WLAN"
+          }
+        }
+      }
+    },
+    "Connected via WLAN": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbunden via WLAN"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected via WLAN"
+          }
+        }
+      }
+    },
+    "Connected via USB": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbunden via USB"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected via USB"
+          }
+        }
+      }
+    },
+    "WLAN off": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WLAN aus"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WLAN off"
+          }
+        }
+      }
+    },
+    "Connected to %1$@ (%2$@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbunden mit %1$@ (%2$@)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected to %1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "New: %1$lld · Updated: %2$lld · Removed: %3$lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neu: %1$lld · Aktualisiert: %2$lld · Entfernt: %3$lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New: %1$lld · Updated: %2$lld · Removed: %3$lld"
+          }
+        }
+      }
+    },
+    "Rename…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Umbenennen…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename…"
+          }
+        }
+      }
+    },
+    "Kindle": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kindle"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kindle"
           }
         }
       }

@@ -85,11 +85,31 @@ struct DevicesSection: View {
     }
 
     private var header: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 6) {
             SlateSidebarSection(SidebarSection.devices.title)
             Spacer(minLength: 0)
             Button {
-                newDeviceName = "Kindle"
+                model.devices.setWirelessEnabled(!model.devices.isWirelessEnabled)
+            } label: {
+                Image(systemName: model.devices.isWirelessEnabled ? "wifi" : "wifi.slash")
+                    .font(.caption2)
+            }
+            .buttonStyle(.plain)
+            .focusable()
+            .foregroundStyle(model.devices.isWirelessEnabled ? Slate.accent : Slate.textSecondary)
+            .help(
+                model.devices.isWirelessEnabled
+                    ? Loc.string("KOReader WLAN enabled — click to turn off")
+                    : Loc.string("KOReader WLAN disabled — click to turn on")
+            )
+            .accessibilityLabel(
+                model.devices.isWirelessEnabled
+                    ? Loc.string("Disable KOReader WLAN")
+                    : Loc.string("Enable KOReader WLAN")
+            )
+
+            Button {
+                newDeviceName = Loc.string("Kindle")
                 isCreatingDevice = true
             } label: {
                 Image(systemName: "plus").font(.caption2)
@@ -106,10 +126,16 @@ struct DevicesSection: View {
     // MARK: Saved device row
 
     private func savedDeviceRow(for saved: SavedDevice) -> some View {
-        let isConnected = model.devices.preferredSyncTarget != nil
+        let target = model.devices.preferredSyncTarget
+        let isConnected = target != nil
         let isActive = model.filter.savedDeviceID == saved.id
         let bookCount = saved.bookIDs.count
-        let statusText = isConnected ? Loc.string("Connected") : Loc.string("Offline")
+        let statusText: String = {
+            if let target {
+                return target.isWireless ? Loc.string("Connected via WLAN") : Loc.string("Connected via USB")
+            }
+            return model.devices.isWirelessEnabled ? Loc.string("Offline") : Loc.string("WLAN off")
+        }()
 
         return SlateSidebarRow(
             icon: isConnected ? "wifi" : "ipad.and.iphone",

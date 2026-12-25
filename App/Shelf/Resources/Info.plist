@@ -33,6 +33,8 @@
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Erik Emmer</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Shelf uses your local network to connect wirelessly with KOReader on your eReader.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>SUAutomaticallyUpdate</key>

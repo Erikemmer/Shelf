@@ -28,6 +28,23 @@ struct LibraryBar: View {
             modeToggle
             SortMenu()
 
+            if let savedID = model.filter.savedDeviceID,
+                let saved = model.savedDevice(id: savedID)
+            {
+                Button {
+                    model.devices.resetSyncPhase()
+                    model.syncingSavedDeviceID = saved.id
+                } label: {
+                    Label(Loc.string("Sync “%@”…", saved.name), systemImage: "arrow.triangle.2.circlepath")
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .disabled(model.devices.syncPhase.isRunning)
+                .help(Loc.string("Sync “%@”…", saved.name))
+            } else if let device = model.devices.selectedDevice {
+                deviceControls(for: device)
+            }
+
             Spacer(minLength: 8)
 
             Text(filterTitle)
@@ -64,6 +81,33 @@ struct LibraryBar: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(Slate.panelBackground)
+    }
+
+    @ViewBuilder
+    private func deviceControls(for device: ConnectedDevice) -> some View {
+        let onDeviceCount = model.devices.files(on: device).count
+        Button {
+            model.showDeviceContents(device)
+        } label: {
+            Label {
+                Text("\(Loc.string("On “%@”", device.name)) (\(onDeviceCount))")
+            } icon: {
+                Image(systemName: device.isWireless ? "wifi" : "ipad.and.iphone")
+            }
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .help(Loc.string("Show What Is on “%@”…", device.name))
+
+        Button {
+            model.sendSelectionToDevice(device)
+        } label: {
+            Label(Loc.string("Send to “%@”", device.name), systemImage: "paperplane.fill")
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.small)
+        .disabled(model.selection.isEmpty || model.devices.phase.isRunning)
+        .help(Loc.string("Send Selected Books to “%@”", device.name))
     }
 
     /// Grid or table, as two segments. Left of the sort menu because it decides
