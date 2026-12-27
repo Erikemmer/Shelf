@@ -211,6 +211,79 @@ struct BookMergeRunnerTests {
                 atPath: library.root.appendingPathComponent("B/Sternfall (3)/Sternfall - B.mobi").path))
     }
 
+    /// A merged with B, and later C joins A. The manifest of the first merge
+    /// is still there, as the way back, and names the same survivor.
+    @Test("a second merge into the same book really happens, and has its own way back")
+    func mergesIntoTheSameBookTwice() async throws {
+        let folder = try TemporaryFolder()
+        let (library, survivor, absorbed) = try twoBookGroup(in: folder)
+        let lateData = Data("azw3 bytes".utf8)
+        try folder.write("Lib/A/Schattenpfad (3)/Schattenpfad - A.azw3", data: lateData)
+        let lateBook = Book(title: "Schattenpfad", authors: ["A"])
+        let late = LibraryEntry(
+            book: lateBook, number: 3, folder: "A/Schattenpfad (3)",
+            formats: [
+                BookFormat(
+                    bookID: lateBook.id, format: .azw3, fileName: "Schattenpfad - A.azw3",
+                    byteSize: Int64(lateData.count),
+                    sha256: try FileDigest.sha256(
+                        of: library.root.appendingPathComponent("A/Schattenpfad (3)/Schattenpfad - A.azw3"),
+                        makeHasher: hasher()))
+            ])
+        let bin = try Bin(in: folder.url)
+        let runner = BookMergeRunner(makeHasher: hasher(), disposal: bin.disposal)
+        let first = try await runner.run(
+            .init(
+                library: library, plan: plan(survivor: survivor, absorbed: absorbed),
+                entries: [survivor.id: survivor, absorbed.id: absorbed]))
+        var merged = survivor
+        merged.formats = first.groups[0].newFormats
+
+        let second = try await runner.run(
+            .init(
+                library: library, plan: plan(survivor: merged, absorbed: late),
+                entries: [merged.id: merged, late.id: late], manifest: BookMergeManifest.read(in: library)))
+
+        #expect(second.groups.map(\.absorbedIDs) == [[late.id]])
+        #expect(Set(second.groups[0].newFormats.map(\.format)) == [.epub, .mobi, .azw3])
+        #expect(folder.exists("Lib/A/Schattenpfad (1)/Schattenpfad - A.azw3"))
+        #expect(!folder.exists("Lib/A/Schattenpfad (3)"))
+
+        let undone = try await runner.undo(BookMergeManifest.read(in: library), in: library)
+        #expect(undone.undone.flatMap(\.restoredEntries).map(\.id) == [late.id])
+        #expect(folder.exists("Lib/A/Schattenpfad (3)/Schattenpfad - A.azw3"))
+        #expect(folder.exists("Lib/A/Schattenpfad (1)/Schattenpfad - A.mobi"))
+    }
+
+    /// The same two merges as one interrupted and resumed run: both rows are
+    /// needed, because one row per surviving book would forget the first.
+    @Test("two merges into one book within one run are both undone")
+    func undoesBothMergesOfOneRun() async throws {
+        let folder = try TemporaryFolder()
+        let (library, survivor, absorbed) = try twoBookGroup(in: folder)
+        let lateBook = Book(title: "Schattenpfad", authors: ["A"])
+        try folder.write("Lib/A/Schattenpfad (3)/note.txt", text: "no format file")
+        let late = LibraryEntry(book: lateBook, number: 3, folder: "A/Schattenpfad (3)")
+        let bin = try Bin(in: folder.url)
+        let runner = BookMergeRunner(makeHasher: hasher(), disposal: bin.disposal)
+        var interrupted = try await runner.run(
+            .init(
+                library: library, plan: plan(survivor: survivor, absorbed: absorbed),
+                entries: [survivor.id: survivor, absorbed.id: absorbed])
+        ).manifest
+        interrupted.finishedAt = nil
+
+        let resumed = try await runner.run(
+            .init(
+                library: library, plan: plan(survivor: survivor, absorbed: late),
+                entries: [survivor.id: survivor, late.id: late], manifest: interrupted))
+        let undone = try await runner.undo(resumed.manifest, in: library)
+
+        #expect(undone.undone.flatMap(\.restoredEntries).map(\.id) == [late.id, absorbed.id])
+        #expect(undone.manifest.isEmpty)
+        #expect(folder.exists("Lib/A/Schattenpfad (2)/Schattenpfad - A.mobi"))
+    }
+
     // MARK: undo
 
     @Test("undoing a merge puts every file and folder back, verified by hash")

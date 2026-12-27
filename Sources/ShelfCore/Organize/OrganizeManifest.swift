@@ -6,7 +6,8 @@ import Foundation
 /// than either:
 ///
 /// * **Resume.** A run cut off halfway is resumed by skipping what is already
-///   recorded here.
+///   recorded here — *and still true on the disk*. A row says where a book went
+///   then, not where it is now, so it is never believed on its own.
 /// * **The way back.** `Undo Organize` is this file walked backwards. A folder
 ///   move is not something to put on the window's undo stack — that stack dies
 ///   with the window, and this has to survive a crash — so the way back is a
@@ -26,6 +27,13 @@ public struct OrganizeManifest: Equatable, Sendable, Codable {
 
     public var version: Int
     public var startedAt: Date
+    /// When the run went through to its end; `nil` while one is under way or
+    /// was cut off.
+    ///
+    /// The difference between "carry on" and "that was last time". An
+    /// unfinished manifest is added to; a finished one is only the way back,
+    /// and the next run that moves something starts its own.
+    public var finishedAt: Date?
     public var entries: [Entry]
     /// The one move that is half-done, if any.
     ///
@@ -94,20 +102,38 @@ public struct OrganizeManifest: Equatable, Sendable, Codable {
 
     public var isEmpty: Bool { entries.isEmpty }
 
-    /// Which books have already been moved by this run, so a resume can skip
-    /// them without asking the disk.
-    public var movedBookIDs: Set<UUID> { Set(entries.map(\.bookID)) }
-
     public func entry(for bookID: UUID) -> Entry? { entries.first { $0.bookID == bookID } }
 
-    /// Adds or replaces one book's row. Replaces, because a book organised
-    /// twice must leave one row saying where it came from *first* — no: it
-    /// leaves one row saying where it came from **this run**, which is what
-    /// `Undo Organize` needs, and the row from the earlier run has already
-    /// been undone or accepted.
+    /// Adds or replaces one book's row: one row per book, saying where it was
+    /// before **this run**, which is what `Undo Organize` needs.
+    ///
+    /// A run that was cut off and carried on can move one book twice, `A → B`
+    /// and then `B → C`. The row then reads `A → C`: `B` is a folder nobody
+    /// ever asked to go back to. Back at `A`, there is nothing to undo.
     public mutating func record(_ entry: Entry) {
+        var entry = entry
+        if let earlier = self.entry(for: entry.bookID), earlier.to == entry.from {
+            entry.from = earlier.from
+        }
         entries.removeAll { $0.bookID == entry.bookID }
-        entries.append(entry)
+        if entry.from != entry.to { entries.append(entry) }
+    }
+
+    /// Starts afresh when the run this describes was finished, and carries on
+    /// when it was not.
+    ///
+    /// Called when there is a move to record and not before: until then the
+    /// old rows are the only way back there is, and a run that moves nothing
+    /// must not cost it. `keeping` are the books the new run has found already
+    /// done; their rows are part of it.
+    ///
+    /// Returns whether it did start afresh.
+    mutating func beginIfFinished(keeping books: Set<UUID>) -> Bool {
+        guard finishedAt != nil else { return false }
+        entries.removeAll { !books.contains($0.bookID) }
+        startedAt = Date()
+        finishedAt = nil
+        return true
     }
 
     // MARK: On disk

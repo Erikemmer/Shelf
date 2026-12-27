@@ -905,6 +905,7 @@ that was never touched.
 {
   "version": 1,
   "startedAt": "2026-09-19T14:02:11Z",
+  "finishedAt": "2026-09-19T14:02:13Z",
   "entries": [
     {
       "bookID": "3922C84C-…",
@@ -921,11 +922,21 @@ that was never touched.
 Three jobs, and it is a cache like every other manifest here — losing it costs
 the way back and nothing else, because the folders still say what they hold:
 
-* **Resume.** A run cut off is resumed by skipping what is already in here.
+* **Resume.** A run cut off is resumed by skipping what is already in here —
+  when the row names the same destination, nothing is left at the old path, and
+  the folder at the new one is this book's. A row says where a book went *then*.
 * **`Undo Organize`.** This file walked **backwards**, newest first: if
   `A → B` and then `B → C` both happened, undoing `B → C` first is what frees
   `B`. Forwards, the second step would find its destination occupied.
 * **Saying where a book went**, tidily, for a run that died untidily.
+
+`finishedAt` tells a run that was cut off from one that went through. Without
+it (an interruption, *Stop*, or a manifest from before 28 December 2026) the
+next run adds to the file, and a book it moves a second time keeps its first
+`from`. With it, the next run that moves something starts a new file: the way
+back is the last run's, and a run that moves nothing leaves it alone.
+`.shelf/book-merge-manifest.json` follows the same rule, with one row per merge
+rather than per surviving book.
 
 `digests` holds every file in the folder, keyed by name, **hashed after the
 move**. That is the whole of "verified" here, as everywhere: a digest was

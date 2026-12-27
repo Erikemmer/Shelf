@@ -44,6 +44,27 @@ Run: the four images made, mounted and detached for real, with no reader
 attached. **Not run:** `make proof`, `make runbook` and the screenshot scripts
 in full.
 
+## Fix — a second organise and a second merge really happen · 28 December 2026
+
+The manifest of an organise or a merge stays in the library as the way back.
+The next run read it as "already done" for every book it named, so organising a
+renamed book a second time moved nothing and pointed the index at a folder that
+did not exist, and a second merge into the same book did nothing and reported
+success.
+
+- A recorded move or merge now counts as done only when it is the same one
+  *and* the disk agrees.
+- A finished run is marked (`finishedAt`), and the next run that moves something
+  starts a new manifest. **Undo Organize and Undo Merge take back the last run,**
+  no longer every run there ever was. A run that was cut off is carried on, and
+  one undo takes all of it back, each book to where it was before the run.
+- The preview no longer calls a book "already right" when its folder is not
+  there; it says so, and Rebuild Index is the answer.
+
+`shelf-tool organize` goes through the same code. A library this has already
+happened to is not repaired by the fix: "Rebuild Index" finds the books. Not
+checked: the windows by hand.
+
 ## Refactor — `shelf-tool` in fourteen files instead of one · 27 December 2026
 
 `Sources/shelf-tool/main.swift` (3 387 lines) keeps the usage text and the

@@ -182,3 +182,17 @@ The winning spelling is chosen, not asked for: the most complete display form
 (never the initialed one, never the sort form "Surname, Given" over "Given
 Surname"), the most frequent among ties. A person still sees it before
 anything merges, and can reject any one group without rejecting the rest.
+
+## Addendum – 28 December 2026: a manifest is the way back, not a statement about today
+
+The manifest of an organise or a book merge outlives its run, because it is the
+way back. Two decisions keep that from being read as "this is already done":
+
+* **A row is believed only when the disk agrees.** Same destination (or the same
+  books into the same survivor), nothing left at the source, this book at the
+  destination. Otherwise the work is done.
+* **One undo takes back one run.** A finished run is marked, and the next run
+  that moves something starts a new manifest. An interrupted run is carried on
+  in the same one, so its undo still leads to where each book began. Stacking
+  every run since the library was made would have turned `Undo Organize` into
+  something nobody could predict the size of.

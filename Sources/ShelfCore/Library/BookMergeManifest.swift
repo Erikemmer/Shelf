@@ -9,6 +9,9 @@ public struct BookMergeManifest: Equatable, Sendable, Codable {
 
     public var version: Int
     public var startedAt: Date
+    /// When the run went through to its end; `nil` while one is under way or
+    /// was cut off. See `OrganizeManifest.finishedAt`.
+    public var finishedAt: Date?
     public var entries: [Entry]
 
     public init(startedAt: Date = Date(), entries: [Entry] = [], version: Int = currentVersion) {
@@ -80,7 +83,9 @@ public struct BookMergeManifest: Equatable, Sendable, Codable {
         public var absorbedFolderTrash: [FolderTrashRecord]
         public var mergedAt: Date
 
-        public var id: UUID { survivingID }
+        /// Every book in the group: one book can survive several merges, and
+        /// each of them is a row of its own.
+        public var id: [UUID] { [survivingID] + absorbedEntries.map(\.id) }
 
         public init(
             survivingID: UUID, priorSurvivorEntry: LibraryEntry, absorbedEntries: [LibraryEntry],
@@ -105,20 +110,35 @@ public struct BookMergeManifest: Equatable, Sendable, Codable {
 
     public var isEmpty: Bool { entries.isEmpty }
 
-    /// Which survivors already have a recorded merge – what "already done"
-    /// means for resume, the same UUID-set membership test
-    /// `OrganizeManifest.movedBookIDs` uses.
-    public var mergedSurvivorIDs: Set<UUID> { Set(entries.map(\.survivingID)) }
-
+    /// The latest merge recorded for this survivor.
     public func entry(for survivingID: UUID) -> Entry? {
-        entries.first { $0.survivingID == survivingID }
+        entries.last { $0.survivingID == survivingID }
     }
 
-    /// Replaces any existing row for this survivor, then appends – a group
-    /// merged twice in one run has exactly one row.
+    /// The merge of exactly these books into this survivor. The survivor alone
+    /// is not enough: a book can take in one copy today and another next month.
+    public func entry(for survivingID: UUID, absorbing absorbedIDs: [UUID]) -> Entry? {
+        entries.last {
+            $0.survivingID == survivingID && Set($0.absorbedEntries.map(\.id)) == Set(absorbedIDs)
+        }
+    }
+
+    /// Replaces the row of the very same merge, then appends. A different
+    /// merge into the same survivor keeps its row – without it, the books it
+    /// absorbed would have no way back.
     public mutating func record(_ entry: Entry) {
-        entries.removeAll { $0.survivingID == entry.survivingID }
+        entries.removeAll { $0.id == entry.id }
         entries.append(entry)
+    }
+
+    /// Starts afresh when the run this describes was finished, and carries on
+    /// when it was not. The rule, and the reason it waits for the first merge
+    /// there is to record, are `OrganizeManifest.beginIfFinished`'s.
+    mutating func beginIfFinished(keeping kept: [Entry]) {
+        guard finishedAt != nil else { return }
+        entries = kept
+        startedAt = Date()
+        finishedAt = nil
     }
 
     public static func url(in library: Library) -> URL {
