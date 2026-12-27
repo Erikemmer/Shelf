@@ -274,11 +274,7 @@ done
 front "$SHELF_PID"
 osascript -e 'tell application "System Events" to key code 53' >/dev/null 2>&1
 sleep 1
-for _ in 1 2 3 4 5 6 7 8; do
-    kill -0 "$SHELF_PID" 2>/dev/null || break
-    osascript -e 'tell application "Shelf" to quit' >/dev/null 2>&1
-    sleep 1
-done
+quit_own_shelf "$SHELF_PID"
 kill -0 "$SHELF_PID" 2>/dev/null && echo "screenshots: NOTE – the Shelf this run started (pid $SHELF_PID) is still up.
              Quit it before the next run, or that run will stop and say so."
 echo ""

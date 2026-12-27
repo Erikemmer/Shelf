@@ -63,6 +63,8 @@ lint: ## Check formatting with swift-format, and that no script can start Shelf 
 	Scripts/test-current-shelf-app.sh
 	Scripts/check-screen-awake-guard.sh
 	Scripts/check-array-guard.sh
+	Scripts/check-own-folder-guard.sh
+	Scripts/test-own-folder.sh
 
 format: ## Reformat sources in place
 	swift format --in-place --recursive Sources Tests App

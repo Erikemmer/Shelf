@@ -3,6 +3,25 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — the scripts delete, write to and quit only what is their own · 28 December 2026
+
+- A script that deletes a folder asks one shared check first
+  (`Scripts/own-folder.sh`): the resolved path has to lie inside
+  `~/Library/Caches/Shelf`, must not be that folder itself, and must not be a
+  library. Several took any folder they were given.
+- `device-images.sh` asks `hdiutil` whether a volume is its own image. It went
+  by the volume's name, which a real reader shares; now it stops before writing
+  anything. `kobo-synthesise` replaces only a database it wrote itself. **A disk
+  image from an earlier run has to be made anew once.**
+- The screenshot scripts quit Shelf by process number instead of by name.
+- `make lint` checks all of it: `check-own-folder-guard.sh` reads the scripts,
+  `test-own-folder.sh` runs them against a made-up home and a made-up reader.
+  Both were red against the scripts as they were.
+
+Run: the four images made, mounted and detached for real, with no reader
+attached. **Not run:** `make proof`, `make runbook` and the screenshot scripts
+in full.
+
 ## Refactor — `shelf-tool` in fourteen files instead of one · 27 December 2026
 
 `Sources/shelf-tool/main.swift` (3 387 lines) keeps the usage text and the

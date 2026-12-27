@@ -16,6 +16,7 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 . "$HERE/no-foreign-shelf.sh"
 . "$HERE/current-shelf-app.sh"
+. "$HERE/own-folder.sh"
 ROOT="$(cd "$HERE/.." && pwd)"
 WORK="${1:-$HOME/Library/Caches/Shelf/runbook-7b}"
 SCRATCH="${SCRATCH:-$HOME/Library/Caches/Shelf/build}"
@@ -31,7 +32,7 @@ fail() { echo "runbook-proof: FAILED – $1" >&2; exit 1; }
 
 [ -x "$TOOL" ] || swift build --package-path "$ROOT" --scratch-path "$SCRATCH" || fail "could not build shelf-tool"
 
-# Only this script's own folder, by name.
+require_own_folder "$WORK"
 rm -rf "$WORK"
 mkdir -p "$WORK" || fail "cannot make $WORK"
 SOURCE="$WORK/source"
@@ -131,8 +132,7 @@ say "9. A crash in the middle of a transfer"
 # volume no profile matches, which is the right refusal and not the thing being
 # shown here. `Scripts/device-images.sh` makes a Kindle with the marker layout
 # CONCEPT §8.1 names.
-"$HERE/device-images.sh" make "$WORK/device-images" >/dev/null 2>&1
-if [ -d /Volumes/KOBOeReader ]; then
+if "$HERE/device-images.sh" make "$WORK/device-images" >/dev/null; then
     on_card() { find /Volumes/KOBOeReader -name "*.epub" 2>/dev/null | wc -l | tr -d ' '; }
     partials() { find /Volumes/KOBOeReader -name "*.part" 2>/dev/null | wc -l | tr -d ' '; }
     # How many files the device's own manifest records. `grep -c` on a file
@@ -206,8 +206,8 @@ PYEOF
     echo "  a copy of the library with schemaVersion 99, which this Shelf cannot read:"
     open -a "$APP" "$FROM_THE_FUTURE" >/dev/null 2>&1
     sleep 8
-    osascript -e 'tell application "Shelf" to quit' >/dev/null 2>&1
-    sleep 3
+    # The guard just above found none running, so this is the one just opened.
+    quit_own_shelf "$(pgrep -x Shelf | head -1)"
     printf '\n$ %s\n' "log show --start '$SINCE' --predicate 'subsystem == \"de.erikemmer.shelf\"' --info"
     log show --start "$SINCE" --predicate 'subsystem == "de.erikemmer.shelf"' --info 2>/dev/null | tail -4
 else

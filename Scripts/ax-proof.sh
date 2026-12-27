@@ -372,8 +372,7 @@ fi
 # been chosen in a panel, so the way in is `Device ▸ Treat Volume as Device`,
 # exactly as in Sprint 5's screenshot run.
 if [ "${AX_PROOF_DEVICES:-1}" = "1" ]; then
-    "$HERE/device-images.sh" make "$CACHE/device-images" >/dev/null 2>&1
-    if [ -d /Volumes/KINDLE ]; then
+    if "$HERE/device-images.sh" make "$CACHE/device-images" >/dev/null; then
         front
         sleep 1
         osascript >/dev/null 2>&1 <<EOF

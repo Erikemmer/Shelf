@@ -42,6 +42,7 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
+. "$HERE/own-folder.sh"
 ROOT="$(cd "$HERE/.." && pwd)"
 BOOKS="${1:-$HOME/Library/Caches/Shelf/real-epubs-10}"
 SCRATCH="${SCRATCH:-$HOME/Library/Caches/Shelf/build}"
@@ -59,6 +60,7 @@ say "1. shelf-tool"
 [ -x "$TOOL" ] || swift build --package-path "$ROOT" --scratch-path "$SCRATCH" || fail "could not build shelf-tool"
 
 say "2. The strict round trip"
+require_own_folder "$BOOKS"
 rm -rf "$OUTPUT"
 "$TOOL" epub-roundtrip "$BOOKS" "$OUTPUT"
 ROUNDTRIP_STATUS=$?

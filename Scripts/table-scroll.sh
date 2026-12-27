@@ -175,7 +175,7 @@ say "main-thread frames mentioning file I/O:       $FILEIO"
 say "main-thread frames mentioning SQLite:         $SQLITE"
 say "the whole sample is in ${SAMPLE#"$ROOT"/}"
 
-osascript -e 'tell application "Shelf" to quit' >/dev/null 2>&1
+quit_own_shelf "$PID"
 
 if [ "$DECODE" -gt 0 ] || [ "$FILEIO" -gt 0 ]; then
     fail "the main thread was decoding or reading files while the table scrolled.

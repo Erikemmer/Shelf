@@ -72,7 +72,7 @@ echo "keyboard-proof: pid $PID, library $(basename "$LIBRARY")"
 
 cleanup() {
     [ "$STARTED_IT" = "1" ] || return
-    osascript -e 'tell application "Shelf" to quit' >/dev/null 2>&1
+    quit_own_shelf "$PID"
 }
 trap cleanup EXIT
 

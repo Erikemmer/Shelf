@@ -31,6 +31,7 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
+. "$HERE/own-folder.sh"
 ROOT="$(cd "$HERE/.." && pwd)"
 CACHE="$HOME/Library/Caches/Shelf/import-cancel-proof"
 SCRATCH="${SCRATCH:-$HOME/Library/Caches/Shelf/build}"
@@ -86,6 +87,7 @@ if [ ! -d "$SOURCE" ]; then
     "$TOOL" synthesise "$SOURCE" "$BOOKS" | tail -1
 fi
 
+require_own_folder "$LIB" --library
 rm -rf "$LIB"
 say "creating an empty library at $LIB"
 "$TOOL" import "$EMPTY" "$LIB" >/dev/null || fail "could not create the library"

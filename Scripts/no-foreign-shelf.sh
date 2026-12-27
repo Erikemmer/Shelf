@@ -66,3 +66,33 @@ require_no_foreign_shelf() {
         esac
     done
 }
+
+# Ends the Shelf with this pid, and only that one.
+#
+# `tell application "Shelf" to quit` goes by name: with this run's own window
+# already gone, it reached whichever Shelf was up — Erik's (CLAUDE.md rule 6).
+# A plain `kill` is not the replacement either: an app that is SIGTERMed a few
+# times leaves a saved state that brings a dozen windows back at the next
+# start. So the process is asked to quit properly, by number, and killed only
+# if it does not go.
+#
+# The name is checked again because a pid is reused once its process is gone.
+quit_own_shelf() {
+    local pid="${1:-}" waited=0
+    is_shelf_process "$pid" || return 0
+    osascript -l JavaScript -e \
+        "ObjC.import('AppKit'); \$.NSRunningApplication.runningApplicationWithProcessIdentifier($pid).terminate" \
+        >/dev/null 2>&1
+    while is_shelf_process "$pid"; do
+        waited=$((waited + 1))
+        [ "$waited" -lt 15 ] || { kill "$pid" 2>/dev/null; return 0; }
+        sleep 1
+    done
+}
+
+is_shelf_process() {
+    case "${1:-}" in '' | *[!0-9]*) return 1 ;; esac
+    local command
+    command="$(ps -o comm= -p "$1" 2>/dev/null)" || return 1
+    [ "${command##*/}" = "Shelf" ]
+}

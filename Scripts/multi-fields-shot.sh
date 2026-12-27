@@ -103,7 +103,7 @@ APPLESCRIPT
     done
 
     osascript -e "tell application \"System Events\" to tell (first application process whose unix id is $PID) to set frontmost to true" >/dev/null 2>&1
-    osascript -e 'tell application "Shelf" to quit' >/dev/null 2>&1
+    quit_own_shelf "$PID"
     sleep 2
 }
 

@@ -44,6 +44,7 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
+. "$HERE/own-folder.sh"
 ROOT="${1:-$HOME/Library/Caches/Shelf/synthetic}"
 COUNT="${COUNT:-5000}"
 SOURCE="$ROOT/source"
@@ -70,6 +71,7 @@ say() {
 
 # ── 1. Generate ───────────────────────────────────────────────────────────────
 say "generating $COUNT synthetic EPUBs"
+require_own_folder "$ROOT"
 rm -rf "$SOURCE" "$LIBRARY"
 "$TOOL" synthesise "$SOURCE" "$COUNT" | tail -1
 echo "source size: $(LC_ALL=C du -sh "$SOURCE" | awk '{print $1}')"
@@ -498,6 +500,7 @@ echo "  all four recognised, and the boot disk is not one of them ✓"
 
 say "a library of $DEVICE_COUNT books in every format, to send"
 if [ ! -f "$DEVICE_LIBRARY/.shelf/library.json" ]; then
+    require_own_folder "$DEVICE_ROOT"
     rm -rf "$DEVICE_SOURCE" "$DEVICE_LIBRARY"
     "$TOOL" synthesise-mixed "$DEVICE_SOURCE" "$DEVICE_COUNT" | tail -3
     mkdir -p "$DEVICE_LIBRARY"
@@ -557,7 +560,7 @@ echo "  after the resume: $RESUMED books, $PARTS_AFTER half-written files"
 echo "  the resume copied only what was missing and swept up what a kill left ✓"
 
 say "a card with no room left"
-"$IMAGES" small "$DEVICE_ROOT/device-images" 3 | tail -2
+"$IMAGES" small "$DEVICE_ROOT/device-images" 3 | tail -2 || device_fail "could not make the small Kindle"
 SMALL=/Volumes/KINDLESMALL
 "$TOOL" send "$DEVICE_LIBRARY" "$SMALL" 250 2>&1 | grep -Ev "^    |^  [0-9]+ / " | tail -4
 WRITTEN=$(ls "$SMALL/documents" 2>/dev/null | wc -l | tr -d ' ')

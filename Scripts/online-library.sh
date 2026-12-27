@@ -18,6 +18,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
+. "$HERE/own-folder.sh"
 ROOT="$(cd "$HERE/.." && pwd)"
 CACHE="${1:-$HOME/Library/Caches/Shelf/measure-library-6}"
 SCRATCH="${SCRATCH:-$HOME/Library/Caches/Shelf/build}"
@@ -28,6 +29,7 @@ TOOL="$SCRATCH/debug/shelf-tool"
 SOURCE="$CACHE/online-source"
 LIBRARY="$CACHE/online-library"
 # Only these two, by name, and only because this script made them.
+require_own_folder "$CACHE"
 rm -rf "$SOURCE" "$LIBRARY"
 mkdir -p "$LIBRARY"
 
