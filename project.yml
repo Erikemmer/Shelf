@@ -107,10 +107,10 @@ targets:
         # Open Library and Google Books, on an explicit ⌘E. Without it every
         # lookup fails with "the request did not get an answer" and the reason
         # is invisible — the sandbox refuses the connection before URLSession
-        # ever gets a socket. There is no server entitlement: Shelf listens for
-        # nothing (CONCEPT §12, no content server in v1.0).
+        # ever gets a socket.
         com.apple.security.network.client: true
-        # KOReader Calibre Wireless Device protocol (TCP 9090 + UDP LAN discovery).
+        # KOReader's Calibre wireless protocol (TCP 9090 + UDP discovery).
+        # Only while Wi-Fi sync is turned on; off by default (ADR 0024).
         com.apple.security.network.server: true
     info:
       path: App/Shelf/Resources/Info.plist

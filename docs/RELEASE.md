@@ -107,7 +107,7 @@ com.apple.security.network.client                     true
 com.apple.security.network.server                     true
 ```
 
-Six entitlements: `network.server` powers the optional local KOReader Calibre-Wireless listener (TCP 9090 + UDP LAN discovery, toggleable in the Devices header).
+Six entitlements: `network.server` powers the optional local KOReader Calibre-Wireless listener (TCP 9090 + UDP LAN discovery, off until turned on in the Devices header, ADR 0024).
 
 Measured again on 21 September 2026, version 1.0.0, on Erik's Mac — the numbers
 that can change between releases, quoted so the next run can be checked
