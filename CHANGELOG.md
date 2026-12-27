@@ -21,7 +21,8 @@ confirmation ADR 0021 asks for. Erik's decision: on command only. Edits go into
 File" and nothing else.
 
 `BookFileOnCommandTests` reads the app's sources and fails when a second way to
-the writer appears; it was red against the code before this fix. **An EPUB
+the writer appears; it was red against the code before this fix. It also edits a
+synthetic EPUB's fields and cover and compares the file byte for byte. **An EPUB
 rewritten in those two days stays as it is**: its original went to the Trash,
 and the library's `.shelf/epub-write-report.txt` names each one.
 
