@@ -3177,7 +3177,7 @@ enum Commands {
         var files: [URL] = []
         while let next = walker.nextObject() as? URL {
             guard BookFileFormat.of(next) != nil,
-                  !BookFileReader.isAuxiliarySidecarFile(next)
+                !BookFileReader.isAuxiliarySidecarFile(next)
             else { continue }
             files.append(next)
         }

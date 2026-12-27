@@ -232,8 +232,8 @@ final class LibraryModel {
                 added += 1
             }
             if savedDevices[idx].syncedDigests[bookID] == nil,
-               let fmt = entry.formats.first(where: { $0.format == file.format }) ?? entry.preferredFormat,
-               !fmt.sha256.isEmpty
+                let fmt = entry.formats.first(where: { $0.format == file.format }) ?? entry.preferredFormat,
+                !fmt.sha256.isEmpty
             {
                 savedDevices[idx].syncedDigests[bookID] = fmt.sha256
             }
@@ -2023,11 +2023,12 @@ final class LibraryModel {
         guard let library, let index else { return }
         guard EPUBWrite.isEligible(entry) else { return }
         guard case .success(let plan) = EPUBWrite.plan(for: entry, library: library),
-              plan.hasChange
+            plan.hasChange
         else { return }
         let report = await EPUBWrite.run([plan], entries: [entry.id: entry], library: library, index: index)
         if case .wrote = report.outcomes.first?.result,
-           let refreshed = try? await index.entry(id: entry.id) {
+            let refreshed = try? await index.entry(id: entry.id)
+        {
             replace(refreshed)
         }
     }

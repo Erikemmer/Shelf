@@ -80,7 +80,9 @@ struct DevicesSection: View {
             }
             Button(Loc.string("Cancel"), role: .cancel) { deletingDevice = nil }
         } message: {
-            Text(Loc.string("The books stay in your library and on your reader. Only this saved device selection is removed."))
+            Text(
+                Loc.string(
+                    "The books stay in your library and on your reader. Only this saved device selection is removed."))
         }
     }
 

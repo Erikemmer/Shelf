@@ -112,7 +112,8 @@ struct SavedDeviceTests {
             number: 1,
             folder: "Author/Updated Book (1)",
             formats: [
-                BookFormat(bookID: bookID, format: .epub, fileName: "Updated Book.epub", byteSize: 5000, sha256: "new-hash")
+                BookFormat(
+                    bookID: bookID, format: .epub, fileName: "Updated Book.epub", byteSize: 5000, sha256: "new-hash")
             ])
         // KOReader wireless handshake reports byteSize = 0
         let onDevice = [

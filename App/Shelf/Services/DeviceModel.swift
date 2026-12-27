@@ -166,8 +166,8 @@ final class DeviceModel {
                     let entriesByID = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
                     for file in matched {
                         guard let bookID = file.bookID,
-                              let entry = entriesByID[bookID],
-                              let fmt = entry.formats.first(where: { $0.format == file.format })
+                            let entry = entriesByID[bookID],
+                            let fmt = entry.formats.first(where: { $0.format == file.format })
                                 ?? entry.formats.first
                         else { continue }
                         manifest.record(
@@ -283,7 +283,8 @@ final class DeviceModel {
             TransferCandidate(
                 entry: $0, folder: libraryRoot.appendingPathComponent($0.folder, isDirectory: true))
         }
-        let probe: DeviceFileProbe = device.isWireless
+        let probe: DeviceFileProbe =
+            device.isWireless
             ? .none
             : .onVolume(device.volume.url, makeHasher: SHA256Hasher.factory)
         let plan = await Task.detached(priority: .userInitiated) {
@@ -521,7 +522,8 @@ final class DeviceModel {
             }
         }
 
-        syncPhase = uploadPlan.isEmpty
+        syncPhase =
+            uploadPlan.isEmpty
             ? .removing(removals.count)
             : .uploading(
                 TransferRunner.Progress(

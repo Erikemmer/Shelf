@@ -55,8 +55,8 @@ final class WirelessDeviceServer {
         for ptr in sequence(first: firstAddr, next: { $0.pointee.ifa_next }) {
             let flags = Int32(ptr.pointee.ifa_flags)
             guard (flags & IFF_UP) != 0, (flags & IFF_LOOPBACK) == 0,
-                  let addr = ptr.pointee.ifa_addr,
-                  addr.pointee.sa_family == UInt8(AF_INET)
+                let addr = ptr.pointee.ifa_addr,
+                addr.pointee.sa_family == UInt8(AF_INET)
             else { continue }
 
             var hostBuffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
@@ -204,17 +204,20 @@ final class WirelessDeviceServer {
                 libraryUUID: "shelf-library")
             let initReply = try await session.request(opcode: .getInitializationInfo, payload: initReq)
             let initInfo = try? JSONDecoder().decode(WirelessPayloads.InitResponse.self, from: initReply.payloadData)
-            let deviceName = initInfo?.deviceName?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let deviceName =
+                initInfo?.deviceName?.trimmingCharacters(in: .whitespacesAndNewlines)
                 .nilIfEmpty ?? WirelessPayloads.fallbackDeviceName
 
             _ = try await session.request(opcode: .getDeviceInformation)
 
             let freeReply = try await session.request(opcode: .freeSpace)
-            let freeInfo = try? JSONDecoder().decode(WirelessPayloads.FreeSpaceResponse.self, from: freeReply.payloadData)
-            let freeBytes = freeInfo?.free_space_on_device
+            let freeInfo = try? JSONDecoder().decode(
+                WirelessPayloads.FreeSpaceResponse.self, from: freeReply.payloadData)
+            let freeBytes = freeInfo?.freeSpaceOnDevice
 
             let countReply = try await session.request(opcode: .getBookCount)
-            let countInfo = try? JSONDecoder().decode(WirelessPayloads.BookCountResponse.self, from: countReply.payloadData)
+            let countInfo = try? JSONDecoder().decode(
+                WirelessPayloads.BookCountResponse.self, from: countReply.payloadData)
             let count = countInfo?.count ?? 0
 
             var records: [WirelessBookRecord] = []
@@ -222,9 +225,10 @@ final class WirelessDeviceServer {
             let dateFormatter = ISO8601DateFormatter()
             for _ in 0..<count {
                 let frame = try await session.nextFrame()
-                if let bookID = try? JSONDecoder().decode(WirelessPayloads.BookIDResponse.self, from: frame.payloadData) {
+                if let bookID = try? JSONDecoder().decode(WirelessPayloads.BookIDResponse.self, from: frame.payloadData)
+                {
                     let parsedUUID = bookID.uuid.flatMap(UUID.init(uuidString:))
-                    let modDate = bookID.last_modified.flatMap { dateFormatter.date(from: $0) }
+                    let modDate = bookID.lastModified.flatMap { dateFormatter.date(from: $0) }
                     records.append(
                         WirelessBookRecord(
                             priKey: bookID.priKey,
@@ -341,7 +345,9 @@ final class WirelessDeviceServer {
 
             let reply = try await session.request(opcode: .sendBook, payload: req)
             if reply.opcode == .error {
-                let reason = (try? JSONSerialization.jsonObject(with: reply.payloadData) as? [String: Any])?["message"] as? String
+                let reason =
+                    (try? JSONSerialization.jsonObject(with: reply.payloadData) as? [String: Any])?["message"]
+                    as? String
                     ?? WirelessPayloads.fallbackRefusalMessage
                 failures.append(TransferReport.Failure(title: op.title, path: op.destinationPath, message: reason))
                 continue
@@ -372,9 +378,11 @@ final class WirelessDeviceServer {
 
         // Refresh free space and update tracked records.
         if let freeReply = try? await session.request(opcode: .freeSpace),
-           let freeInfo = try? JSONDecoder().decode(WirelessPayloads.FreeSpaceResponse.self, from: freeReply.payloadData),
-           var updated = connectedClient {
-            updated.device.volume.freeBytes = freeInfo.free_space_on_device
+            let freeInfo = try? JSONDecoder().decode(
+                WirelessPayloads.FreeSpaceResponse.self, from: freeReply.payloadData),
+            var updated = connectedClient
+        {
+            updated.device.volume.freeBytes = freeInfo.freeSpaceOnDevice
             updated.records.append(contentsOf: writtenRecords)
             connectedClient = updated
             onStateChanged?()
@@ -438,7 +446,9 @@ private final class WirelessSession: @unchecked Sendable {
         return try await nextFrame()
     }
 
-    func request<T: Encodable>(opcode: WirelessOpcode, payload: T) async throws -> (opcode: WirelessOpcode, payloadData: Data) {
+    func request<T: Encodable>(
+        opcode: WirelessOpcode, payload: T
+    ) async throws -> (opcode: WirelessOpcode, payloadData: Data) {
         let frame = try WirelessFraming.encode(opcode: opcode, payload: payload)
         try await sendRaw(frame)
         return try await nextFrame()
@@ -446,10 +456,11 @@ private final class WirelessSession: @unchecked Sendable {
 
     func sendRaw(_ data: Data) async throws {
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, any Error>) in
-            connection.send(content: data, completion: .contentProcessed { error in
-                if let error { cont.resume(throwing: error) }
-                else { cont.resume() }
-            })
+            connection.send(
+                content: data,
+                completion: .contentProcessed { error in
+                    if let error { cont.resume(throwing: error) } else { cont.resume() }
+                })
         }
     }
 
@@ -478,12 +489,15 @@ private final class WirelessSession: @unchecked Sendable {
             guard !self.isClosed else { return }
             self.isClosed = true
             if ejecting {
-                let frame = (try? WirelessFraming.encode(
-                    opcode: .noop, payload: WirelessPayloads.EjectNoopRequest()))
+                let frame =
+                    (try? WirelessFraming.encode(
+                        opcode: .noop, payload: WirelessPayloads.EjectNoopRequest()))
                     ?? WirelessFraming.encode(opcode: .noop)
-                self.connection.send(content: frame, completion: .contentProcessed { _ in
-                    self.connection.cancel()
-                })
+                self.connection.send(
+                    content: frame,
+                    completion: .contentProcessed { _ in
+                        self.connection.cancel()
+                    })
             } else {
                 self.connection.cancel()
             }
@@ -539,6 +553,6 @@ private final class WirelessSession: @unchecked Sendable {
     }
 }
 
-private extension String {
-    var nilIfEmpty: String? { isEmpty ? nil : self }
+extension String {
+    fileprivate var nilIfEmpty: String? { isEmpty ? nil : self }
 }

@@ -62,7 +62,7 @@ public enum WirelessFraming {
         let scanLimit = min(buffer.count, 16)
         for i in 0..<scanLimit {
             let byte = buffer[buffer.startIndex + i]
-            if byte == 0x5B { // '['
+            if byte == 0x5B {  // '['
                 digitsEnd = i
                 break
             }
@@ -77,9 +77,9 @@ public enum WirelessFraming {
         }
 
         guard prefixLength > 0,
-              let lengthString = String(data: buffer.prefix(prefixLength), encoding: .utf8),
-              let bodyLength = Int(lengthString),
-              bodyLength >= 2
+            let lengthString = String(data: buffer.prefix(prefixLength), encoding: .utf8),
+            let bodyLength = Int(lengthString),
+            bodyLength >= 2
         else {
             throw DecodeError.invalidLengthPrefix
         }
@@ -91,9 +91,9 @@ public enum WirelessFraming {
         buffer.removeFirst(totalNeeded)
 
         guard let parsed = try JSONSerialization.jsonObject(with: bodySlice) as? [Any],
-              parsed.count >= 2,
-              let rawOpcode = parsed[0] as? Int,
-              let opcode = WirelessOpcode(rawValue: rawOpcode)
+            parsed.count >= 2,
+            let rawOpcode = parsed[0] as? Int,
+            let opcode = WirelessOpcode(rawValue: rawOpcode)
         else {
             throw DecodeError.invalidFrameStructure
         }
@@ -195,7 +195,7 @@ public enum WirelessPayloads {
         public var passwordChallenge: String = ""
         public var currentLibraryName: String
         public var currentLibraryUUID: String
-        public var calibre_version: [Int] = [7, 0, 0]
+        public var calibreVersion: [Int] = [7, 0, 0]
         public var canSupportUpdateBooks: Bool = true
         public var canSupportLpathChanges: Bool = true
         public var pubdateFormat: String = "yyyy-MM-dd"
@@ -205,6 +205,15 @@ public enum WirelessPayloads {
         public init(libraryName: String, libraryUUID: String) {
             self.currentLibraryName = libraryName
             self.currentLibraryUUID = libraryUUID
+        }
+
+        /// The names are KOReader's, not this project's.
+        enum CodingKeys: String, CodingKey {
+            case serverProtocolVersion, validExtensions, passwordChallenge
+            case currentLibraryName, currentLibraryUUID
+            case calibreVersion = "calibre_version"
+            case canSupportUpdateBooks, canSupportLpathChanges
+            case pubdateFormat, timestampFormat, lastModifiedFormat
         }
     }
 
@@ -217,7 +226,11 @@ public enum WirelessPayloads {
     }
 
     public struct FreeSpaceResponse: Decodable, Sendable {
-        public var free_space_on_device: Int64?
+        public var freeSpaceOnDevice: Int64?
+
+        enum CodingKeys: String, CodingKey {
+            case freeSpaceOnDevice = "free_space_on_device"
+        }
     }
 
     public struct BookCountResponse: Decodable, Sendable {
@@ -228,7 +241,12 @@ public enum WirelessPayloads {
         public var priKey: Int
         public var uuid: String?
         public var lpath: String
-        public var last_modified: String?
+        public var lastModified: String?
+
+        enum CodingKeys: String, CodingKey {
+            case priKey, uuid, lpath
+            case lastModified = "last_modified"
+        }
     }
 
     public struct BookMetadataRequest: Encodable, Sendable {
@@ -239,7 +257,7 @@ public enum WirelessPayloads {
         public var size: Int64
         public var tags: [String]
         public var series: String?
-        public var series_index: Double?
+        public var seriesIndex: Double?
         public var publisher: String?
         public var comments: String?
         public var languages: [String]
@@ -252,10 +270,16 @@ public enum WirelessPayloads {
             self.size = size
             self.tags = entry.book.tags
             self.series = entry.book.series?.name
-            self.series_index = entry.book.series?.index
+            self.seriesIndex = entry.book.series?.index
             self.publisher = entry.book.publisher
             self.comments = entry.book.description
             self.languages = entry.book.language.map { [$0] } ?? []
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case title, authors, uuid, lpath, size, tags, series
+            case seriesIndex = "series_index"
+            case publisher, comments, languages
         }
     }
 

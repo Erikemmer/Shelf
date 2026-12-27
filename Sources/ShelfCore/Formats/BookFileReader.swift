@@ -57,7 +57,7 @@ public enum BookFileReader {
         let name = url.lastPathComponent
         if name.lowercased() == "metadata.kfx" { return true }
         guard name.hasPrefix("CR!"),
-              let handle = try? FileHandle(forReadingFrom: url)
+            let handle = try? FileHandle(forReadingFrom: url)
         else { return false }
         defer { try? handle.close() }
         let prefix = (try? handle.read(upToCount: 4096)) ?? Data()

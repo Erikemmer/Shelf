@@ -35,6 +35,29 @@ struct WirelessProtocolTests {
         #expect(partial.isEmpty)
     }
 
+    /// KOReader reads these names off the wire, so renaming a Swift property
+    /// must never rename them. It iterates `calibre_version` without checking
+    /// that it is there, and a missing one is a Lua error on the device.
+    @Test("the field names on the wire are KOReader's own")
+    func wireNames() throws {
+        func keys(_ value: some Encodable) throws -> Set<String> {
+            let object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(value))
+            return Set(try #require(object as? [String: Any]).keys)
+        }
+        let request = WirelessPayloads.InitRequest(libraryName: "Shelf", libraryUUID: "lib-1")
+        #expect(try keys(request).isSuperset(of: ["calibre_version", "passwordChallenge", "validExtensions"]))
+
+        let book = Book(
+            id: UUID(), title: "Dune", authors: ["Frank Herbert"], series: SeriesRef(name: "Dune", index: 1))
+        let entry = LibraryEntry(book: book, number: 1, folder: "Herbert, Frank/Dune (1)", formats: [])
+        let metadata = WirelessPayloads.BookMetadataRequest(entry: entry, lpath: "Dune.epub", size: 1)
+        #expect(try keys(metadata).isSuperset(of: ["series", "series_index", "lpath", "size", "uuid"]))
+
+        let free = try JSONDecoder().decode(
+            WirelessPayloads.FreeSpaceResponse.self, from: Data(#"{"free_space_on_device":42}"#.utf8))
+        #expect(free.freeSpaceOnDevice == 42)
+    }
+
     @Test("discovery reply matches Calibre wireless format")
     func discoveryReply() {
         let reply = String(data: WirelessDiscovery.replyData(hostname: "MacBook", tcpPort: 9090), encoding: .utf8)
