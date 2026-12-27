@@ -13850,6 +13850,23 @@
           }
         }
       }
+    },
+    "Shelf will send it the books you choose. Only allow a device you have just connected yourself.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shelf sendet ihm die Bücher, die du auswählst. Erlaube nur ein Gerät, das du gerade selbst verbunden hast."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shelf will send it the books you choose. Only allow a device you have just connected yourself."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

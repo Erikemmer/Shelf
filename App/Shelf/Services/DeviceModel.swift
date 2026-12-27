@@ -116,7 +116,7 @@ final class DeviceModel {
     }
 
     func allowWaitingWirelessDevice() { wirelessServer.allowGuest() }
-    func refuseWaitingWirelessDevice() { wirelessServer.disconnect() }
+    func refuseWaitingWirelessDevice() { wirelessServer.refuseGuest() }
 
     func stop() {
         watcher.stop()

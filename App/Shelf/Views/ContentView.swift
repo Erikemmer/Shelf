@@ -36,6 +36,7 @@ struct ContentView: View {
             FolderDrop.handle(providers, into: model)
         }
         .modifier(WorkflowSheets(undoManager: undoManager))
+        .modifier(WirelessGuestAlert())
         .onAppear {
             editingKeys.start(handleWindowKey)
             focus = model.focusTarget

@@ -17,7 +17,6 @@ struct DevicesSection: View {
     var body: some View {
         Group {
             header
-            if let name = model.devices.waitingWirelessDevice { guestRow(name) }
             if model.devices.isWirelessPortTaken {
                 Text(Loc.string("KOReader cannot reach Shelf: port 9090 could not be opened. Calibre may be using it."))
                     .font(.caption2)
@@ -130,23 +129,6 @@ struct DevicesSection: View {
             .accessibilityLabel(Loc.string("New Device"))
             .padding(.trailing, 12)
         }
-    }
-
-    /// Nothing is shown of a wireless device, and nothing sent to it, until
-    /// somebody has said here that it is theirs.
-    private func guestRow(_ name: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(Loc.string("“%@” wants to connect over WLAN.", name))
-                .font(.caption)
-                .foregroundStyle(Slate.textPrimary)
-            HStack(spacing: 8) {
-                Button(Loc.string("Allow")) { model.devices.allowWaitingWirelessDevice() }
-                Button(Loc.string("Refuse")) { model.devices.refuseWaitingWirelessDevice() }
-            }
-            .controlSize(.small)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 4)
     }
 
     // MARK: Saved device row

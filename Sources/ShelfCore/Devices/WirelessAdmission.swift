@@ -30,7 +30,16 @@ public struct WirelessAdmission: Sendable {
         case refuse
     }
 
-    private var allowed: Set<Guest> = []
+    /// What was said about a device that has introduced itself.
+    public enum Standing: Equatable, Sendable {
+        case allowed
+        /// Not asked about again: a stranger must not be able to put the same
+        /// question on the screen until it is answered differently.
+        case refused
+        case unknown
+    }
+
+    private var answers: [Guest: Standing] = [:]
 
     public init() {}
 
@@ -43,6 +52,7 @@ public struct WirelessAdmission: Sendable {
         return isConnected ? .checkCurrentFirst : .greet
     }
 
-    public func isAllowed(_ guest: Guest) -> Bool { allowed.contains(guest) }
-    public mutating func allow(_ guest: Guest) { allowed.insert(guest) }
+    public func standing(of guest: Guest) -> Standing { answers[guest] ?? .unknown }
+    public mutating func allow(_ guest: Guest) { answers[guest] = .allowed }
+    public mutating func refuse(_ guest: Guest) { answers[guest] = .refused }
 }

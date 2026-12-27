@@ -29,10 +29,18 @@ struct WirelessAdmissionTests {
     func allowing() {
         var admission = WirelessAdmission()
         let kindle = WirelessAdmission.Guest(name: "Kindle", address: "10.0.0.5")
-        #expect(!admission.isAllowed(kindle))
+        #expect(admission.standing(of: kindle) == .unknown)
         admission.allow(kindle)
-        #expect(admission.isAllowed(kindle))
-        #expect(!admission.isAllowed(.init(name: "Kindle", address: "10.0.0.6")))
+        #expect(admission.standing(of: kindle) == .allowed)
+        #expect(admission.standing(of: .init(name: "Kindle", address: "10.0.0.6")) == .unknown)
+    }
+
+    @Test("a device that was refused is not asked about again")
+    func refusing() {
+        var admission = WirelessAdmission()
+        let stranger = WirelessAdmission.Guest(name: "Kindle", address: "10.0.0.9")
+        admission.refuse(stranger)
+        #expect(admission.standing(of: stranger) == .refused)
     }
 }
 

@@ -56,8 +56,11 @@ final class WirelessDeviceServer {
         startTCPListener(port: WirelessDiscovery.defaultTCPPort)
     }
 
+    /// Forgets who was allowed and who was refused, too: turning it off and on
+    /// again is the way to change an answer.
     func stop() {
         hangUp()
+        admission = WirelessAdmission()
         stopListening()
         state = .off
     }
@@ -246,9 +249,13 @@ final class WirelessDeviceServer {
         let client = Self.client(for: greeting, session: sessionCounter)
         let guest = WirelessAdmission.Guest(
             name: greeting.deviceName, address: Self.address(of: connection))
-        if admission.isAllowed(guest) {
+        switch admission.standing(of: guest) {
+        case .refused:
+            hangUp()
+            return
+        case .allowed:
             connectedClient = client
-        } else {
+        case .unknown:
             waitingClient = client
             waitingGuest = guest
         }
@@ -263,6 +270,11 @@ final class WirelessDeviceServer {
         waitingGuest = nil
         waitingClient = nil
         onStateChanged?()
+    }
+
+    func refuseGuest() {
+        if let guest = waitingGuest { admission.refuse(guest) }
+        disconnect()
     }
 
     /// Hangs up, on a waiting device and a connected one alike.
