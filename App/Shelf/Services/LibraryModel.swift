@@ -1904,13 +1904,11 @@ final class LibraryModel {
     private func commitCoverChange(_ bytes: Data?, to entry: LibraryEntry) async {
         guard let library, let index else { return }
         let startedAt = ContinuousClock.now
-        let writtenEntry: LibraryEntry
         do {
             switch try await CoverReplacement.commit(bytes, to: entry, library: library, index: index) {
             case .wrote(let updated, let leftBehind):
                 TimingLog.shared.metadataWritten(MetadataChange.Field.cover.label, since: startedAt)
                 replace(updated)
-                writtenEntry = updated
                 errorMessage = nil
                 coverLeftBehind = leftBehind
             case .refused(let refusal):
@@ -1930,7 +1928,6 @@ final class LibraryModel {
         await loader?.forget(entry.id)
         coverRefreshRequest += 1
         totals = (try? await index.totals(coversOnDisk: coversOnDisk)) ?? totals
-        await autoWriteEPUBIfEligible(writtenEntry)
     }
 
     /// What the stored answers take up, for the menu item that names it.
@@ -2006,30 +2003,8 @@ final class LibraryModel {
             // So a book that has just been marked read leaves "Unread" at once.
             refilter()
             errorMessage = nil
-            let epubFields: Set<MetadataChange.Field> = [
-                .title, .authors, .publisher, .published, .language, .description,
-            ]
-            if change.fields.contains(where: { epubFields.contains($0) }) {
-                await autoWriteEPUBIfEligible(updated)
-            }
         } catch {
             show(error, doing: Loc.string("save the change to “%@”", entry.book.title))
-        }
-    }
-
-    /// Writes metadata and cover changes directly into the DRM-free EPUB on
-    /// disk when eligible, keeping `metadata.opf` and the `.epub` in sync.
-    private func autoWriteEPUBIfEligible(_ entry: LibraryEntry) async {
-        guard let library, let index else { return }
-        guard EPUBWrite.isEligible(entry) else { return }
-        guard case .success(let plan) = EPUBWrite.plan(for: entry, library: library),
-            plan.hasChange
-        else { return }
-        let report = await EPUBWrite.run([plan], entries: [entry.id: entry], library: library, index: index)
-        if case .wrote = report.outcomes.first?.result,
-            let refreshed = try? await index.entry(id: entry.id)
-        {
-            replace(refreshed)
         }
     }
 

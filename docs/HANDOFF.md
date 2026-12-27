@@ -9,11 +9,12 @@ for how the wireless part behaves.
 
 Open before a release:
 
-1. **Automatic writing into EPUBs** contradicts ADR 0021 and `CLAUDE.md`.
-   Erik decides; until then neither is changed.
-2. **A real KOReader** has not been connected to this version.
-3. **USB sync cannot replace a changed book**: it is reported as failed.
-4. Pull requests 6, 7, 8 and 9 are open. All four touch `CHANGELOG.md`.
+1. **A real KOReader** has not been connected to this version.
+2. **USB sync cannot replace a changed book**: it is reported as failed.
+3. Pull requests 6, 7, 8 and 9 are open. All four touch `CHANGELOG.md`.
+
+Decided on 27 December: an EPUB is written on command only. The automatic
+writing that 1.3.0 had for two days is removed (ADR 0021, second addendum).
 
 ## Where Shelf stands, and what is open · 11 November 2026
 
