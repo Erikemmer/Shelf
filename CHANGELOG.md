@@ -3,6 +3,19 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — a book file is written on command only, again · 27 December 2026
+
+Since 25 December every edit of a title, author, publisher, date, language or
+description, and every cover, also rewrote the book's EPUB, without the
+confirmation ADR 0021 asks for. Erik's decision: on command only. Edits go into
+`metadata.opf` and the index; the EPUB changes through "Write into the Book
+File" and nothing else.
+
+`BookFileOnCommandTests` reads the app's sources and fails when a second way to
+the writer appears; it was red against the code before this fix. **An EPUB
+rewritten in those two days stays as it is**: its original went to the Trash,
+and the library's `.shelf/epub-write-report.txt` names each one.
+
 ## Fix — the wireless sync is asked in, bounded and read back · 27 December 2026
 
 A review before 1.3.0, with the reasons in [ADR 0024](docs/adr/0024-a-wireless-reader-is-asked-in-and-read-back.md).
