@@ -121,7 +121,11 @@ struct CoverRecoveryTests {
         #expect(scan.leftBehind.isEmpty)
     }
 
-    @Test("a picture that cannot be moved back stays in its holder and is reported")
+    /// Skipped as root (the Linux CI container): root ignores the permissions
+    /// this failure is made with, so the picture would simply move back.
+    @Test(
+        "a picture that cannot be moved back stays in its holder and is reported",
+        .enabled(if: geteuid() != 0, "root ignores the 0555 this test relies on"))
     func unmovablePictureIsReported() throws {
         let temporary = try TemporaryFolder()
         let (root, folder, entry) = try book(temporary)
