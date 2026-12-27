@@ -275,9 +275,10 @@ struct FileNameMetadataTests {
                 == "A Title")
     }
 
-    @Test("the first separator wins, so a title containing a dash keeps its tail")
+    @Test("the last separator wins, so a subtitle containing a dash stays with the title")
     func severalSeparators() {
-        #expect(FileNameMetadata.title(from: "Book One - Part Two - An Author") == "Book One")
+        #expect(FileNameMetadata.title(from: "Book One - Part Two - An Author") == "Book One - Part Two")
+        #expect(FileNameMetadata.authors(from: "Book One - Part Two - An Author") == ["An Author"])
     }
 
     @Test("an empty name produces an empty title rather than a crash")
