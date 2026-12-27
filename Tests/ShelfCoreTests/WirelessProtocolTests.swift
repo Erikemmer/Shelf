@@ -58,6 +58,25 @@ struct WirelessProtocolTests {
         #expect(free.freeSpaceOnDevice == 42)
     }
 
+    @Test("a frame that claims to be enormous is refused instead of waited for")
+    func enormousFrame() {
+        var buffer = Data("99999999999[0,{".utf8)
+        #expect(throws: WirelessFraming.DecodeError.frameTooLarge) {
+            _ = try WirelessFraming.decodeNext(from: &buffer)
+        }
+    }
+
+    /// `JSONSerialization.data(withJSONObject:)` raises an Objective-C
+    /// exception for a bare number, which no Swift `catch` can stop: one frame
+    /// like this from the network ended the app.
+    @Test("a payload that is not an object is an error, not a crash")
+    func scalarPayload() {
+        var buffer = Data("5[0,7]".utf8)
+        #expect(throws: WirelessFraming.DecodeError.invalidFrameStructure) {
+            _ = try WirelessFraming.decodeNext(from: &buffer)
+        }
+    }
+
     @Test("discovery reply matches Calibre wireless format")
     func discoveryReply() {
         let reply = String(data: WirelessDiscovery.replyData(hostname: "MacBook", tcpPort: 9090), encoding: .utf8)

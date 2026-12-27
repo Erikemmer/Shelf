@@ -89,6 +89,9 @@ struct DeviceSyncSheet: View {
                 .font(.caption)
                 .foregroundStyle(Slate.textSecondary)
                 .lineLimit(1)
+                Text(Loc.string("Every file is read back off the device and checked before it counts."))
+                    .font(.caption2)
+                    .foregroundStyle(Slate.textSecondary)
             }
             .padding(.vertical, 12)
 
@@ -100,25 +103,8 @@ struct DeviceSyncSheet: View {
             }
             .padding(.vertical, 12)
 
-        case .finished(let sent, let updated, let removed, let failed):
-            VStack(alignment: .leading, spacing: 6) {
-                Label(Loc.string("Sync complete"), systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(Slate.accent)
-                    .font(.subheadline.weight(.medium))
-                Text(
-                    Loc.string(
-                        "New: %1$lld · Updated: %2$lld · Removed: %3$lld",
-                        sent, updated, removed)
-                )
-                .font(.caption)
-                .foregroundStyle(Slate.textSecondary)
-                if failed > 0 {
-                    Text(Loc.count("%lld operations failed", failed))
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                }
-            }
-            .padding(.vertical, 8)
+        case .finished(let result):
+            finished(result)
 
         case .failed(let message):
             Label(message, systemImage: "exclamationmark.triangle.fill")
@@ -146,6 +132,49 @@ struct DeviceSyncSheet: View {
                 .padding(.vertical, 10)
             }
         }
+    }
+
+    private func finished(_ result: DeviceSyncResult) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if result.failures.isEmpty {
+                Label(Loc.string("Sync complete"), systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(Slate.accent)
+                    .font(.subheadline.weight(.medium))
+            } else {
+                Label(Loc.string("Sync incomplete"), systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.red)
+                    .font(.subheadline.weight(.medium))
+            }
+            Text(
+                Loc.string(
+                    "New: %1$lld · Updated: %2$lld · Removed: %3$lld", result.sent, result.updated, result.removed)
+            )
+            .font(.caption)
+            .foregroundStyle(Slate.textSecondary)
+            if !result.failures.isEmpty {
+                Text(Loc.count("%lld operations failed", result.failures.count))
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                failureList(result.failures)
+            }
+        }
+        .padding(.vertical, 8)
+    }
+
+    /// Named, never only counted.
+    private func failureList(_ failures: [TransferReport.Failure]) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(Array(failures.enumerated()), id: \.offset) { _, failure in
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(failure.title).font(.caption).foregroundStyle(Slate.textPrimary)
+                        Text(Loc.core(failure.message)).font(.caption2).foregroundStyle(Slate.textSecondary)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(maxHeight: 160)
     }
 
     @ViewBuilder

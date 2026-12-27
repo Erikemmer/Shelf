@@ -13612,6 +13612,244 @@
           }
         }
       }
+    },
+    "A file of that name is already on the device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf dem Gerät liegt bereits eine Datei mit diesem Namen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A file of that name is already on the device."
+          }
+        }
+      }
+    },
+    "The book could not be read out of the library.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Buch konnte nicht aus der Bibliothek gelesen werden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The book could not be read out of the library."
+          }
+        }
+      }
+    },
+    "The book arrived damaged. The damaged copy was removed from the device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Buch kam beschädigt an. Die beschädigte Kopie wurde vom Gerät entfernt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The book arrived damaged. The damaged copy was removed from the device."
+          }
+        }
+      }
+    },
+    "The book arrived damaged, and the damaged copy is still on the device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Buch kam beschädigt an, und die beschädigte Kopie liegt noch auf dem Gerät."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The book arrived damaged, and the damaged copy is still on the device."
+          }
+        }
+      }
+    },
+    "The connection was lost while this book was being sent. An incomplete copy may be on the device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Verbindung ist beim Senden dieses Buchs abgebrochen. Auf dem Gerät liegt möglicherweise eine unvollständige Kopie."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection was lost while this book was being sent. An incomplete copy may be on the device."
+          }
+        }
+      }
+    },
+    "Not sent, because the connection was lost.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht gesendet, weil die Verbindung abgebrochen ist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not sent, because the connection was lost."
+          }
+        }
+      }
+    },
+    "Not sent, because the transfer was stopped.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht gesendet, weil die Übertragung gestoppt wurde."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not sent, because the transfer was stopped."
+          }
+        }
+      }
+    },
+    "the device still has it": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "liegt noch auf dem Gerät"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the device still has it"
+          }
+        }
+      }
+    },
+    "The connection to “%@” was lost.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Verbindung zu „%@“ ist abgebrochen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection to “%@” was lost."
+          }
+        }
+      }
+    },
+    "Sync incomplete": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronisierung unvollständig"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync incomplete"
+          }
+        }
+      }
+    },
+    "KOReader cannot reach Shelf: port 9090 could not be opened. Calibre may be using it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KOReader kann Shelf nicht erreichen: Port 9090 ließ sich nicht öffnen. Vielleicht benutzt ihn gerade Calibre."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KOReader cannot reach Shelf: port 9090 could not be opened. Calibre may be using it."
+          }
+        }
+      }
+    },
+    "“%@” wants to connect over WLAN.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ möchte sich über WLAN verbinden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” wants to connect over WLAN."
+          }
+        }
+      }
+    },
+    "Allow": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erlauben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow"
+          }
+        }
+      }
+    },
+    "Refuse": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ablehnen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refuse"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

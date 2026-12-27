@@ -34,6 +34,7 @@ public enum WirelessFraming {
     public enum DecodeError: Error, Equatable {
         case invalidLengthPrefix
         case invalidFrameStructure
+        case frameTooLarge
     }
 
     public static func encode(opcode: WirelessOpcode, payloadData: Data = Data("{}".utf8)) -> Data {
@@ -83,6 +84,9 @@ public enum WirelessFraming {
         else {
             throw DecodeError.invalidLengthPrefix
         }
+        // Refused before it is waited for: waiting for it is what would fill
+        // the memory.
+        guard bodyLength <= WirelessLimits.maxFrameBytes else { throw DecodeError.frameTooLarge }
 
         let totalNeeded = prefixLength + bodyLength
         guard buffer.count >= totalNeeded else { return nil }
@@ -93,7 +97,10 @@ public enum WirelessFraming {
         guard let parsed = try JSONSerialization.jsonObject(with: bodySlice) as? [Any],
             parsed.count >= 2,
             let rawOpcode = parsed[0] as? Int,
-            let opcode = WirelessOpcode(rawValue: rawOpcode)
+            let opcode = WirelessOpcode(rawValue: rawOpcode),
+            // Anything else raises an Objective-C exception two lines down,
+            // which no `catch` stops: one bad frame would end the app.
+            JSONSerialization.isValidJSONObject(parsed[1])
         else {
             throw DecodeError.invalidFrameStructure
         }
@@ -307,6 +314,22 @@ public enum WirelessPayloads {
     public struct DeleteBookRequest: Encodable, Sendable {
         public var lpaths: [String]
         public init(lpaths: [String]) { self.lpaths = lpaths }
+    }
+
+    /// Asks for a file back. KOReader reads only `lpath` and always sends the
+    /// whole file; the rest is what Calibre sends and older versions expect.
+    public struct FileSegmentRequest: Encodable, Sendable {
+        public var lpath: String
+        public var position = 0
+        public var thisBook = 0
+        public var totalBooks = 1
+        public var canStream = true
+        public var canStreamBinary = true
+        public init(lpath: String) { self.lpath = lpath }
+    }
+
+    public struct FileSegmentResponse: Decodable, Sendable {
+        public var fileLength: Int64?
     }
 
     public struct SetLibraryInfoRequest: Encodable, Sendable {

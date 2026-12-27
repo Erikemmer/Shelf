@@ -162,6 +162,7 @@ targets:
     sources:
       - path: App/ShelfTests
       - path: App/Shelf/Services/CoverImage.swift
+      - path: App/Shelf/Services/NetworkTransport.swift
       - path: App/Shelf/Views/Strings.swift
     dependencies:
       - package: ShelfCore

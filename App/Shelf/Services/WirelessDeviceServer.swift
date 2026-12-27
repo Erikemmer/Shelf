@@ -5,6 +5,10 @@ import ShelfCore
 
 /// Listens for KOReader's "Connect to Calibre" wireless client over TCP (port 9090)
 /// and answers UDP LAN discovery probes so KOReader finds Shelf automatically.
+///
+/// Sockets and admission only. What is said on a connection, and what may be
+/// believed of the answers, is `WirelessConversation` in the core; who may
+/// connect is `WirelessAdmission` ([ADR 0024](../../../docs/adr/0024-a-wireless-reader-is-asked-in-and-read-back.md)).
 @MainActor
 final class WirelessDeviceServer {
 
@@ -13,36 +17,56 @@ final class WirelessDeviceServer {
         var records: [WirelessBookRecord]
     }
 
-    private(set) var isListening = false
-    private(set) var listeningPort: UInt16 = WirelessDiscovery.defaultTCPPort
+    enum State: Equatable {
+        case off
+        case starting
+        case listening
+        /// The port could not be opened, usually because Calibre has it.
+        case failed
+    }
+
+    private(set) var state: State = .off
+    /// The device in the sidebar: greeted *and* allowed.
     private(set) var connectedClient: ConnectedWirelessClient?
+    /// A device that has introduced itself and waits for a yes.
+    private(set) var waitingGuest: WirelessAdmission.Guest?
 
     var onStateChanged: (() -> Void)?
 
     private var tcpListener: NWListener?
     private var udpSources: [DispatchSourceRead] = []
     private let udpQueue = DispatchQueue(label: "de.erikemmer.shelf.wireless-udp", qos: .utility)
-    private var activeSession: WirelessSession?
+
+    private var admission = WirelessAdmission()
+    private var conversation: WirelessConversation?
+    private var waitingClient: ConnectedWirelessClient?
     private var keepAliveTask: Task<Void, Never>?
+    private var isGreeting = false
+    private var isTransferring = false
     private var sessionCounter = 0
+
+    /// A device that is awake answers at once; KOReader itself gives up on a
+    /// server that has said nothing for five seconds, so the wait for the old
+    /// device has to be shorter than the new one's patience.
+    private static let patienceWithCurrentDevice = Duration.seconds(3)
+    private static let keepAliveInterval = Duration.seconds(25)
 
     func start() {
         guard tcpListener == nil else { return }
         startTCPListener(port: WirelessDiscovery.defaultTCPPort)
-        startUDPListeners()
     }
 
     func stop() {
-        keepAliveTask?.cancel()
-        keepAliveTask = nil
-        activeSession?.close(ejecting: false)
-        activeSession = nil
-        connectedClient = nil
+        hangUp()
+        stopListening()
+        state = .off
+    }
+
+    private func stopListening() {
         tcpListener?.cancel()
         tcpListener = nil
         for source in udpSources { source.cancel() }
         udpSources.removeAll()
-        isListening = false
     }
 
     /// Best local IPv4 address for manual entry in KOReader if UDP broadcast is blocked.
@@ -76,39 +100,49 @@ final class WirelessDeviceServer {
     // MARK: - Listeners
 
     private func startTCPListener(port: UInt16) {
-        guard let nwPort = NWEndpoint.Port(rawValue: port) else { return }
-        let params = NWParameters.tcp
-        params.allowLocalEndpointReuse = true
-        guard let listener = try? NWListener(using: params, on: nwPort) else { return }
-
-        listener.stateUpdateHandler = { [weak self] state in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                switch state {
-                case .ready:
-                    self.isListening = true
-                    self.listeningPort = listener.port?.rawValue ?? port
-                case .failed:
-                    self.isListening = false
-                default:
-                    break
-                }
-            }
+        let parameters = NWParameters.tcp
+        parameters.allowLocalEndpointReuse = true
+        guard let nwPort = NWEndpoint.Port(rawValue: port),
+            let listener = try? NWListener(using: parameters, on: nwPort)
+        else {
+            state = .failed
+            return
         }
-
+        state = .starting
+        listener.stateUpdateHandler = { [weak self] newState in
+            Task { @MainActor [weak self] in self?.listenerChanged(listener, to: newState) }
+        }
         listener.newConnectionHandler = { [weak self] connection in
             Task { @MainActor [weak self] in
-                await self?.handleIncomingConnection(connection)
+                guard let self, self.tcpListener === listener else { return connection.cancel() }
+                await self.admit(connection)
             }
         }
-
         listener.start(queue: .global(qos: .userInitiated))
         tcpListener = listener
     }
 
+    private func listenerChanged(_ listener: NWListener, to newState: NWListener.State) {
+        // A listener that was stopped still reports its own end.
+        guard tcpListener === listener else { return }
+        switch newState {
+        case .ready:
+            state = .listening
+            // Not before: an answer to "is anybody there?" is a promise that
+            // the port behind it is open.
+            startUDPListeners()
+        case .failed, .waiting:
+            stopListening()
+            state = .failed
+        default:
+            return
+        }
+        onStateChanged?()
+    }
+
     private func startUDPListeners() {
         let host = Host.current().localizedName ?? WirelessPayloads.fallbackHostName
-        let tcpPort = self.listeningPort
+        let tcpPort = WirelessDiscovery.defaultTCPPort
         for port in WirelessDiscovery.broadcastPorts {
             if let source = Self.makeUDPSource(port: port, host: host, tcpPort: tcpPort, queue: udpQueue) {
                 udpSources.append(source)
@@ -182,377 +216,155 @@ final class WirelessDeviceServer {
         return source
     }
 
-    // MARK: - Session & Handshake
+    // MARK: - Admission
 
-    private func handleIncomingConnection(_ connection: NWConnection) async {
-        // Replace any previous stale session cleanly.
-        keepAliveTask?.cancel()
-        keepAliveTask = nil
-        activeSession?.close(ejecting: false)
-        activeSession = nil
-        connectedClient = nil
+    private func admit(_ connection: NWConnection) async {
+        let answer = WirelessAdmission.answer(
+            isConnected: conversation != nil, isTransferring: isTransferring, isGreetingAnother: isGreeting)
+        guard answer != .refuse else { return connection.cancel() }
+        isGreeting = true
+        defer { isGreeting = false }
 
-        sessionCounter += 1
-        let sessionID = "koreader-\(sessionCounter)"
-        let session = WirelessSession(connection: connection)
-        activeSession = session
-        session.start()
+        if answer == .checkCurrentFirst, let current = conversation {
+            let isAwake = (try? await current.ping(within: Self.patienceWithCurrentDevice)) != nil
+            if isAwake { return connection.cancel() }
+            if conversation === current { hangUp() }
+        }
+        await greet(connection)
+    }
 
-        do {
-            let initReq = WirelessPayloads.InitRequest(
-                libraryName: "Shelf",
-                libraryUUID: "shelf-library")
-            let initReply = try await session.request(opcode: .getInitializationInfo, payload: initReq)
-            let initInfo = try? JSONDecoder().decode(WirelessPayloads.InitResponse.self, from: initReply.payloadData)
-            let deviceName =
-                initInfo?.deviceName?.trimmingCharacters(in: .whitespacesAndNewlines)
-                .nilIfEmpty ?? WirelessPayloads.fallbackDeviceName
-
-            _ = try await session.request(opcode: .getDeviceInformation)
-
-            let freeReply = try await session.request(opcode: .freeSpace)
-            let freeInfo = try? JSONDecoder().decode(
-                WirelessPayloads.FreeSpaceResponse.self, from: freeReply.payloadData)
-            let freeBytes = freeInfo?.freeSpaceOnDevice
-
-            let countReply = try await session.request(opcode: .getBookCount)
-            let countInfo = try? JSONDecoder().decode(
-                WirelessPayloads.BookCountResponse.self, from: countReply.payloadData)
-            let count = countInfo?.count ?? 0
-
-            var records: [WirelessBookRecord] = []
-            records.reserveCapacity(count)
-            let dateFormatter = ISO8601DateFormatter()
-            for _ in 0..<count {
-                let frame = try await session.nextFrame()
-                if let bookID = try? JSONDecoder().decode(WirelessPayloads.BookIDResponse.self, from: frame.payloadData)
-                {
-                    let parsedUUID = bookID.uuid.flatMap(UUID.init(uuidString:))
-                    let modDate = bookID.lastModified.flatMap { dateFormatter.date(from: $0) }
-                    records.append(
-                        WirelessBookRecord(
-                            priKey: bookID.priKey,
-                            lpath: bookID.lpath,
-                            uuid: parsedUUID,
-                            lastModified: modDate))
-                }
-            }
-
-            _ = try await session.request(
-                opcode: .setLibraryInfo,
-                payload: WirelessPayloads.SetLibraryInfoRequest())
-
-            let volume = MountedVolume(
-                url: URL(string: "koreader://\(sessionID)")!,
-                name: deviceName,
-                freeBytes: freeBytes,
-                totalBytes: nil,
-                isRemovable: true,
-                fileSystem: nil)
-            let device = ConnectedDevice(volume: volume, profile: .koreaderWireless, wasChosenByHand: false)
-            connectedClient = ConnectedWirelessClient(device: device, records: records)
+    private func greet(_ connection: NWConnection) async {
+        let talk = WirelessConversation(transport: NetworkTransport(connection))
+        conversation = talk
+        guard let greeting = try? await talk.handshake(), conversation === talk else {
+            await talk.close()
+            if conversation === talk { hangUp() }
             onStateChanged?()
-
-            startKeepAlive(for: session, sessionID: sessionID)
-        } catch {
-            if activeSession === session {
-                activeSession = nil
-                connectedClient = nil
-                onStateChanged?()
-            }
-            session.close(ejecting: false)
+            return
         }
-    }
-
-    private func startKeepAlive(for session: WirelessSession, sessionID: String) {
-        keepAliveTask?.cancel()
-        keepAliveTask = Task { @MainActor [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(25))
-                guard !Task.isCancelled, let self, self.activeSession === session else { return }
-                do {
-                    _ = try await session.request(opcode: .noop)
-                } catch {
-                    if self.activeSession === session {
-                        self.activeSession = nil
-                        self.connectedClient = nil
-                        self.onStateChanged?()
-                    }
-                    session.close(ejecting: false)
-                    return
-                }
-            }
+        sessionCounter += 1
+        let client = Self.client(for: greeting, session: sessionCounter)
+        let guest = WirelessAdmission.Guest(
+            name: greeting.deviceName, address: Self.address(of: connection))
+        if admission.isAllowed(guest) {
+            connectedClient = client
+        } else {
+            waitingClient = client
+            waitingGuest = guest
         }
-    }
-
-    // MARK: - Device Actions
-
-    func disconnect() {
-        keepAliveTask?.cancel()
-        keepAliveTask = nil
-        activeSession?.close(ejecting: true)
-        activeSession = nil
-        connectedClient = nil
+        startKeepAlive(for: talk)
         onStateChanged?()
     }
 
-    func sendBooks(
-        _ plan: TransferPlan,
-        entriesByID: [UUID: LibraryEntry],
-        progress: @Sendable (TransferRunner.Progress) -> Void
-    ) async throws -> TransferReport {
-        guard let session = activeSession, let client = connectedClient else {
-            throw NSError(
-                domain: NSCocoaErrorDomain, code: NSFileReadUnknownError,
-                userInfo: [NSLocalizedDescriptionKey: Loc.string("No device is connected.")])
-        }
-
-        // Pause keep-alive while streaming book payloads.
-        keepAliveTask?.cancel()
-        defer {
-            if activeSession === session {
-                startKeepAlive(for: session, sessionID: client.device.id)
-            }
-        }
-
-        let startedAt = Date()
-        let operations = plan.operations
-        let totalBytes = operations.reduce(Int64(0)) { $0 + $1.byteSize }
-        var bytesDone: Int64 = 0
-        var sent: [TransferReport.Sent] = []
-        var failures: [TransferReport.Failure] = []
-        var writtenRecords: [WirelessBookRecord] = []
-
-        for (index, op) in operations.enumerated() {
-            try Task.checkCancellation()
-            guard let entry = entriesByID[op.bookID] else { continue }
-
-            progress(
-                TransferRunner.Progress(
-                    filesDone: index, filesTotal: operations.count,
-                    bytesDone: bytesDone, bytesTotal: totalBytes,
-                    currentTitle: op.title))
-
-            let fileData = try Data(contentsOf: op.source)
-            let metadata = WirelessPayloads.BookMetadataRequest(
-                entry: entry, lpath: op.destinationPath, size: Int64(fileData.count))
-            let req = WirelessPayloads.SendBookRequest(
-                lpath: op.destinationPath,
-                length: Int64(fileData.count),
-                thisBook: index,
-                totalBooks: operations.count,
-                metadata: metadata)
-
-            let reply = try await session.request(opcode: .sendBook, payload: req)
-            if reply.opcode == .error {
-                let reason =
-                    (try? JSONSerialization.jsonObject(with: reply.payloadData) as? [String: Any])?["message"]
-                    as? String
-                    ?? WirelessPayloads.fallbackRefusalMessage
-                failures.append(TransferReport.Failure(title: op.title, path: op.destinationPath, message: reason))
-                continue
-            }
-
-            try await session.sendRaw(fileData)
-            bytesDone += Int64(fileData.count)
-            sent.append(
-                TransferReport.Sent(
-                    title: op.title, author: op.author, format: op.format,
-                    path: op.destinationPath, byteSize: Int64(fileData.count)))
-            writtenRecords.append(
-                WirelessBookRecord(
-                    priKey: (connectedClient?.records.count ?? 0) + writtenRecords.count + 1,
-                    lpath: op.destinationPath,
-                    uuid: entry.id,
-                    title: op.title,
-                    authors: entry.book.authors,
-                    byteSize: Int64(fileData.count),
-                    lastModified: Date()))
-        }
-
-        progress(
-            TransferRunner.Progress(
-                filesDone: operations.count, filesTotal: operations.count,
-                bytesDone: bytesDone, bytesTotal: totalBytes,
-                currentTitle: ""))
-
-        // Refresh free space and update tracked records.
-        if let freeReply = try? await session.request(opcode: .freeSpace),
-            let freeInfo = try? JSONDecoder().decode(
-                WirelessPayloads.FreeSpaceResponse.self, from: freeReply.payloadData),
-            var updated = connectedClient
-        {
-            updated.device.volume.freeBytes = freeInfo.freeSpaceOnDevice
-            updated.records.append(contentsOf: writtenRecords)
-            connectedClient = updated
-            onStateChanged?()
-        } else if var updated = connectedClient {
-            updated.records.append(contentsOf: writtenRecords)
-            connectedClient = updated
-            onStateChanged?()
-        }
-
-        return TransferReport(
-            deviceName: client.device.name,
-            profileName: client.device.profile.name,
-            startedAt: startedAt,
-            duration: Date().timeIntervalSince(startedAt),
-            sent: sent,
-            skipped: plan.skipped,
-            failures: failures,
-            copiedBytes: bytesDone)
+    func allowGuest() {
+        guard let guest = waitingGuest, let client = waitingClient else { return }
+        admission.allow(guest)
+        connectedClient = client
+        waitingGuest = nil
+        waitingClient = nil
+        onStateChanged?()
     }
 
-    func deleteBooks(lpaths: [String]) async throws {
-        guard let session = activeSession, !lpaths.isEmpty else { return }
-        _ = try await session.request(opcode: .deleteBook, payload: WirelessPayloads.DeleteBookRequest(lpaths: lpaths))
-        if var updated = connectedClient {
-            let removed = Set(lpaths)
+    /// Hangs up, on a waiting device and a connected one alike.
+    func disconnect() {
+        let leaving = conversation
+        conversation = nil
+        hangUp()
+        Task { await leaving?.eject() }
+        onStateChanged?()
+    }
+
+    private func hangUp() {
+        keepAliveTask?.cancel()
+        keepAliveTask = nil
+        let old = conversation
+        conversation = nil
+        connectedClient = nil
+        waitingClient = nil
+        waitingGuest = nil
+        Task { await old?.close() }
+    }
+
+    private static func address(of connection: NWConnection) -> String {
+        guard case .hostPort(let host, _) = connection.endpoint else { return "" }
+        return "\(host)"
+    }
+
+    private static func client(
+        for greeting: WirelessConversation.Greeting, session: Int
+    ) -> ConnectedWirelessClient {
+        let volume = MountedVolume(
+            url: URL(string: "koreader://koreader-\(session)")!, name: greeting.deviceName,
+            freeBytes: greeting.freeBytes, totalBytes: nil, isRemovable: true, fileSystem: nil)
+        return ConnectedWirelessClient(
+            device: ConnectedDevice(volume: volume, profile: .koreaderWireless, wasChosenByHand: false),
+            records: greeting.records)
+    }
+
+    /// KOReader hangs up after five minutes without a word. The conversation
+    /// takes one question at a time, so this simply waits its turn while books
+    /// are being sent.
+    private func startKeepAlive(for talk: WirelessConversation) {
+        keepAliveTask?.cancel()
+        keepAliveTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.keepAliveInterval)
+                guard !Task.isCancelled else { return }
+                if (try? await talk.ping()) != nil { continue }
+                guard let self, self.conversation === talk else { return }
+                self.hangUp()
+                self.onStateChanged?()
+                return
+            }
+        }
+    }
+
+    // MARK: - Books
+
+    private func connected() throws -> (WirelessConversation, ConnectedWirelessClient) {
+        guard let conversation, let connectedClient else { throw WirelessFailure.closed }
+        return (conversation, connectedClient)
+    }
+
+    /// - Parameter replacing: paths of older copies this run is meant to
+    ///   replace. Any other file of the same name on the device is left alone.
+    func sendBooks(
+        _ plan: TransferPlan, entriesByID: [UUID: LibraryEntry], replacing: Set<String> = [],
+        progress: @Sendable (TransferRunner.Progress) -> Void
+    ) async throws -> TransferReport {
+        let (talk, client) = try connected()
+        isTransferring = true
+        defer { isTransferring = false }
+
+        let outcome = await talk.send(
+            plan, entries: entriesByID, existing: Set(client.records.map(\.lpath)), replacing: replacing,
+            makeHasher: SHA256Hasher.factory, progress: progress)
+        let free = try? await talk.freeBytes()
+        if conversation === talk, var updated = connectedClient {
+            let written = Set(outcome.records.map(\.lpath))
+            updated.records.removeAll { written.contains($0.lpath) }
+            updated.records += outcome.records
+            if let free { updated.device.volume.freeBytes = free }
+            connectedClient = updated
+            onStateChanged?()
+        }
+        var report = outcome.report
+        report.deviceName = client.device.name
+        report.profileName = client.device.profile.name
+        return report
+    }
+
+    func deleteBooks(_ paths: [String]) async throws -> DeviceDeletion.Outcome {
+        let (talk, _) = try connected()
+        isTransferring = true
+        defer { isTransferring = false }
+        let outcome = try await talk.delete(paths)
+        if conversation === talk, var updated = connectedClient {
+            let removed = Set(outcome.deleted)
             updated.records.removeAll { removed.contains($0.lpath) }
             connectedClient = updated
             onStateChanged?()
         }
+        return outcome
     }
-}
-
-// MARK: - Single TCP Session
-
-private final class WirelessSession: @unchecked Sendable {
-    private let connection: NWConnection
-    private let queue = DispatchQueue(label: "de.erikemmer.shelf.wireless-session")
-    private var buffer = Data()
-    private var waiters: [CheckedContinuation<(opcode: WirelessOpcode, payloadData: Data), any Error>] = []
-    private var isClosed = false
-
-    init(connection: NWConnection) {
-        self.connection = connection
-    }
-
-    func start() {
-        connection.stateUpdateHandler = { [weak self] state in
-            if case .failed(let err) = state {
-                self?.failAll(err)
-            } else if case .cancelled = state {
-                self?.failAll(CancellationError())
-            }
-        }
-        connection.start(queue: queue)
-        receiveLoop()
-    }
-
-    func request(opcode: WirelessOpcode) async throws -> (opcode: WirelessOpcode, payloadData: Data) {
-        let frame = WirelessFraming.encode(opcode: opcode)
-        try await sendRaw(frame)
-        return try await nextFrame()
-    }
-
-    func request<T: Encodable>(
-        opcode: WirelessOpcode, payload: T
-    ) async throws -> (opcode: WirelessOpcode, payloadData: Data) {
-        let frame = try WirelessFraming.encode(opcode: opcode, payload: payload)
-        try await sendRaw(frame)
-        return try await nextFrame()
-    }
-
-    func sendRaw(_ data: Data) async throws {
-        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, any Error>) in
-            connection.send(
-                content: data,
-                completion: .contentProcessed { error in
-                    if let error { cont.resume(throwing: error) } else { cont.resume() }
-                })
-        }
-    }
-
-    func nextFrame() async throws -> (opcode: WirelessOpcode, payloadData: Data) {
-        try await withCheckedThrowingContinuation { cont in
-            queue.async {
-                if self.isClosed {
-                    cont.resume(throwing: CancellationError())
-                    return
-                }
-                do {
-                    if let decoded = try WirelessFraming.decodeNext(from: &self.buffer) {
-                        cont.resume(returning: decoded)
-                        return
-                    }
-                    self.waiters.append(cont)
-                } catch {
-                    cont.resume(throwing: error)
-                }
-            }
-        }
-    }
-
-    func close(ejecting: Bool) {
-        queue.async {
-            guard !self.isClosed else { return }
-            self.isClosed = true
-            if ejecting {
-                let frame =
-                    (try? WirelessFraming.encode(
-                        opcode: .noop, payload: WirelessPayloads.EjectNoopRequest()))
-                    ?? WirelessFraming.encode(opcode: .noop)
-                self.connection.send(
-                    content: frame,
-                    completion: .contentProcessed { _ in
-                        self.connection.cancel()
-                    })
-            } else {
-                self.connection.cancel()
-            }
-            let pending = self.waiters
-            self.waiters.removeAll()
-            for waiter in pending { waiter.resume(throwing: CancellationError()) }
-        }
-    }
-
-    private func receiveLoop() {
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, isComplete, error in
-            guard let self else { return }
-            if let data, !data.isEmpty {
-                self.buffer.append(data)
-                self.drainBuffer()
-            }
-            if let error {
-                self.failAll(error)
-                return
-            }
-            if isComplete {
-                self.failAll(CancellationError())
-                return
-            }
-            if !self.isClosed {
-                self.receiveLoop()
-            }
-        }
-    }
-
-    private func drainBuffer() {
-        while !waiters.isEmpty {
-            do {
-                guard let frame = try WirelessFraming.decodeNext(from: &buffer) else { break }
-                let waiter = waiters.removeFirst()
-                waiter.resume(returning: frame)
-            } catch {
-                let pending = waiters
-                waiters.removeAll()
-                for waiter in pending { waiter.resume(throwing: error) }
-                break
-            }
-        }
-    }
-
-    private func failAll(_ error: any Error) {
-        queue.async {
-            self.isClosed = true
-            let pending = self.waiters
-            self.waiters.removeAll()
-            for waiter in pending { waiter.resume(throwing: error) }
-        }
-    }
-}
-
-extension String {
-    fileprivate var nilIfEmpty: String? { isEmpty ? nil : self }
 }

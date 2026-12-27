@@ -154,15 +154,18 @@ struct SendToDeviceSheet: View {
                         row(sent.title, detail: "\(sent.format.label) · \(sent.path)")
                     }
                     ForEach(report.failures, id: \.path) { failure in
-                        row(failure.title, detail: failure.message)
+                        row(failure.title, detail: Loc.core(failure.message))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(maxHeight: 220)
-            Text(Loc.string("The report is on the device, in .shelf/%@.", TransferReport.fileName))
-                .font(.caption2)
-                .foregroundStyle(Slate.textSecondary)
+            // KOReader takes books and nothing else, so there is no report there.
+            if model.devices.selectedDevice?.isWireless != true {
+                Text(Loc.string("The report is on the device, in .shelf/%@.", TransferReport.fileName))
+                    .font(.caption2)
+                    .foregroundStyle(Slate.textSecondary)
+            }
         }
     }
 
