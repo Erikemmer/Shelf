@@ -39,12 +39,11 @@
 # regenerated. --maximum-deltas 0: a delta file would need its own uploaded
 # asset, which nothing here does.
 #
-# **A missing Developer ID does not stop a real run.** Until Erik enrols in
-# the Apple Developer Program, every real release is ad-hoc-signed, skips
-# notarisation and stapling (and says so), and its download's filename ends
-# in "-unsigned" so nobody mistakes it for something Gatekeeper will simply
-# accept — but it still gets built, signed, and published, exactly the way
-# `v1.0.0` itself was handed out. **It never creates anything that costs
+# **A missing Developer ID stops a real run** (28 December 2026). It used to
+# go on and publish an ad-hoc build, which was right while no certificate
+# existed; there is one since October 2026, and "missing" now means a locked
+# or wrong keychain. `RELEASE_ALLOW_UNSIGNED=1` is the old way: ad-hoc-signed,
+# no notarisation, "-unsigned" in the download's name. **It never creates anything that costs
 # money and never touches a certificate.** A Developer ID certificate and an
 # App Store Connect key are Erik's to make; this script only ever *reads*
 # them out of the keychain, and says exactly what is missing and where to
@@ -77,6 +76,7 @@
 #
 # Usage: Scripts/release.sh            (a real release – builds AND publishes)
 #        RELEASE_DRY_RUN=1 Scripts/release.sh
+#        RELEASE_ALLOW_UNSIGNED=1 Scripts/release.sh   (no Developer ID, on purpose)
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -87,6 +87,8 @@ RELEASES_REPO="${SHELF_RELEASES_REPO:-$HOME/Library/Caches/Shelf/shelf-releases}
 SPARKLE_ACCOUNT="${SHELF_SPARKLE_ACCOUNT:-shelf}"
 DRY="${RELEASE_DRY_RUN:-0}"
 SKIP_CHECKS="${RELEASE_SKIP_CHECKS:-0}"
+ALLOW_UNSIGNED="${RELEASE_ALLOW_UNSIGNED:-0}"
+. "$HERE/sign-release.sh"
 
 say() { printf 'release: %s\n' "$1"; }
 step() { printf '\nrelease: ── %s ──\n' "$1"; }
@@ -97,11 +99,13 @@ fail() {
 
 VERSION=$(awk -F'"' '/MARKETING_VERSION:/ {print $2; exit}' "$ROOT/project.yml")
 [ -n "$VERSION" ] || fail "no MARKETING_VERSION in project.yml"
+BUILD=$(awk -F'"' '/CURRENT_PROJECT_VERSION:/ {print $2; exit}' "$ROOT/project.yml")
+[ -n "$BUILD" ] || fail "no CURRENT_PROJECT_VERSION in project.yml"
 NAME="Shelf-$VERSION"
 ARCHIVE="$OUT/$NAME.xcarchive"
 APP="$OUT/Shelf.app"
 
-say "version $VERSION"
+say "version $VERSION (build $BUILD)"
 say "output   $OUT"
 [ "$DRY" = "1" ] && say "DRY RUN – ad-hoc signature, no notarisation, nothing published"
 
@@ -128,6 +132,30 @@ DIRTY_TREE="$(git -C "$ROOT" status --porcelain)"
        everything actually built:
 $(echo "$DIRTY_TREE" | sed 's/^/       /')"
 
+# ── 0. what a real run will need later ───────────────────────────────────────
+# Asked now, before anything is built. A release that finds out at its last
+# step that the version is taken or the notes are missing has already sent a
+# build to Apple.
+if [ "$DRY" != "1" ]; then
+    step "0/7  everything a real run needs"
+    gh auth status >/dev/null 2>&1 || fail "gh is not signed in – run: gh auth login"
+    for LANGUAGE in de en; do
+        python3 "$HERE/changelog-notes.py" "$VERSION" "$ROOT/docs/RELEASE-NOTES.md" --lang "$LANGUAGE" >/dev/null \
+            || fail "the release notes for $VERSION are not complete – see the message above"
+    done
+    if [ ! -d "$RELEASES_REPO/.git" ]; then
+        say "cloning $RELEASES_REPO"
+        gh repo clone Erikemmer/shelf-releases "$RELEASES_REPO" || fail "could not clone shelf-releases"
+    fi
+    [ -z "$(git -C "$RELEASES_REPO" status --porcelain)" ] \
+        || fail "$RELEASES_REPO has changes nobody committed – left over from a run that stopped? Look at them first."
+    git -C "$RELEASES_REPO" pull --ff-only --quiet || fail "could not fast-forward $RELEASES_REPO"
+    python3 "$HERE/appcast-check-build.py" "$BUILD" \
+        "$RELEASES_REPO/appcast.xml" "$RELEASES_REPO/appcast-beta.xml" || fail "the build number has to rise"
+    gh release view "v$VERSION" --repo Erikemmer/shelf-releases >/dev/null 2>&1 \
+        && fail "v$VERSION is published already – raise MARKETING_VERSION in project.yml"
+fi
+
 # ── 1. the four checks ───────────────────────────────────────────────────────
 # A release that skipped them would be the one build nobody checked.
 if [ "$SKIP_CHECKS" = "1" ]; then
@@ -140,11 +168,9 @@ else
 fi
 
 # ── 2. the signing identity ──────────────────────────────────────────────────
-# Three outcomes, not two: a dry run is always ad-hoc and never publishes; a
-# real run signs for real if it can, and otherwise falls back to ad-hoc *and
-# still publishes* – the fallback v1.0.0 itself shipped under, now automated
-# rather than done by hand once. Only the dry run is an escape hatch that
-# proves nothing else touches the network.
+# A dry run is always ad-hoc and never publishes. A real run signs with the
+# Developer ID, or stops – unless RELEASE_ALLOW_UNSIGNED=1 says that an
+# unsigned release, the way v1.0.0 went out, is really wanted.
 IDENTITY=""
 SUFFIX=""
 HARDENED="NO"
@@ -160,18 +186,29 @@ else
         HARDENED="YES"
         NOTARISE=1
         say "signing as: $IDENTITY"
+        # Notarisation needs it in step 6; a missing one is cheaper to hear now.
+        xcrun notarytool history --keychain-profile "$PROFILE" >/dev/null 2>&1 || fail "no notarytool keychain profile called “$PROFILE”.
+
+       The profile holds an Apple ID and an app-specific password, in the
+       keychain, so that no password is ever on a command line or in a file.
+       Make it once:
+
+         xcrun notarytool store-credentials $PROFILE \\
+             --apple-id <your apple id> --team-id <your team id> \\
+             --password <an app-specific password from appleid.apple.com>
+
+       Then run this again."
+    elif [ "$ALLOW_UNSIGNED" != "1" ]; then
+        fail "no “Developer ID Application” certificate in the keychain.
+
+       Look with:  security find-identity -v -p codesigning
+       If the keychain is locked, unlock it and run this again. To publish an
+       ad-hoc build that every other Mac will warn about, say so:
+         RELEASE_ALLOW_UNSIGNED=1 Scripts/release.sh"
     else
         IDENTITY="-"
         SUFFIX="-unsigned"
-        say "no “Developer ID Application” certificate in the keychain – signing ad hoc."
-        say "That certificate is what lets a Mac other than this one open Shelf without"
-        say "being told it is damaged. Making one needs the Apple Developer Program,"
-        say "which costs money, so this script will not make one:"
-        say "  1  developer.apple.com ▸ Certificates ▸ + ▸ Developer ID Application"
-        say "  2  download it and double-click it to put it in the login keychain"
-        say "  3  check it is there:  security find-identity -v -p codesigning"
-        say "Until then, every real release ships ad-hoc, unsigned, un-notarised –"
-        say "exactly as v1.0.0 did – and this one continues rather than stopping here."
+        say "RELEASE_ALLOW_UNSIGNED=1 – signing ad hoc: unsigned, un-notarised, as v1.0.0 was."
     fi
 fi
 ZIP="$OUT/$NAME$SUFFIX.zip"
@@ -222,8 +259,16 @@ verify_shelf_app_is_current "$APP" \
     || fail "the just-built $APP is not stamped with this repository's own HEAD – see above"
 say "build-commit stamp verified: $(git -C "$ROOT" rev-parse HEAD)"
 
-# ── 4. verify the signature ──────────────────────────────────────────────────
+# ── 4. sign what Xcode left out, and verify ──────────────────────────────────
 step "4/7  the signature"
+if [ "$HARDENED" = "YES" ]; then
+    sign_inside_out "$APP" "$IDENTITY" "$OUT/signing-entitlements.plist" | sed 's/^/    /' \
+        || fail "signing the app and Sparkle's own programs failed"
+    TEAM=$(codesign -d --verbose=2 "$APP" 2>&1 | sed -n 's/^TeamIdentifier=//p')
+    case "$TEAM" in "" | "not set") fail "the signed app names no team" ;; esac
+    verify_every_program "$APP" "$TEAM" | sed 's/^/    /' \
+        || fail "a program inside the app is not signed the way notarisation asks – see above"
+fi
 codesign --verify --deep --strict --verbose=2 "$APP" 2>&1 | sed 's/^/    /' \
     || fail "the signature does not verify"
 FLAGS=$(codesign -d --verbose=2 "$APP" 2>&1 | sed -n 's/^CodeDirectory.*flags=\([^ ]*\).*/\1/p')
@@ -275,18 +320,6 @@ fi
 
 if [ "$NOTARISE" = "1" ]; then
     step "6/7  notarise"
-    xcrun notarytool history --keychain-profile "$PROFILE" >/dev/null 2>&1 || fail "no notarytool keychain profile called “$PROFILE”.
-
-       The profile holds an Apple ID and an app-specific password, in the
-       keychain, so that no password is ever on a command line or in a file.
-       Make it once:
-
-         xcrun notarytool store-credentials $PROFILE \\
-             --apple-id <your apple id> --team-id <your team id> \\
-             --password <an app-specific password from appleid.apple.com>
-
-       Then run this again."
-
     # No `|| fail` on this pipe itself: `notarytool submit --wait`'s own exit
     # code is not the right thing to gate on anyway, since it can return 0
     # for a *rejected* submission too — the content check right below, on
@@ -386,10 +419,7 @@ step "publish: sign the update"
 
 # ── publish: the releases repository ─────────────────────────────────────────
 step "publish: Erikemmer/shelf-releases"
-if [ ! -d "$RELEASES_REPO/.git" ]; then
-    say "cloning $RELEASES_REPO"
-    gh repo clone Erikemmer/shelf-releases "$RELEASES_REPO" || fail "could not clone shelf-releases"
-fi
+# Cloned and checked in step 0; pulled again because the build took a while.
 git -C "$RELEASES_REPO" pull --ff-only --quiet || fail "could not fast-forward $RELEASES_REPO"
 
 # An rc version goes to the beta feed with --prerelease, so a stable install
@@ -448,19 +478,20 @@ python3 "$HERE/changelog-notes.py" "$VERSION" "$ROOT/docs/RELEASE-NOTES.md" --la
 # delta file would need to be uploaded as its own GitHub release asset,
 # which nothing here does, so the appcast must never offer one.
 ARCHIVE_DIR="$HOME/Library/Caches/Shelf/appcast-archives/$CHANNEL"
-mkdir -p "$ARCHIVE_DIR"
-cp "$ZIP" "$ARCHIVE_DIR/"
-cp "$NOTES_HTML" "$ARCHIVE_DIR/$(basename "$ZIP" .zip).html"
-cp "$NOTES_HTML_DE" "$ARCHIVE_DIR/$(basename "$ZIP" .zip).de.html"
-cp "$NOTES_HTML_EN" "$ARCHIVE_DIR/$(basename "$ZIP" .zip).en.html"
+copy_download_to() {
+    local folder="$1" base
+    base="$(basename "$ZIP" .zip)"
+    mkdir -p "$folder" \
+        && cp "$ZIP" "$folder/" \
+        && cp "$NOTES_HTML" "$folder/$base.html" \
+        && cp "$NOTES_HTML_DE" "$folder/$base.de.html" \
+        && cp "$NOTES_HTML_EN" "$folder/$base.en.html"
+}
+copy_download_to "$ARCHIVE_DIR" || fail "could not keep a copy of the download in $ARCHIVE_DIR"
 
 NEW_ITEM_DIR="$OUT/appcast-new-item"
 rm -rf "$NEW_ITEM_DIR"
-mkdir -p "$NEW_ITEM_DIR"
-cp "$ZIP" "$NEW_ITEM_DIR/"
-cp "$NOTES_HTML" "$NEW_ITEM_DIR/$(basename "$ZIP" .zip).html"
-cp "$NOTES_HTML_DE" "$NEW_ITEM_DIR/$(basename "$ZIP" .zip).de.html"
-cp "$NOTES_HTML_EN" "$NEW_ITEM_DIR/$(basename "$ZIP" .zip).en.html"
+copy_download_to "$NEW_ITEM_DIR" || fail "could not put the download into $NEW_ITEM_DIR"
 
 say "generating this release's own appcast entry"
 # --release-notes-url-prefix, same URL as the zip's own --download-url-prefix
@@ -479,7 +510,6 @@ say "merging it into the existing $APPCAST_FILE"
 python3 "$HERE/appcast-merge.py" \
     "$RELEASES_REPO/$APPCAST_FILE" "$NEW_ITEM_DIR/appcast.xml" "$ARCHIVE_DIR/appcast.xml" \
     || fail "appcast-merge.py failed"
-cp "$ARCHIVE_DIR/appcast.xml" "$RELEASES_REPO/$APPCAST_FILE"
 
 say "creating the GitHub release in Erikemmer/shelf-releases"
 # Four assets: the zip, which the appcast names and Sparkle fetches; the
@@ -496,10 +526,16 @@ gh release create "v$VERSION" \
     "$ZIP" "$DMG" "$NOTES_HTML_DE" "$NOTES_HTML_EN" \
     || fail "gh release create failed"
 
+# Only now, with the download in place: a feed that names a file nobody has
+# uploaded is an update every Shelf offers and none can fetch.
 say "pushing the updated $APPCAST_FILE"
-git -C "$RELEASES_REPO" add "$APPCAST_FILE"
-git -C "$RELEASES_REPO" commit -m "chore: appcast entry for v$VERSION" --quiet
-git -C "$RELEASES_REPO" push --quiet || fail "could not push $APPCAST_FILE to shelf-releases"
+FEED_HINT="v$VERSION is on GitHub, but no Shelf is offered it yet. The finished feed is
+       $ARCHIVE_DIR/appcast.xml – it belongs in $RELEASES_REPO/$APPCAST_FILE."
+cp "$ARCHIVE_DIR/appcast.xml" "$RELEASES_REPO/$APPCAST_FILE" || fail "could not write the feed. $FEED_HINT"
+git -C "$RELEASES_REPO" add "$APPCAST_FILE" || fail "could not stage the feed. $FEED_HINT"
+git -C "$RELEASES_REPO" commit -m "chore: appcast entry for v$VERSION" --quiet \
+    || fail "could not commit the feed. $FEED_HINT"
+git -C "$RELEASES_REPO" push --quiet || fail "could not push the feed. $FEED_HINT"
 
 # ── publish: mark the boundary in this repo's own CHANGELOG.md ──────────────
 # Not committed here: this script changes build output and a second repo, but
@@ -532,6 +568,7 @@ with open(path, "w", encoding="utf-8") as f:
     f.write(new_text)
 print(f"inserted: {marker}")
 PYEOF
+[ $? -eq 0 ] || fail "published, but the marker in CHANGELOG.md could not be set – add it by hand"
 say "review and commit CHANGELOG.md before the next release – its own new marker is what bounds that one's notes"
 
 echo

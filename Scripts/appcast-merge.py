@@ -78,7 +78,12 @@ def main() -> None:
         kept = new_items
     else:
         channel = existing_root.find("channel")
-        old_items = [item for item in channel.findall("item") if version_of(item) not in new_versions]
+        taken = new_versions & {version_of(item) for item in channel.findall("item")}
+        if taken:
+            # Dropping the old entry for the new one is what this did, and a
+            # published release was gone from the feed without a word.
+            sys.exit(f"appcast-merge: build {max(taken)} is already in the feed – raise CURRENT_PROJECT_VERSION")
+        old_items = channel.findall("item")
         for item in channel.findall("item"):
             channel.remove(item)
         merged = new_items + old_items
