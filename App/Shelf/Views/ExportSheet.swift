@@ -29,7 +29,7 @@ struct ExportSheet: View {
             .foregroundStyle(Slate.textPrimary)
 
             switch model.exportPhase {
-            case .choosing, .planning, .ready, .none:
+            case .choosing, .refused, .planning, .ready, .none:
                 form
             case .running(let progress):
                 running(progress)
@@ -248,6 +248,11 @@ struct ExportSheet: View {
             Text(Loc.core(refusal))
                 .font(.caption)
                 .foregroundStyle(Slate.accent)
+        } else if case .refused(let refusal) = model.exportPhase {
+            Text(Loc.core(refusal.message))
+                .font(.caption)
+                .foregroundStyle(Slate.accent)
+                .fixedSize(horizontal: false, vertical: true)
         } else if case .ready(let plan) = model.exportPhase {
             VStack(alignment: .leading, spacing: 2) {
                 Text(Summaries.line(for: plan))
@@ -262,6 +267,15 @@ struct ExportSheet: View {
                     .font(.caption2)
                     .foregroundStyle(Slate.textSecondary)
                 }
+                if !plan.occupied.isEmpty {
+                    Text(
+                        Loc.string(
+                            "Left alone, because a file this export did not write is already there:")
+                    )
+                    .font(.caption2)
+                    .foregroundStyle(Slate.accent)
+                    pathList(plan.occupied.map(\.path))
+                }
                 if !plan.stale.isEmpty {
                     Text(
                         Loc.count(
@@ -275,6 +289,25 @@ struct ExportSheet: View {
         } else if case .planning = model.exportPhase {
             ProgressView().progressViewStyle(.linear)
         }
+    }
+
+    /// Every name, however many there are: a number does not tell anybody
+    /// which of their files is meant.
+    private func pathList(_ paths: [String]) -> some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 1) {
+                ForEach(paths, id: \.self) { path in
+                    Text(path)
+                        .font(.caption2)
+                        .foregroundStyle(Slate.textSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(path)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(height: min(CGFloat(paths.count) * 15, 75))
     }
 
     // MARK: Running and finished
@@ -304,6 +337,15 @@ struct ExportSheet: View {
             )
             .font(.caption)
             .foregroundStyle(Slate.textSecondary)
+            if !report.occupied.isEmpty {
+                Text(
+                    Loc.string(
+                        "Left alone, because a file this export did not write is already there:")
+                )
+                .font(.caption)
+                .foregroundStyle(Slate.accent)
+                pathList(report.occupied)
+            }
             if !report.options.includesOPF {
                 Text(
                     Loc.string(

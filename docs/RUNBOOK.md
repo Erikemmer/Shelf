@@ -626,6 +626,13 @@ older copy wins the next import. Only files the manifest names, only at the
 size it wrote them; anything you have changed is left alone and named in the
 report.
 
+### What an export will not do
+
+It refuses to write into the library, into a folder inside or around it, into
+another Shelf library, and into a Calibre library. A file it did not write
+itself is never replaced: "Names already taken" in the plan and in the report,
+with every path. Move that file away, or choose another folder.
+
 ### Two copies, one on the disk
 
 On the same volume, tick **Hard links where possible**. A link costs a

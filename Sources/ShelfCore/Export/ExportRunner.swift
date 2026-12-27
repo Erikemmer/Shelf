@@ -66,6 +66,7 @@ public struct ExportRunner: Sendable {
     public enum Failure: Error, Equatable {
         case notEnoughSpace(needed: Int64, available: Int64)
         case cannotCreateFolder(String)
+        case unsuitableDestination(ExportDestination.Refusal)
     }
 
     public struct Outcome: Sendable {
@@ -81,15 +82,16 @@ public struct ExportRunner: Sendable {
         progress: @Sendable @escaping (Progress) -> Void = { _ in }
     ) async throws -> Outcome {
         let started = Date()
+        try checkDestination(for: options)
         try checkSpace(for: options)
 
         let destination = options.destination
         try makeFolder(destination)
-        // A run with other options describes a differently shaped destination,
-        // so the old rows are not carried over.
-        var manifest = ExportManifest(
-            writtenAt: started, options: options.plan.options,
-            entries: options.plan.optionsChanged ? [] : existing.entries)
+        let folder = ExportDestination(destination)
+        // Every old row is kept, whatever options it was written with: the
+        // manifest is also the only record of which files here are Shelf's own,
+        // and a file it forgets can never be replaced again.
+        var rows = existing.byCaselessPath
 
         // Whether a link is even possible is a fact about the two volumes,
         // asked once rather than per file.
@@ -100,6 +102,8 @@ public struct ExportRunner: Sendable {
 
         var written: [ExportReport.Written] = []
         var failures: [ExportReport.Failure] = []
+        var occupied = options.plan.occupied.map(\.path)
+        var alreadyThere = 0
         var linked = 0
         var bytes: Int64 = 0
         var done: Int64 = 0
@@ -108,32 +112,38 @@ public struct ExportRunner: Sendable {
 
         for (index, operation) in work.enumerated() {
             if Task.isCancelled { break }
+            defer { done += operation.byteSize }
             progress(
                 Progress(
                     filesDone: index, filesTotal: work.count, bytesDone: done, bytesTotal: total,
                     currentTitle: operation.title))
             do {
-                let target = destination.appendingPathComponent(operation.destinationPath)
-                try makeFolder(target.deletingLastPathComponent())
-                let wasLinked = try write(operation, to: target, mayLink: canLink)
+                let key = operation.destinationPath.lowercased()
+                let placement = try place(
+                    operation, in: folder, previous: rows[key], mayLink: canLink)
+                let wasLinked = placement.isHardLink
+                rows[key] = .init(
+                    path: operation.destinationPath, bookID: operation.bookID,
+                    sha256: operation.sha256, byteSize: operation.byteSize,
+                    isHardLink: wasLinked)
+                guard placement.wasWritten else {
+                    alreadyThere += 1
+                    continue
+                }
                 if wasLinked { linked += 1 } else { bytes += operation.byteSize }
-                manifest.record(
-                    .init(
-                        path: operation.destinationPath, bookID: operation.bookID,
-                        sha256: operation.sha256, byteSize: operation.byteSize,
-                        isHardLink: wasLinked))
                 written.append(
                     .init(
                         title: operation.title, kind: operation.kind, state: operation.state,
                         path: operation.destinationPath, byteSize: operation.byteSize,
                         isHardLink: wasLinked))
+            } catch CopyError.occupied {
+                occupied.append(operation.destinationPath)
             } catch {
                 failures.append(
                     .init(
                         title: operation.title, path: operation.destinationPath,
                         message: message(for: error)))
             }
-            done += operation.byteSize
         }
 
         // What the last run wrote and this one does not want. Shelf's own
@@ -142,19 +152,20 @@ public struct ExportRunner: Sendable {
         var removed: [String] = []
         var keptBack: [String] = []
         for entry in options.plan.stale {
-            let url = destination.appendingPathComponent(entry.path)
-            guard let facts = FileFacts.of(url) else {
-                manifest.entries.removeAll { $0.path == entry.path }
+            let key = entry.path.lowercased()
+            let occupant = folder.occupant(at: entry.path)
+            guard occupant != .nothing, let url = folder.locate(entry.path) else {
+                rows[key] = nil
                 continue
             }
-            guard facts.byteSize == entry.byteSize else {
+            guard occupant == .file(byteSize: entry.byteSize) else {
                 // Somebody has changed it. It is theirs now.
                 keptBack.append(entry.path)
                 continue
             }
             if (try? FileManager.default.removeItem(at: url)) != nil {
                 removed.append(entry.path)
-                manifest.entries.removeAll { $0.path == entry.path }
+                rows[key] = nil
             }
         }
 
@@ -173,7 +184,12 @@ public struct ExportRunner: Sendable {
             }
         }
 
-        try? manifest.write(at: destination)
+        let manifest = ExportManifest(
+            writtenAt: started, options: options.plan.options,
+            entries: rows.values.sorted { $0.path < $1.path })
+        if folder.occupant(at: ExportManifest.fileName) != .somethingElse {
+            try? manifest.write(at: destination)
+        }
         removePartials(in: destination)
 
         let report = ExportReport(
@@ -182,69 +198,157 @@ public struct ExportRunner: Sendable {
             startedAt: started,
             duration: Date().timeIntervalSince(started),
             written: written,
-            unchanged: options.plan.count(of: .unchanged),
+            unchanged: options.plan.count(of: .unchanged) + alreadyThere,
             skipped: options.plan.skipped,
             failures: failures,
             copiedBytes: bytes,
             hardLinkCount: linked,
             options: options.plan.options,
             removed: removed.sorted(),
-            keptBack: keptBack.sorted())
-        try? report.append(at: destination)
+            keptBack: keptBack.sorted(),
+            occupied: occupied.sorted())
+        if folder.occupant(at: ExportReport.fileName) != .somethingElse {
+            try? report.append(at: destination)
+        }
         return Outcome(report: report, manifest: manifest)
     }
 
     // MARK: One file
 
-    /// Returns whether it was linked rather than copied.
-    private func write(_ operation: ExportOperation, to target: URL, mayLink: Bool) throws -> Bool {
+    private enum Placement {
+        case copied
+        case linked
+        /// The right file was there already, so nothing was written.
+        case alreadyThere(isHardLink: Bool)
+
+        var wasWritten: Bool {
+            if case .alreadyThere = self { return false }
+            return true
+        }
+        var isHardLink: Bool {
+            switch self {
+            case .copied: return false
+            case .linked: return true
+            case .alreadyThere(let isHardLink): return isHardLink
+            }
+        }
+    }
+
+    /// Writes one file, if its place is free or holds this book's own earlier
+    /// export. The plan has asked already; this asks again, because the plan
+    /// may be minutes old and what is replaced here is gone.
+    private func place(
+        _ operation: ExportOperation, in folder: ExportDestination,
+        previous: ExportManifest.Entry?, mayLink: Bool
+    ) throws -> Placement {
+        guard let target = folder.locate(operation.destinationPath) else { throw CopyError.occupied }
+        var replaces = false
+        if folder.occupant(at: operation.destinationPath) != .nothing {
+            if let there = try whatIsThere(
+                operation, at: target, in: folder, previous: previous, mayLink: mayLink)
+            {
+                return there
+            }
+            replaces = true
+        }
+        try makeFolder(target.deletingLastPathComponent())
+        return try write(operation, to: target, replaces: replaces, mayLink: mayLink)
+    }
+
+    /// Looks at the file already at the target. `nil` means it is this book's
+    /// own and may be replaced; anything that is not Shelf's is thrown.
+    private func whatIsThere(
+        _ operation: ExportOperation, at target: URL, in folder: ExportDestination,
+        previous: ExportManifest.Entry?, mayLink: Bool
+    ) throws -> Placement? {
+        guard case .file(let byteSize) = folder.occupant(at: operation.destinationPath) else {
+            throw CopyError.occupied
+        }
+        if let previous, previous.bookID != operation.bookID { throw CopyError.occupied }
+        if let source = operation.source, FileIdentity.of(source) == FileIdentity.of(target) {
+            // One file under two names. If it is even one *name*, the target is
+            // the library's own file and there is no second copy to fall back on.
+            guard !isSameName(source, target) else { throw CopyError.occupied }
+            return mayLink ? .alreadyThere(isHardLink: true) : nil
+        }
+        if previous != nil { return nil }
+        // Not in the manifest. A run that was cut short leaves such files, and
+        // the same contents are Shelf's own; anything else is not.
+        guard byteSize == operation.byteSize, try holdsTheSame(operation, as: target) else {
+            throw CopyError.occupied
+        }
+        return .alreadyThere(isHardLink: false)
+    }
+
+    private func isSameName(_ one: URL, _ other: URL) -> Bool {
+        one.lastPathComponent.lowercased() == other.lastPathComponent.lowercased()
+            && FileIdentity.of(one.deletingLastPathComponent().resolvingSymlinksInPath())
+                == FileIdentity.of(other.deletingLastPathComponent().resolvingSymlinksInPath())
+    }
+
+    private func holdsTheSame(_ operation: ExportOperation, as target: URL) throws -> Bool {
+        let wanted =
+            if let source = operation.source {
+                try FileDigest.sha256(of: source, makeHasher: makeHasher)
+            } else {
+                FileDigest.sha256(
+                    of: Data((operation.renderedText ?? "").utf8), makeHasher: makeHasher)
+            }
+        return try FileDigest.sha256(of: target, makeHasher: makeHasher) == wanted
+    }
+
+    private func write(
+        _ operation: ExportOperation, to target: URL, replaces: Bool, mayLink: Bool
+    ) throws -> Placement {
         // An OPF has no source: it is the text the *planner* rendered, and
         // carried here rather than rendered again, so that what the manifest
         // recorded the digest of is byte for byte what lands on the disk.
         guard let source = operation.source else {
-            try writeAtomically(Data((operation.renderedText ?? "").utf8), to: target)
-            return false
+            let partial = partialURL(beside: target)
+            try Data((operation.renderedText ?? "").utf8).write(to: partial, options: .atomic)
+            try settle(partial, at: target, replaces: replaces)
+            return .copied
         }
 
-        if mayLink {
-            // Nothing is ever written over, here as everywhere: the old link
-            // is taken away first and only then is the new one made, so a
-            // failure leaves no half-linked name.
-            try? FileManager.default.removeItem(at: target)
-            do {
-                try FileManager.default.linkItem(at: source, to: target)
-                return true
-            } catch {
-                // A link can fail for reasons a copy will not — a destination
-                // that turned out to be another volume after all, a file
-                // system with no links. Falling back is better than failing a
-                // book over an optimisation.
-            }
+        let partial = partialURL(beside: target)
+        // A link can fail for reasons a copy will not — a destination that
+        // turned out to be another volume after all, a file system with no
+        // links. Falling back is better than failing a book over an
+        // optimisation.
+        if mayLink, (try? FileManager.default.linkItem(at: source, to: partial)) != nil {
+            try settle(partial, at: target, replaces: replaces)
+            return .linked
         }
 
-        let partial = target.deletingLastPathComponent()
-            .appendingPathComponent("\(Self.partialPrefix)\(UUID().uuidString.prefix(8)).part")
-        try? FileManager.default.removeItem(at: partial)
         let sourceDigest = try copy(from: source, to: partial)
         let writtenDigest = try FileDigest.sha256(of: partial, makeHasher: makeHasher)
         guard sourceDigest == writtenDigest else {
             try? FileManager.default.removeItem(at: partial)
             throw CopyError.checksumMismatch
         }
-        // An export *does* replace what it wrote last time, which is the one
-        // place this program overwrites anything — and it is overwriting its
-        // own output at its own manifest's own path, never a book.
-        try? FileManager.default.removeItem(at: target)
-        try FileManager.default.moveItem(at: partial, to: target)
-        return false
+        try settle(partial, at: target, replaces: replaces)
+        return .copied
     }
 
-    private func writeAtomically(_ data: Data, to target: URL) throws {
-        let partial = target.deletingLastPathComponent()
+    private func partialURL(beside target: URL) -> URL {
+        target.deletingLastPathComponent()
             .appendingPathComponent("\(Self.partialPrefix)\(UUID().uuidString.prefix(8)).part")
-        try data.write(to: partial, options: .atomic)
-        try? FileManager.default.removeItem(at: target)
-        try FileManager.default.moveItem(at: partial, to: target)
+    }
+
+    /// Gives a finished file its name.
+    ///
+    /// An export replaces what it wrote last time, and only that: `replaces`
+    /// is true when `whatIsThere` has said the old file is this book's own.
+    /// Otherwise the move fails on a file that has turned up since, which is
+    /// what it should do.
+    private func settle(_ partial: URL, at target: URL, replaces: Bool) throws {
+        do {
+            if replaces { try FileManager.default.removeItem(at: target) }
+            try FileManager.default.moveItem(at: partial, to: target)
+        } catch {
+            try? FileManager.default.removeItem(at: partial)
+            throw error
+        }
     }
 
     private func copy(from source: URL, to destination: URL) throws -> String {
@@ -278,6 +382,8 @@ public struct ExportRunner: Sendable {
         case cannotWriteDestination
         case checksumMismatch
         case cancelled
+        /// Something the export did not write is lying there.
+        case occupied
     }
 
     private func message(for error: Error) -> String {
@@ -288,12 +394,20 @@ public struct ExportRunner: Sendable {
         case CopyError.checksumMismatch:
             return "checksum mismatch — what arrived differs from what left"
         case CopyError.cancelled: return "cancelled"
+        case CopyError.occupied: return "a file this export did not write is already there"
         case Failure.cannotCreateFolder(let name): return "the folder “\(name)” could not be made"
         default: return (error as NSError).localizedDescription
         }
     }
 
     // MARK: Before the first byte
+
+    private func checkDestination(for options: Options) throws {
+        guard let root = options.plan.libraryRoot,
+            let refusal = ExportDestination.refusal(for: options.destination, libraryRoot: root)
+        else { return }
+        throw Failure.unsuitableDestination(refusal)
+    }
 
     private func checkSpace(for options: Options) throws {
         // A link needs no room, so the question is only about what is copied.

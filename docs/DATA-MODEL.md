@@ -994,6 +994,12 @@ rubbish in it. What each field is for:
   shaped destination, and then nothing in the manifest can be believed about
   this one. The plan says so (`optionsChanged`) rather than silently rewriting
   everything.
+* **`entries` is also the record of what is Shelf's own.** A file at a planned
+  path that no entry names is somebody else's: it is left alone and named. The
+  one exception is a file with exactly the contents that would be written, which
+  a run that was cut short leaves behind. Rows from a run with other options are
+  kept for the same reason. A row whose `path` is not a plain relative path, or
+  leads out of the destination through a symlink, is not believed.
 * **What is no longer in `entries` gets removed.** A retitled book has a new
   file name; the old file must go, or the destination holds the book twice and
   the older copy wins the next import. Only paths the manifest names, only at

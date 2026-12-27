@@ -1654,6 +1654,47 @@
         }
       }
     },
+    "%lld names already taken": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Name schon belegt"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Namen schon belegt"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld name already taken"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld names already taken"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld new": {
       "extractionState": "manual",
       "localizations": {
@@ -5332,6 +5373,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kindle DRM (KFX)"
+          }
+        }
+      }
+    },
+    "Left alone, because a file this export did not write is already there:": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht angerührt, weil dort schon eine Datei liegt, die nicht aus diesem Export stammt:"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left alone, because a file this export did not write is already there:"
           }
         }
       }
@@ -9617,6 +9675,23 @@
         }
       }
     },
+    "The library lies inside this folder. Choose a folder of its own for the export.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Bibliothek liegt in diesem Ordner. Wählen Sie für den Export einen eigenen Ordner."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The library lies inside this folder. Choose a folder of its own for the export."
+          }
+        }
+      }
+    },
     "the metadata.opf in “%@” could not be read or written, so it was left as it is. Is it locked, or still in iCloud?": {
       "extractionState": "manual",
       "localizations": {
@@ -9987,6 +10062,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "This EPUB file would not change."
+          }
+        }
+      }
+    },
+    "This folder belongs to a Calibre library, which Shelf only ever reads.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Ordner gehört zu einer Calibre-Bibliothek. Shelf liest solche Bibliotheken nur."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This folder belongs to a Calibre library, which Shelf only ever reads."
+          }
+        }
+      }
+    },
+    "This folder belongs to a Shelf library. Choose a folder outside it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Ordner gehört zu einer Shelf-Bibliothek. Wählen Sie einen Ordner außerhalb."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This folder belongs to a Shelf library. Choose a folder outside it."
+          }
+        }
+      }
+    },
+    "This folder belongs to the library itself. Choose a folder outside it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Ordner gehört zur Bibliothek selbst. Wählen Sie einen Ordner außerhalb."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This folder belongs to the library itself. Choose a folder outside it."
           }
         }
       }
