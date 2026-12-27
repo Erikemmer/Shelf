@@ -107,12 +107,15 @@ change of controls, not of layout.
 
 ### What 2c deliberately did not do
 
-- [ ] **Editing publisher, language or date across a selection.** Only rating,
-      read status, tags and shelves act on all the selected books; every text
-      field is read-only while several are selected. Title, series and
-      description should stay that way — a title typed once into twelve books is
-      a mistake with twelve copies — but a publisher across a selection is a
-      reasonable thing to want
+- [x] **Editing publisher, language or date across a selection.** Done
+      (29 November 2026). The three fields are editable while several books are
+      selected: the shared value when the books agree, an empty field reading
+      "Different values" when they do not, written on ⏎ or focus loss as one
+      undo step. Title, authors, series and description stay read-only — a title
+      typed once into twelve books is a mistake with twelve copies. Clearing a
+      field clears it everywhere only when the books shared the value; over
+      different values an empty field does nothing. `BookField.applyAcross`
+      (core), `AcrossFieldEditTests`
 - [x] **Sorting by Tags, Format, Read or Size.** Done in Sprint 7. `BookSort`
       has ten cases now and the order still comes out of the index, so the
       table's arrow, the grid and the sort menu cannot disagree. Tags and
