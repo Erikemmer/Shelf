@@ -3175,6 +3175,10 @@ final class LibraryModel {
             detail = Self.describe(failure)
         case let failure as ImportRunner.Failure:
             detail = Self.describe(failure)
+        case OPFDocument.Failure.cannotWrite(let name):
+            detail = Loc.string(
+                "the metadata.opf in “%@” could not be read or written, so it was left as it is. "
+                    + "Is it locked, or still in iCloud?", name)
         default:
             detail = (error as NSError).localizedDescription
         }

@@ -543,7 +543,7 @@ public struct CalibreReader: Sendable {
             guard let number = fractional(value) else { return nil }
             // Trimmed, so 2.0 is "2" and 2.5 stays "2.5" – the same reading
             // `BookField` gives a series index.
-            return number == number.rounded() ? String(Int(number)) : String(number)
+            return ComicFileName.printed(number)
         case .text, .comments, .series, .enumeration:
             guard let text = String.fromDatabaseValue(value), !text.isEmpty else { return nil }
             return text
@@ -561,7 +561,7 @@ public struct CalibreReader: Sendable {
     /// drop a value that is plainly there, for a library Shelf only ever reads.
     static func whole(_ value: DatabaseValue) -> Int? {
         if let number = Int.fromDatabaseValue(value) { return number }
-        if let text = String.fromDatabaseValue(value) { return Int(text) ?? Double(text).map(Int.init) }
+        if let text = String.fromDatabaseValue(value) { return Int(text) ?? Double(text).flatMap(NumberText.whole) }
         return nil
     }
 

@@ -216,9 +216,7 @@ public enum NamePattern {
         case .title: return entry.book.title
         case .series: return entry.book.series?.name ?? ""
         case .index:
-            guard let index = entry.book.series?.index else { return "" }
-            let rounded = index.rounded()
-            return abs(index - rounded) < 0.001 ? String(Int(rounded)) : String(format: "%g", index)
+            return entry.book.series?.index.map(NumberText.short) ?? ""
         case .number: return String(entry.number)
         }
     }

@@ -201,7 +201,7 @@ public enum BookField: String, CaseIterable, Sendable {
     /// either – `calibre:series_index` is always a point.
     static func decimal(_ value: String) -> Double? {
         let normalised = value.replacingOccurrences(of: ",", with: ".")
-        guard let number = Double(normalised), number.isFinite else { return nil }
+        guard let number = NumberText.position(normalised) else { return nil }
         // A negative volume number is not a typo worth storing.
         return number < 0 ? nil : number
     }
@@ -209,8 +209,7 @@ public enum BookField: String, CaseIterable, Sendable {
     /// `3` rather than `3.0`, `2.5` as itself – the same spelling the OPF uses,
     /// so the field shows what the file says.
     static func number(_ value: Double) -> String {
-        let rounded = value.rounded()
-        return abs(value - rounded) < 0.001 ? String(Int(rounded)) : String(format: "%g", value)
+        NumberText.short(value)
     }
 
     /// A publication date as `yyyy-MM-dd`.

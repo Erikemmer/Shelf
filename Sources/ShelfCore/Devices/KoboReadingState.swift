@@ -212,7 +212,9 @@ public struct KoboReadingState: Sendable {
     static func percent(_ value: DatabaseValue?) -> Int {
         guard let value else { return 0 }
         if let number = Int.fromDatabaseValue(value) { return min(max(number, 0), 100) }
-        if let number = Double.fromDatabaseValue(value) { return min(max(Int(number.rounded()), 0), 100) }
+        if let number = Double.fromDatabaseValue(value) {
+            return NumberText.whole(min(max(number.rounded(), 0), 100)) ?? 0
+        }
         return 0
     }
 

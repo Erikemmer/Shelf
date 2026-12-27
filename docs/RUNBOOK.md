@@ -180,6 +180,11 @@ or unreadable, so the metadata had to be taken out of the book file — which
 loses the rating, the read status, the tags and the shelves, because those exist
 only in the OPF.
 
+A file called `metadata.opf.damaged-<date>` beside a book is the old sidecar as
+it was: it did not parse when Shelf next had to write it, so it was kept. Repair
+it in a text editor (often one stray `&`), put it back as `metadata.opf` and
+rebuild; or delete it once nothing in it is missed.
+
 In the app: `Library ▸ Rebuild Index from Folders`.
 
 ---

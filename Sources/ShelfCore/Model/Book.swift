@@ -217,12 +217,7 @@ public struct SeriesRef: Equatable, Hashable, Sendable, Codable {
     /// trailing ".0", because nobody writes the third book as 3.0.
     public var display: String {
         guard let index else { return name }
-        let rounded = index.rounded()
-        let number =
-            abs(index - rounded) < 0.001
-            ? String(Int(rounded))
-            : String(format: "%g", index)
-        return "\(name) #\(number)"
+        return "\(name) #\(NumberText.short(index))"
     }
 }
 

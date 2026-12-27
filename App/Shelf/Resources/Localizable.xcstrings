@@ -9617,6 +9617,23 @@
         }
       }
     },
+    "the metadata.opf in “%@” could not be read or written, so it was left as it is. Is it locked, or still in iCloud?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "die metadata.opf in „%@“ konnte nicht gelesen oder geschrieben werden und blieb deshalb, wie sie ist. Ist sie gesperrt oder noch in iCloud?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the metadata.opf in “%@” could not be read or written, so it was left as it is. Is it locked, or still in iCloud?"
+          }
+        }
+      }
+    },
     "The new cover is in place, but the old one could not be moved to the Trash and was kept in a hidden folder inside the book’s folder.": {
       "extractionState": "manual",
       "localizations": {

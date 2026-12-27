@@ -234,6 +234,17 @@ Rules worth knowing:
 
 * **Written atomically**, through a `metadata.opf.part` that is renamed into
   place. A crash leaves either the old file or the new one, never half of either.
+* **A sidecar that cannot be understood is never silently written over.** One
+  that does not parse is copied to `metadata.opf.damaged-<date>` beside it
+  before the new one is written; one that cannot even be opened (locked, still
+  in iCloud) refuses the edit. Shelf never reads a `.damaged-` file and never
+  removes one.
+* **Nonsense is dropped on reading.** A rating is held to 0…10; a series number
+  that is not a number, or that no whole number can hold, is read as no number.
+  XML nested deeper than 200 levels counts as unreadable.
+* **Characters XML 1.0 forbids are left out on writing** — the control characters
+  other than tab, newline and carriage return, U+FFFE and U+FFFF. One of them
+  would make the whole file unreadable.
 * **The UUID is the book's identity.** It is taken from Calibre on import and
   minted otherwise, and it is what makes a rebuild *reconstruct* a library
   rather than reinvent it: shelves and reading status still point at the same

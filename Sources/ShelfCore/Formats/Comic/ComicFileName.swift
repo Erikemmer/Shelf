@@ -70,7 +70,7 @@ public enum ComicFileName {
         for pattern in numberPatterns {
             guard let match = firstMatch(pattern, in: rest), match.count >= 3 else { continue }
             let series = match[1].trimmingCharacters(in: .whitespaces)
-            guard !series.isEmpty, let number = Double(match[2]) else { continue }
+            guard !series.isEmpty, let number = NumberText.position(match[2]) else { continue }
             parsed.series = tidied(series)
             parsed.number = number
             return parsed
@@ -132,7 +132,8 @@ public enum ComicFileName {
     /// The issue number as a person writes it: `12`, and `12.5` when it really
     /// is a half issue.
     static func printed(_ number: Double) -> String {
-        number == number.rounded() ? String(Int(number)) : String(number)
+        guard number == number.rounded(), let whole = NumberText.whole(number) else { return String(number) }
+        return String(whole)
     }
 
     /// Whether the name's last word *is* this number, with or without a
