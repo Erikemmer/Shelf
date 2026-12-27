@@ -3,6 +3,15 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Refactor — `shelf-tool` in fourteen files instead of one · 27 December 2026
+
+`Sources/shelf-tool/main.swift` (3 387 lines) keeps the usage text and the
+dispatch; each group of commands has its own `Commands+….swift`. Moved, not
+rewritten: compared line by line, the only changes are the file frames and
+three functions that are no longer `private`. Eleven commands gave the same
+output before and after, timestamps aside; `devices` could not be compared.
+`LibraryModel.swift` is left alone while pull requests 7 and 8 change it.
+
 ## Fix — the wireless sync is asked in, bounded and read back · 27 December 2026
 
 A review before 1.3.0, with the reasons in [ADR 0024](docs/adr/0024-a-wireless-reader-is-asked-in-and-read-back.md).
