@@ -128,7 +128,7 @@ existed are worth remembering if a package is ever shared again.
   session's working copy, and commit `6e4f2ec` made there once swept up a
   change of Selector's lying uncommitted in the same tree
   (`SlateShortcuts.swift`, +8 lines) — `git add -A` cannot tell whose work
-  it is looking at. Work in `~/Documents/SlateKit` directly now; the
+  it is looking at. Work in `~/Developer/SlateKit` directly now; the
   worktree at `~/Documents/SlateKit-shelf` (branch `shelf/work`) is fully
   merged into `main` and no longer needed, kept only until Erik confirms it
   can go. Still good practice regardless of who else is or is not sharing
