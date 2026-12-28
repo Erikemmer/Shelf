@@ -52,7 +52,9 @@ public enum CalibreFieldSource {
         // shown to a person (or stored) as a wall of markup.
         apply(.description, proposed: theirs.description.map(HTMLToPlainParagraphs.reduce))
         apply(.seriesName, proposed: theirs.series?.name)
-        apply(.seriesIndex, proposed: theirs.series?.index.map(BookField.number))
+        apply(
+            .seriesIndex,
+            proposed: theirs.series.flatMap { $0.mayNumber(book.series) ? $0.index.map(BookField.number) : nil })
         apply(.publisher, proposed: theirs.publisher)
         apply(.language, proposed: theirs.language)
         apply(.published, proposed: theirs.published.map(BookField.day))
