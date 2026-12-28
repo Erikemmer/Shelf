@@ -106,6 +106,13 @@ everything that can be **drawn** without knowing the subject lives in SlateKit;
 the app binds the two together. The core never imports AppKit, ImageIO or
 PDFKit — the Linux CI job is what enforces that rather than good intentions.
 
+**`LibraryModel` is one class in several files.** `LibraryModel.swift` holds
+every stored property; what is done with them is in `LibraryModel+Opening.swift`,
+`+Editing`, `+Shelves` and so on, one subject each. Swift has no access level for
+"only these files", so what they share is not `private`.
+`LibraryModelBoundaryTests` keeps the rest of the app from using it. A rule that
+needs no window belongs in the core and not in any of them.
+
 **Test material is a target of its own** (`ShelfFixtures`), and the dependency
 arrow is what enforces it: the tests and `shelf-tool` depend on it, `App/Shelf`
 does not, so a `ZipWriter` that appeared in the window would not compile.

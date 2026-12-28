@@ -3,6 +3,16 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Refactor — `LibraryModel.swift` in several files · 28 December 2026
+
+3 700 lines are now 20 files, one subject each; the largest has under 500. The
+code was moved and not changed, by a script that compares every line before and
+after. The one difference is the word `private`, which an extension in another
+file cannot see past. A test takes its place: no view and no other model may set
+what only `LibraryModel` sets, or use its internals.
+
+**Not checked:** the running app.
+
 ## Fix — the window no longer waits for a slow card · 28 December 2026
 
 - **Looking for readers and deleting on one happen in the background.** The search
