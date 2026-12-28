@@ -14300,6 +14300,98 @@
         }
       }
     },
+    "Reading %lld books back from the device…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Buch wird vom Gerät zurückgelesen …"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Bücher werden vom Gerät zurückgelesen …"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Reading %lld book back from the device…"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Reading %lld books back from the device…"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Not checked": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht geprüft"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not checked"
+          }
+        }
+      }
+    },
+    "Check Now": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetzt prüfen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check Now"
+          }
+        }
+      }
+    },
+    "KOReader does not say whether these books are still the same as in the library. Checking reads them back and takes about as long as sending them.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KOReader sagt nicht, ob diese Bücher noch dieselben sind wie in der Bibliothek. Beim Prüfen werden sie zurückgelesen; das dauert etwa so lange wie das Senden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KOReader does not say whether these books are still the same as in the library. Checking reads them back and takes about as long as sending them."
+          }
+        }
+      }
+    },
     "Several devices were refused, so Shelf no longer asks about new ones. Turn WLAN off and on again to change that.": {
       "extractionState": "manual",
       "localizations": {

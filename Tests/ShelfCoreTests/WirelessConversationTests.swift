@@ -146,7 +146,9 @@ struct WirelessConversationTests {
         #expect(outcome.records.map(\.lpath) == ["One.epub", "Two.epub"])
         let original = try Data(contentsOf: shelf.plan.operations[1].source)
         #expect(device.files["Two.epub"] == original)
-        #expect(device.requests.filter { $0 == .getBookFileSegment }.count == 2)
+        // Twice per book: is the name free, and what arrived.
+        #expect(device.requests.filter { $0 == .getBookFileSegment }.count == 4)
+        #expect(outcome.records[1].sha256 == PortableSHA256Hasher.digest(of: original))
     }
 
     @Test(
@@ -212,6 +214,58 @@ struct WirelessConversationTests {
         let update = await send(
             shelf, over: conversation(with: device), existing: ["One.epub"], replacing: ["One.epub"])
         #expect(update.report.sent.count == 1)
+    }
+
+    /// Copied over by cable, so KOReader does not list it, and it writes over
+    /// it without asking.
+    @Test("a file the device did not mention is not written over")
+    func unlistedFile() async throws {
+        let folder = try TemporaryFolder()
+        let shelf = try shelf(folder, titles: ["One", "Two"])
+        let foreign = Data(repeating: 9, count: 200_000)
+        let device = FakeKOReader(files: ["One.epub": foreign], faults: [.hidesFiles])
+        let talk = conversation(with: device)
+        #expect(try await talk.handshake().records.isEmpty)
+
+        let outcome = await send(shelf, over: talk)
+        #expect(outcome.report.failures.map(\.message) == [WirelessSendProblem.nameTaken.rawValue])
+        #expect(outcome.report.sent.map(\.title) == ["Two"])
+        #expect(device.files["One.epub"] == foreign)
+    }
+
+    @Test("a book that is there already, byte for byte, counts without being sent again")
+    func alreadyThere() async throws {
+        let folder = try TemporaryFolder()
+        let shelf = try shelf(folder, titles: ["One"])
+        let book = try Data(contentsOf: shelf.plan.operations[0].source)
+        let device = FakeKOReader(files: ["One.epub": book], faults: [.hidesFiles])
+        let outcome = await send(shelf, over: conversation(with: device))
+        #expect(outcome.report.sent.map(\.title) == ["One"])
+        #expect(outcome.records.map(\.sha256) == [PortableSHA256Hasher.digest(of: book)])
+        #expect(!device.requests.contains(.sendBook))
+    }
+
+    /// What a lost connection leaves: the first part of this very book. If it
+    /// counted as somebody's file, the book could never be sent again.
+    @Test("half a copy of the same book is replaced", arguments: [0, 1, 70_000])
+    func halfACopy(bytes: Int) async throws {
+        let folder = try TemporaryFolder()
+        let shelf = try shelf(folder, titles: ["One"])
+        let book = try Data(contentsOf: shelf.plan.operations[0].source)
+        let device = FakeKOReader(files: ["One.epub": Data(book.prefix(bytes))], faults: [.hidesFiles])
+        let outcome = await send(shelf, over: conversation(with: device))
+        #expect(outcome.report.sent.map(\.title) == ["One"])
+        #expect(device.files["One.epub"] == book)
+    }
+
+    @Test("looking at books says what is really in them, and leaves out what is gone")
+    func lookingAtBooks() async throws {
+        let device = FakeKOReader(files: ["A.epub": Data([1, 2, 3])])
+        let talk = conversation(with: device)
+        let found = try await talk.contents(of: ["A.epub", "Gone.epub"], makeHasher: { PortableSHA256Hasher() })
+        #expect(
+            found == ["A.epub": .init(byteSize: 3, sha256: PortableSHA256Hasher.digest(of: Data([1, 2, 3])))])
+        #expect(try await talk.freeBytes() == 1_000_000)
     }
 
     /// Both were reported as sent, and one of them was gone.

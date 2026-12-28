@@ -130,10 +130,13 @@ public struct WirelessBookRecord: Equatable, Sendable {
     public var authors: [String]
     public var byteSize: Int64
     public var lastModified: Date?
+    /// Of the device's own copy, once it has been read back. KOReader names no
+    /// digest, so `nil` means nobody has looked — never "the same".
+    public var sha256: String?
 
     public init(
         priKey: Int, lpath: String, uuid: UUID? = nil, title: String? = nil,
-        authors: [String] = [], byteSize: Int64 = 0, lastModified: Date? = nil
+        authors: [String] = [], byteSize: Int64 = 0, lastModified: Date? = nil, sha256: String? = nil
     ) {
         self.priKey = priKey
         self.lpath = lpath
@@ -142,6 +145,7 @@ public struct WirelessBookRecord: Equatable, Sendable {
         self.authors = authors
         self.byteSize = byteSize
         self.lastModified = lastModified
+        self.sha256 = sha256
     }
 }
 
@@ -192,6 +196,28 @@ public enum WirelessDeviceMatching {
             )
         }
         .sorted { $0.path.localizedCaseInsensitiveCompare($1.path) == .orderedAscending }
+    }
+
+    /// What is known to be on the device: only files whose bytes were read off
+    /// it. The library's digest says nothing about them.
+    public static func manifest(
+        for files: [DeviceFile], records: [WirelessBookRecord], entries: [LibraryEntry]
+    ) -> DeviceManifest {
+        let digests = Dictionary(
+            records.compactMap { record in record.sha256.map { (record.lpath, $0) } },
+            uniquingKeysWith: { _, last in last })
+        let byID = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var manifest = DeviceManifest(deviceID: DeviceProfile.koreaderWireless.id)
+        for file in files {
+            guard let digest = digests[file.path], !digest.isEmpty, let id = file.bookID, let entry = byID[id]
+            else { continue }
+            manifest.record(
+                .init(
+                    path: file.path, bookID: id, title: entry.book.title,
+                    author: entry.book.authors.joined(separator: ", "), format: file.format,
+                    byteSize: file.byteSize, sha256: digest, sentAt: file.modifiedAt))
+        }
+        return manifest
     }
 }
 

@@ -63,6 +63,9 @@ public struct DeviceSyncPlan: Equatable, Sendable {
     public let targetDeviceName: String
     public let uploads: [Upload]
     public let unchangedCount: Int
+    /// Selected books that are there by name, and nobody knows whether they are
+    /// still the library's. Neither sent nor called unchanged.
+    public let unchecked: [DeviceFile]
     public let removals: [DeviceFile]
     public let unsendable: [SkippedTransfer]
     /// The device this was worked out for.
@@ -73,6 +76,7 @@ public struct DeviceSyncPlan: Equatable, Sendable {
         targetDeviceName: String,
         uploads: [Upload],
         unchangedCount: Int,
+        unchecked: [DeviceFile] = [],
         removals: [DeviceFile],
         unsendable: [SkippedTransfer],
         device: DeviceIdentity? = nil
@@ -81,6 +85,7 @@ public struct DeviceSyncPlan: Equatable, Sendable {
         self.targetDeviceName = targetDeviceName
         self.uploads = uploads
         self.unchangedCount = unchangedCount
+        self.unchecked = unchecked
         self.removals = removals
         self.unsendable = unsendable
         self.device = device
@@ -89,7 +94,8 @@ public struct DeviceSyncPlan: Equatable, Sendable {
     public var newUploads: [Upload] { uploads.filter { !$0.isUpdate } }
     public var updateUploads: [Upload] { uploads.filter(\.isUpdate) }
     public var totalUploadBytes: Int64 { uploads.reduce(0) { $0 + $1.operation.byteSize } }
-    public var isUpToDate: Bool { uploads.isEmpty && removals.isEmpty }
+    public var hasNothingToDo: Bool { uploads.isEmpty && removals.isEmpty }
+    public var isUpToDate: Bool { hasNothingToDo && unchecked.isEmpty }
 
     public var transferPlan: TransferPlan {
         TransferPlan(operations: uploads.map(\.operation), skipped: unsendable, device: device)
@@ -126,6 +132,7 @@ public enum DeviceSyncPlanner {
 
         var uploads: [DeviceSyncPlan.Upload] = []
         var unchangedCount = 0
+        var unchecked: [DeviceFile] = []
         var unsendable: [SkippedTransfer] = []
 
         for bookID in savedDevice.bookIDs {
@@ -144,16 +151,15 @@ public enum DeviceSyncPlanner {
             let existingFiles = deviceFilesByBookID[bookID] ?? []
 
             if let matchingFile = existingFiles.first(where: { $0.format == chosen.format }) {
-                let manifestEntry = manifest.entries.first { $0.path == matchingFile.path }
-                let savedDigest = savedDevice.syncedDigests[bookID]
-                let savedHashChanged =
-                    savedDigest != nil && !chosen.sha256.isEmpty && savedDigest != chosen.sha256
-                let manifestHashChanged =
-                    manifestEntry != nil && !chosen.sha256.isEmpty
-                    && manifestEntry?.sha256 != chosen.sha256
-                let sizeChanged = matchingFile.byteSize > 0 && matchingFile.byteSize != chosen.byteSize
+                // What was read off the device counts for more than what was
+                // noted down after the last sync.
+                let known =
+                    manifest.entry(at: matchingFile.path)?.sha256 ?? savedDevice.syncedDigests[bookID]
+                let isSame = isSame(matchingFile, as: chosen, known: known)
 
-                if savedHashChanged || manifestHashChanged || sizeChanged {
+                if isSame == nil, connectedDevice.isWireless {
+                    unchecked.append(matchingFile)
+                } else if isSame == false {
                     let op = TransferOperation(
                         bookID: entry.id,
                         title: entry.book.title,
@@ -205,9 +211,19 @@ public enum DeviceSyncPlanner {
             targetDeviceName: connectedDevice.name,
             uploads: uploads,
             unchangedCount: unchangedCount,
+            unchecked: unchecked,
             removals: removals,
             unsendable: unsendable,
             device: connectedDevice.identity)
+    }
+
+    /// `nil` when nobody knows: a digest is missing on either side. Two missing
+    /// ones are not the same digest.
+    private static func isSame(_ file: DeviceFile, as format: BookFormat, known: String?) -> Bool? {
+        // KOReader names no size; it arrives as 0.
+        if file.byteSize > 0, file.byteSize != format.byteSize { return false }
+        guard let known, !known.isEmpty, !format.sha256.isEmpty else { return nil }
+        return known == format.sha256
     }
 
     private static func pickFormat(for entry: LibraryEntry, profile: DeviceProfile) -> BookFormat? {

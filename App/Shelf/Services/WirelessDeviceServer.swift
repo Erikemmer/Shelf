@@ -375,6 +375,25 @@ final class WirelessDeviceServer {
         return report
     }
 
+    /// Reads files back and remembers what is in them for as long as the device
+    /// stays connected.
+    func contents(of paths: [String]) async throws -> [String: WirelessConversation.FileContents] {
+        let (talk, _) = try connected()
+        isTransferring = true
+        defer { isTransferring = false }
+        let found = try await talk.contents(of: paths, makeHasher: SHA256Hasher.factory)
+        if conversation === talk, var updated = connectedClient {
+            for index in updated.records.indices {
+                guard let contents = found[updated.records[index].lpath] else { continue }
+                updated.records[index].sha256 = contents.sha256
+                updated.records[index].byteSize = contents.byteSize
+            }
+            connectedClient = updated
+            onStateChanged?()
+        }
+        return found
+    }
+
     func deleteBooks(_ paths: [String]) async throws -> DeviceDeletion.Outcome {
         let (talk, _) = try connected()
         isTransferring = true
