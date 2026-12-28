@@ -50,13 +50,15 @@ final class DeviceWatcher {
     }
 
     // MARK: Looking
+    //
+    // `nonisolated`: a card that is slow to answer must not hold up the window.
 
     /// Every volume that is mounted now.
     ///
     /// The internal disk is left out: it is not a reader, it can never be
     /// ejected, and a profile could in principle match a folder layout
     /// somebody happens to have at the root of it.
-    static func mountedVolumes() -> [MountedVolume] {
+    nonisolated static func mountedVolumes() -> [MountedVolume] {
         let keys: [URLResourceKey] = [
             .volumeNameKey, .volumeAvailableCapacityKey, .volumeTotalCapacityKey,
             .volumeIsRemovableKey, .volumeIsEjectableKey, .volumeIsInternalKey, .volumeUUIDStringKey,
@@ -83,7 +85,7 @@ final class DeviceWatcher {
 
     /// One volume, described. For a URL the user chose in an open panel,
     /// where there is no listing to take it from.
-    static func volume(at url: URL) -> MountedVolume {
+    nonisolated static func volume(at url: URL) -> MountedVolume {
         let keys: [URLResourceKey] = [
             .volumeNameKey, .volumeAvailableCapacityKey, .volumeTotalCapacityKey,
             .volumeIsRemovableKey, .volumeIsEjectableKey, .volumeUUIDStringKey,
@@ -107,7 +109,7 @@ final class DeviceWatcher {
     }
 
     /// The readers among them.
-    static func connectedDevices(manual: [String: String] = [:]) -> [ConnectedDevice] {
+    nonisolated static func connectedDevices(manual: [String: String] = [:]) -> [ConnectedDevice] {
         mountedVolumes().compactMap { volume in
             if let profile = DeviceDetection.profile(
                 forVolumeAt: volume.url, name: volume.name, isRemovable: volume.isRemovable)
@@ -130,7 +132,7 @@ final class DeviceWatcher {
     /// Japanese one something else again. Deciding whether the 4 GB file-size
     /// limit applies off a translated string is the same class of defect as
     /// the smoke test reading "64,4" — see CLAUDE.md.
-    static func fileSystemName(of url: URL) -> String? {
+    nonisolated static func fileSystemName(of url: URL) -> String? {
         var buffer = statfs()
         guard statfs(url.path, &buffer) == 0 else { return nil }
         return withUnsafeBytes(of: &buffer.f_fstypename) { raw in

@@ -39,7 +39,7 @@ struct LibraryBar: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
-                .disabled(model.devices.syncPhase.isRunning)
+                .disabled(model.devices.isBusy)
                 .help(Loc.string("Sync “%@”…", saved.name))
             } else if let device = model.devices.selectedDevice {
                 deviceControls(for: device)
@@ -106,7 +106,7 @@ struct LibraryBar: View {
         }
         .buttonStyle(.borderedProminent)
         .controlSize(.small)
-        .disabled(model.selection.isEmpty || model.devices.phase.isRunning)
+        .disabled(model.selection.isEmpty || model.devices.isBusy)
         .help(Loc.string("Send Selected Books to “%@”", device.name))
     }
 

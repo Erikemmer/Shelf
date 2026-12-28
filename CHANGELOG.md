@@ -3,6 +3,21 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — the window no longer waits for a slow card · 28 December 2026
+
+- **Looking for readers and deleting on one happen in the background.** The search
+  only looked as if it did, and deleting over USB stopped the window until the
+  last file was gone. While it lasts, the dialogue says so.
+- **One thing at a time on a device:** nothing is sent, synced, checked or ejected
+  while files are being deleted, and the other way round.
+- If the reader is pulled out meanwhile, the answer is not noted for whichever
+  card is there by then.
+
+**Not measured:** how long the window used to stand still; no slow card was at
+hand. **Still on the main thread:** checking a book that comes back out of the
+Trash with ⌘Z. The way back again (⇧⌘Z) has to be registered before that check
+has an answer, so it needs a change of its own.
+
 ## Fix — small things on a USB reader · 28 December 2026
 
 - **Only real files count as books on a device.** A folder called "X.epub" was

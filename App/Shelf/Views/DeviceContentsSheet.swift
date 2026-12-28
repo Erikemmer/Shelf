@@ -129,7 +129,7 @@ struct DeviceContentsSheet: View {
             Button(Loc.string("Delete from Device…")) {
                 model.askToDeleteFromDevice(files.filter { chosen.contains($0.path) }, on: device)
             }
-            .disabled(chosen.isEmpty || model.devices.phase.isRunning)
+            .disabled(chosen.isEmpty || model.devices.isBusy)
         }
     }
 }

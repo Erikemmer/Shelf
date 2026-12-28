@@ -265,7 +265,7 @@ struct ShelfApp: App {
             Button(ejectLabel) {
                 if let device = model.devices.selectedDevice { model.devices.eject(device) }
             }
-            .disabled(model.devices.selectedDevice == nil || model.devices.phase.isRunning)
+            .disabled(model.devices.selectedDevice == nil || model.devices.isBusy)
         }
     }
 
