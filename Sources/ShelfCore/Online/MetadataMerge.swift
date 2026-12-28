@@ -66,10 +66,12 @@ public struct FieldProposal: Identifiable, Equatable, Sendable {
     /// subjects a catalogue carries are catalogue vocabulary — "Reliability",
     /// "Accessible book" — and a person's tags are their own.
     public let isTickedByDefault: Bool
+    /// What a line about tags adds, one by one; empty for every other line.
+    public let tags: [String]
 
     public init(
         target: Target, label: String, current: String, proposed: String,
-        sources: [MetadataSource], kind: Kind, isTickedByDefault: Bool
+        sources: [MetadataSource], kind: Kind, tags: [String] = [], isTickedByDefault: Bool
     ) {
         self.target = target
         self.label = label
@@ -78,6 +80,7 @@ public struct FieldProposal: Identifiable, Equatable, Sendable {
         self.sources = sources
         self.kind = kind
         self.isTickedByDefault = isTickedByDefault
+        self.tags = tags
     }
 
     /// Which **field** the line is about. Two services that disagree make two
@@ -160,6 +163,15 @@ public enum MetadataMerge {
         /// False for a publisher, a language or a year out of a *work* record:
         /// they belong to some edition and not necessarily to this one.
         let trustworthy: Bool
+        /// The tags one by one. `proposed` is how they are shown, and a subject
+        /// may have a comma of its own.
+        var tags: [String] = []
+
+        /// What two values are compared as. The ten and the thirteen digits of
+        /// an ISBN name one edition.
+        func comparable(_ value: String) -> String {
+            target == .identifier("isbn") ? ISBN.thirteen(value) ?? value : value
+        }
     }
 
     /// Everything one candidate has an opinion about, in the order the
@@ -189,6 +201,7 @@ public enum MetadataMerge {
             add(
                 .tags, "Tags", current: book.tags.joined(separator: ", "),
                 proposed: newTags.joined(separator: ", "))
+            offers[offers.count - 1].tags = newTags
         }
         return offers
     }
@@ -236,7 +249,8 @@ public enum MetadataMerge {
             current: BookField.language.text(of: book), proposed: candidate.language)
         add(
             .field(.description), BookField.description.label,
-            current: BookField.description.text(of: book), proposed: candidate.summary)
+            current: BookField.description.text(of: book),
+            proposed: candidate.summary.map(HTMLToPlainParagraphs.readable))
         return offers
     }
 
@@ -262,9 +276,10 @@ public enum MetadataMerge {
         var sources: [String: [MetadataSource]] = [:]
         var trusted: [String: Bool] = [:]
         for offer in offers {
-            if sources[offer.proposed] == nil { representatives.append(offer) }
-            sources[offer.proposed, default: []].append(offer.source)
-            trusted[offer.proposed] = (trusted[offer.proposed] ?? true) && offer.trustworthy
+            let answer = offer.comparable(offer.proposed)
+            if sources[answer] == nil { representatives.append(offer) }
+            sources[answer, default: []].append(offer.source)
+            trusted[answer] = (trusted[answer] ?? true) && offer.trustworthy
         }
         // Two services with two different answers: neither is ticked. The
         // disagreement is the thing worth showing, and resolving it silently in
@@ -273,11 +288,12 @@ public enum MetadataMerge {
         let contested = representatives.count > 1
         return representatives.map { offer in
             let kind = kind(of: offer)
-            let fillsAGap = kind == .add && (trusted[offer.proposed] ?? false) && !contested
+            let answer = offer.comparable(offer.proposed)
+            let fillsAGap = kind == .add && (trusted[answer] ?? false) && !contested
             return FieldProposal(
                 target: offer.target, label: offer.label, current: offer.current,
-                proposed: offer.proposed, sources: sources[offer.proposed] ?? [offer.source],
-                kind: kind,
+                proposed: offer.proposed, sources: sources[answer] ?? [offer.source],
+                kind: kind, tags: offer.tags,
                 // Tags are never ticked for somebody: a catalogue's subjects
                 // are catalogue vocabulary and a person's tags are their own.
                 isTickedByDefault: offer.target == .tags ? false : fillsAGap)
@@ -289,7 +305,7 @@ public enum MetadataMerge {
         // (`TagEdit`), so a line saying "would replace" would be describing
         // something that does not happen.
         if offer.target == .tags { return offer.current.isEmpty ? .add : .append }
-        if offer.current == offer.proposed { return .same }
+        if offer.comparable(offer.current) == offer.comparable(offer.proposed) { return .same }
         return offer.current.isEmpty ? .add : .replace
     }
 
@@ -361,7 +377,7 @@ public enum MetadataMerge {
                 case .rejected(let why): refused.append((line.label, why))
                 }
             case .tags:
-                for tag in line.proposed.components(separatedBy: ", ") {
+                for tag in line.tags {
                     if case .changed(let updated) = TagEdit.add(tag, to: edited) { edited = updated }
                 }
             }

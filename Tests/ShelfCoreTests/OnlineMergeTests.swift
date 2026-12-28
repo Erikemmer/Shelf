@@ -66,6 +66,41 @@ struct MetadataMergeTests {
         #expect(offers(nil))
     }
 
+    @Test("the ten and the thirteen digits of one edition are one ISBN")
+    func isbnTenAndThirteen() throws {
+        var book = Book(title: "Dune")
+        book.identifiers["isbn"] = "0441013597"
+        #expect(try line(MetadataMerge.proposals(for: book, from: candidate()), "identifier:isbn").kind == .same)
+
+        // And two services spelling it differently do not contradict each other.
+        let google = MetadataCandidate(
+            id: "googlebooks:x", source: .googleBooks, title: "Dune", identifiers: ["isbn": "0441013597"])
+        let lines = MetadataMerge.proposals(for: Book(title: "Dune"), from: [candidate(), google])
+        #expect(lines.filter { $0.targetID == "identifier:isbn" }.count == 1)
+    }
+
+    /// Google sends descriptions with markup. What is offered is what would be
+    /// kept, so it has to be text a person can read.
+    @Test(
+        "a description is offered without its markup, and one without any exactly as it is",
+        arguments: [
+            ("<p>One <b>bold</b> word.</p><p>Q&amp;A, if 3 < 5.</p>", "One bold word.\n\nQ&A, if 3 < 5."),
+            ("for < 12 and > 3\nR&amp;B", "for < 12 and > 3\nR&amp;B"),
+        ])
+    func descriptionIsReadable(_ sent: String, _ offered: String) {
+        let google = MetadataCandidate(id: "googlebooks:x", source: .googleBooks, title: "T", summary: sent)
+        let lines = MetadataMerge.proposals(for: Book(title: "T"), from: [google])
+        #expect(lines.first { $0.target == .field(.description) }?.proposed == offered)
+    }
+
+    @Test("a subject with a comma in it is one tag")
+    func tagWithComma() throws {
+        let book = Book(title: "Dune")
+        let tags = try line(
+            MetadataMerge.proposals(for: book, from: candidate(subjects: ["Fiction, general", "Desert"])), "tags")
+        #expect(MetadataMerge.apply([tags], to: book).book.tags == ["Desert", "Fiction, general"])
+    }
+
     /// What the Sprint 6 screenshot of *Fantastic Mr Fox* showed: Open
     /// Library's search answers a **work**, and hands out one of its editions'
     /// publisher, language and year. For a Puffin paperback it offered

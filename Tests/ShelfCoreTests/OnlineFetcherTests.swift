@@ -213,6 +213,66 @@ struct MetadataFetcherTests {
         #expect(skipped.refusedTooManyRequests.isEmpty)
     }
 
+    /// Two books looked up at once must not become two requests in one second.
+    @Test("questions that start together are spaced apart as well")
+    func pacingAtOnce() async throws {
+        let (fetcher, transport) = quick([])
+        await withTaskGroup(of: Void.self) { group in
+            for key in ["/works/OL1W", "/works/OL2W", "/works/OL3W"] {
+                group.addTask { _ = await fetcher.openLibraryWorkDescription(key: key) }
+            }
+        }
+        let times = await transport.askedAt.sorted()
+        #expect(times.count == 3)
+        // A little less than the interval: the clock is read after the wait.
+        #expect(times[1] - times[0] >= .milliseconds(90))
+        // From the first, not the second: on a busy machine that one may have
+        // been late, and the third is still on time.
+        #expect(times[2] - times[0] >= .milliseconds(190))
+    }
+
+    /// The sign-in page of a hotel network says 200. Stored, it would be the
+    /// answer for thirty days.
+    @Test("an answer nobody can read is not kept", arguments: ["<html>Sign in</html>", "", "[1, 2"])
+    func unreadableAnswersAreNotKept(body: String) async throws {
+        let folder = try TemporaryFolder()
+        let cache = ResponseCache(folder: folder.url)
+        let (first, _) = quick([.init(status: 200, body: Data(body.utf8))], cache: cache)
+        _ = await first.openLibraryWorkDescription(key: "/works/OL1W")
+
+        let good = Data(#"{"description": "A desert planet."}"#.utf8)
+        let (second, transport) = quick([.init(status: 200, body: good)], cache: cache)
+        let answer = await second.openLibraryWorkDescription(key: "/works/OL1W")
+        #expect(answer.description == "A desert planet.")
+        #expect(await transport.asked.count == 1)
+    }
+
+    /// And one an older Shelf stored is asked for again.
+    @Test("an unreadable answer already on disk is not believed")
+    func unreadableAnswerOnDisk() async throws {
+        let folder = try TemporaryFolder()
+        let cache = ResponseCache(folder: folder.url)
+        let request = try #require(MetadataEndpoint.workRequest(key: "/works/OL1W"))
+        await cache.write(Data("<html>".utf8), for: request.cacheKey)
+        let (fetcher, transport) = quick([], cache: cache)
+        _ = await fetcher.openLibraryWorkDescription(key: "/works/OL1W")
+        #expect(await transport.asked.count == 1)
+    }
+
+    @Test(
+        "a key out of an answer is only ever a key",
+        arguments: ["/works/OL1W/../../search", "/works/OL1W?q=x", "@example.org/", "", "/works/"])
+    func keysAreChecked(key: String) {
+        #expect(MetadataEndpoint.workRequest(key: key) == nil)
+        #expect(MetadataEndpoint.editionByKeyRequest(key) == nil)
+    }
+
+    @Test("a real key still makes a request")
+    func realKeys() {
+        #expect(MetadataEndpoint.workRequest(key: "/works/OL893415W") != nil)
+        #expect(MetadataEndpoint.editionByKeyRequest("OL7353617M") != nil)
+    }
+
     @Test("an answer already on disk is not asked for again")
     func theCacheAnswers() async throws {
         let folder = try TemporaryFolder()
@@ -261,9 +321,10 @@ struct NetworkPolicyTests {
     @Test("the user agent names the project and nothing about the person")
     func userAgent() {
         let agent = NetworkPolicy.standard.userAgent
-        #expect(agent.hasPrefix("Shelf/"))
+        #expect(agent.hasPrefix("Shelf"))
         #expect(agent.contains("github.com/Erikemmer/Shelf"))
         #expect(!agent.contains("@"))
+        #expect(!agent.contains("0.1.0"), "the version is the running app's, not the first one's")
     }
 }
 
@@ -306,5 +367,23 @@ struct ResponseCacheTests {
         let cache = ResponseCache(folder: URL(fileURLWithPath: "/dev/null/nowhere"))
         await cache.write(Data("{}".utf8), for: "x")
         #expect(await cache.read("x") == nil)
+    }
+}
+
+@Suite("An answer has a size limit")
+struct LimitedBodyTests {
+    private func bytes(_ count: Int) -> AsyncStream<UInt8> {
+        AsyncStream { stream in
+            for _ in 0..<count { stream.yield(7) }
+            stream.finish()
+        }
+    }
+
+    @Test("up to the limit it is read, beyond it is refused")
+    func limit() async throws {
+        #expect(try await LimitedBody.collect(bytes(100), limit: 100).count == 100)
+        await #expect(throws: LimitedBody.TooLarge.self) {
+            _ = try await LimitedBody.collect(bytes(101), limit: 100)
+        }
     }
 }

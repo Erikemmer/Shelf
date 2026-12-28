@@ -323,7 +323,7 @@ public enum DescriptionFill {
         // break — never an HTML fragment the inspector would show verbatim.
         guard let summary, isPlainEnough(summary) else { return attempt }
 
-        attempt.summary = (summary, candidate.source)
+        attempt.summary = (HTMLToPlainParagraphs.readable(summary), candidate.source)
         return attempt
     }
 
@@ -344,7 +344,7 @@ public enum DescriptionFill {
         var attempt = Attempt()
         if work.refusedTooManyRequests { attempt.refused.insert(.openLibrary) }
         guard let summary = work.description, isPlainEnough(summary) else { return attempt }
-        attempt.summary = (summary, .openLibrary)
+        attempt.summary = (HTMLToPlainParagraphs.readable(summary), .openLibrary)
         return attempt
     }
 

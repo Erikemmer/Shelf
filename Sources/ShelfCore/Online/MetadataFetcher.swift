@@ -24,12 +24,20 @@ public struct NetworkPolicy: Equatable, Sendable {
     public var maximumAttempts: Int
 
     public static let standard = NetworkPolicy(
-        // The version is the app's marketing version; the URL is what an
-        // operator would follow. Nothing here identifies the person running it.
-        userAgent: "Shelf/0.1.0 (eBook manager; +https://github.com/Erikemmer/Shelf)",
+        // The URL is what an operator would follow. Nothing here identifies the
+        // person running it.
+        userAgent: "\(product) (eBook manager; +https://github.com/Erikemmer/Shelf)",
         minimumInterval: .seconds(1),
         timeout: .seconds(15),
         maximumAttempts: 3)
+
+    /// "Shelf/1.2.0", with the version of the app that is running. `shelf-tool`
+    /// has none and says only its name.
+    private static var product: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        guard Bundle.main.bundleIdentifier?.contains("shelf") == true, let version else { return "Shelf" }
+        return "Shelf/\(version)"
+    }
 
     public init(userAgent: String, minimumInterval: Duration, timeout: Duration, maximumAttempts: Int) {
         self.userAgent = userAgent
@@ -82,7 +90,8 @@ public actor MetadataFetcher {
     private let policy: NetworkPolicy
     /// Per service, because a second between Shelf and Open Library says
     /// nothing about Shelf and Google.
-    private var lastRequest: [MetadataSource: ContinuousClock.Instant] = [:]
+    /// The turn last given out, which can lie in the future.
+    private var lastTurn: [MetadataSource: ContinuousClock.Instant] = [:]
 
     /// Counted for the proof run and for the report, never sent anywhere.
     public private(set) var requestsMade = 0
@@ -209,7 +218,7 @@ public actor MetadataFetcher {
     /// One request: the cache first, then the network, with the pacing and the
     /// retries the policy allows.
     func answer(to request: MetadataRequest) async -> MetadataOutcome {
-        if let cache, let stored = await cache.read(request.cacheKey) {
+        if let cache, let stored = await cache.read(request.cacheKey), Self.isReadable(stored) {
             cacheHits += 1
             return .answered(stored)
         }
@@ -221,7 +230,7 @@ public actor MetadataFetcher {
                 let (data, status) = try await transport.fetch(
                     request.url, userAgent: policy.userAgent, timeout: policy.timeout)
                 if (200...299).contains(status) {
-                    if let cache { await cache.write(data, for: request.cacheKey) }
+                    if let cache, Self.isReadable(data) { await cache.write(data, for: request.cacheKey) }
                     return .answered(data)
                 }
                 guard policy.shouldRetry(status: status), attempt < policy.maximumAttempts else {
@@ -239,15 +248,21 @@ public actor MetadataFetcher {
         }
     }
 
-    /// Waits until this service may be asked again.
+    /// Whether an answer is worth keeping for thirty days. Both services answer
+    /// with a JSON object. A sign-in page or half a transfer comes with a 200
+    /// as well, and kept it would be the answer until it expires.
+    static func isReadable(_ data: Data) -> Bool {
+        (try? JSONSerialization.jsonObject(with: data)) is [String: Any]
+    }
+
+    /// Waits until this service may be asked again. The turn is taken *before*
+    /// the wait: an actor lets the next caller in while this one sleeps, and
+    /// that one has to find it taken.
     private func pace(_ source: MetadataSource) async {
-        if let last = lastRequest[source] {
-            let waited = ContinuousClock.now - last
-            if waited < policy.minimumInterval {
-                try? await Task.sleep(for: policy.minimumInterval - waited)
-            }
-        }
-        lastRequest[source] = ContinuousClock.now
+        let now = ContinuousClock.now
+        let turn = max(now, lastTurn[source].map { $0 + policy.minimumInterval } ?? now)
+        lastTurn[source] = turn
+        if turn > now { try? await Task.sleep(until: turn, clock: .continuous) }
     }
 
     /// A network error in words rather than in a domain and a number. The

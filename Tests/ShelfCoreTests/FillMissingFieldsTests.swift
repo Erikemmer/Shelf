@@ -204,7 +204,7 @@ struct FillMissingFieldsTests {
         #expect(result.plans.isEmpty)
     }
 
-    @Test("A plain paragraph break alone does not disqualify a summary")
+    @Test("A plain paragraph break alone does not disqualify a summary, and is not kept as a tag")
     func paragraphBreakAloneIsFine() async throws {
         let withBreak = "<p>\(longPlainSummary)</p><p>\(longPlainSummary)</p>"
         let googleBooks = """
@@ -215,7 +215,7 @@ struct FillMissingFieldsTests {
             over: [entry(language: "de", description: nil)],
             fetcher: fetcher([answer(emptyOpenLibrary), answer(googleBooks)]))
         let plan = try #require(result.plans.first)
-        #expect(plan.change.after.description == withBreak)
+        #expect(plan.change.after.description == "\(longPlainSummary)\n\n\(longPlainSummary)")
     }
 
     @Test("An already-filled description is never reconsidered")

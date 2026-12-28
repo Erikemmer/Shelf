@@ -178,7 +178,9 @@ public enum MetadataEndpoint {
     /// The same edition record, asked by the key Teil B3's own ASIN search
     /// already named — no redirect needed, because the key is exact.
     public static func editionByKeyRequest(_ editionKey: String) -> MetadataRequest? {
-        guard let url = URL(string: "https://openlibrary.org/books/\(editionKey).json") else { return nil }
+        guard isKey(editionKey, like: #"OL[0-9]+M"#),
+            let url = URL(string: "https://openlibrary.org/books/\(editionKey).json")
+        else { return nil }
         return MetadataRequest(
             source: .openLibrary, url: url, cacheKey: hashedKey("openlibrary-edition-key", editionKey))
     }
@@ -197,8 +199,15 @@ public enum MetadataEndpoint {
     /// A work's own record — `/works/<key>.json` — Teil B1's own source for
     /// a description Open Library's search never carries.
     public static func workRequest(key: String) -> MetadataRequest? {
-        guard let url = URL(string: "https://openlibrary.org\(key).json") else { return nil }
+        guard isKey(key, like: #"/works/OL[0-9]+W"#), let url = URL(string: "https://openlibrary.org\(key).json")
+        else { return nil }
         return MetadataRequest(source: .openLibrary, url: url, cacheKey: hashedKey("openlibrary-work", key))
+    }
+
+    /// A key comes out of an answer and goes into the next address, so it has to
+    /// be nothing but a key.
+    private static func isKey(_ text: String, like pattern: String) -> Bool {
+        text.range(of: "^\(pattern)$", options: .regularExpression) == text.startIndex..<text.endIndex
     }
 
     private static func hashedKey(_ namespace: String, _ token: String) -> String {
