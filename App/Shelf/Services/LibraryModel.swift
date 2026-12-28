@@ -107,23 +107,25 @@ final class LibraryModel {
     /// else in the descriptor.
     private func rememberView() {
         guard !isRestoringViewSettings else { return }
-        guard var descriptor, let library else { return }
+        guard let descriptor else { return }
         let settings = LibraryViewSettings(
             mode: viewMode,
             order: order,
             tableColumns: tableColumns,
             hiddenSidebarSections: hiddenSidebarSections.sorted())
         guard descriptor.view != settings else { return }
-        descriptor.view = settings
-        save(descriptor, in: library)
+        saveSettings { $0.view = settings }
     }
 
-    /// Writes `library.json`, and says so when that fails: the window goes on
-    /// showing the change, and only a message tells it from one that was saved.
-    private func save(_ descriptor: LibraryDescriptor, in library: Library) {
+    /// Writes one setting into `library.json` (`Library.update`), and says so
+    /// when that fails: the window goes on showing the change, and only a
+    /// message tells it from one that was saved.
+    private func saveSettings(_ change: (inout LibraryDescriptor) -> Void) {
+        guard var descriptor, let library else { return }
         do {
-            try library.write(descriptor)
+            descriptor = try library.update(descriptor, change)
         } catch {
+            change(&descriptor)
             show(error, doing: Loc.string("save the settings of this library"))
         }
         self.descriptor = descriptor
@@ -265,9 +267,7 @@ final class LibraryModel {
     }
 
     private func persistSavedDevices() {
-        guard var descriptor, let library else { return }
-        descriptor.savedDevices = savedDevices
-        save(descriptor, in: library)
+        saveSettings { $0.savedDevices = savedDevices }
     }
     /// The books the grid shows: `entries` after the filter and the search.
     private(set) var visible: [LibraryEntry] = []
@@ -572,7 +572,10 @@ final class LibraryModel {
         return false
     }
 
-    private func load(_ url: URL) async {
+    /// - Parameter rebuilding: reads the folders even when the index is fine.
+    ///   Here and not after it, because a second rebuild would take away what
+    ///   the first one had to say about a damaged index.
+    private func load(_ url: URL, rebuilding: Bool = false) async {
         let started = opening.begin()
         isLoading = true
         // Only the newest opening may say that nothing is loading any more.
@@ -620,7 +623,7 @@ final class LibraryModel {
             await reload()
             // The index is a cache (ADR 0001): without a usable one the
             // library is read from its folders instead of shown as empty.
-            if opened.needsRebuild || opened.setAside != nil {
+            if rebuilding || opened.needsRebuild || opened.setAside != nil {
                 await rebuild(library, descriptor: descriptor, index: index, setAside: opened.setAside)
             }
             guard self.index === index else { return }
@@ -665,10 +668,7 @@ final class LibraryModel {
             show(error, doing: Loc.string("repair “%@”", damaged.name))
             return
         }
-        await load(damaged.root)
-        // Another library may still be the open one when this one would not open.
-        guard library?.root == damaged.root else { return }
-        await rebuildIndex()
+        await load(damaged.root, rebuilding: true)
     }
 
     /// Starts watching for devices. Called once, when the window appears: a
@@ -1643,9 +1643,8 @@ final class LibraryModel {
         guard let library, var descriptor else { return }
         let trimmed = sortForm.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        descriptor.authorSortOverrides[name] = trimmed
         do {
-            try library.write(descriptor)
+            descriptor = try library.update(descriptor) { $0.authorSortOverrides[name] = trimmed }
         } catch {
             show(error, doing: Loc.string("save the sort name for “%@”", name))
             return
@@ -1708,7 +1707,8 @@ final class LibraryModel {
         do {
             var stored = try library.readDescriptor()
             stored.nextBookNumber = max(stored.nextBookNumber, importModel.nextBookNumber)
-            if self.index === index { save(stored, in: library) } else { try library.write(stored) }
+            if self.index === index { self.descriptor = stored }
+            try library.write(stored)
         } catch {
             show(error, doing: Loc.string("save the settings of this library"))
         }
@@ -2259,8 +2259,12 @@ final class LibraryModel {
 
     /// Finishes the field being typed in and waits until every edit is on disk.
     /// Answers `false` when a write got stuck and waiting was given up.
+    ///
+    /// A rebuild stands in the same line and can take minutes. It only fills a
+    /// cache, so it is stopped and not waited for; the index stays as it was.
     func writeOutEdits() async -> Bool {
         openEdit.finish()
+        folderReading?.cancel()
         return await pendingWrites.finish(givingUpAfter: .seconds(15))
     }
 
@@ -2780,9 +2784,8 @@ final class LibraryModel {
     /// Answers whether the file was written.
     private func write(_ tree: ShelfTree) -> Bool {
         guard var descriptor, let library, let index else { return false }
-        descriptor.shelves = tree.shelves
         do {
-            try library.write(descriptor)
+            descriptor = try library.update(descriptor) { $0.shelves = tree.shelves }
         } catch {
             show(error, doing: Loc.string("save the shelves"))
             return false
@@ -3133,6 +3136,9 @@ final class LibraryModel {
             // the person is shown anything (ADR 0001).
             if !plan.relocated.isEmpty {
                 await writeFolders(plan.relocated.map { ($0.bookID, $0.folder) })
+                // The window too: an edit is refused when the folder it knows
+                // for the book is not there.
+                await reload()
             }
             canUndoOrganize = !OrganizeManifest.read(in: library).isEmpty
             organizePhase = .ready(plan)
@@ -3584,12 +3590,17 @@ final class LibraryModel {
                 self.warmer.reset()
                 await self.reload()
                 self.errorMessage = Self.rebuildNotes(result, setAside: setAside)
+            } catch is CancellationError {
+                return
             } catch {
                 await self.reload()
                 self.show(error, doing: Loc.string("rebuild the index"))
             }
         }.value
     }
+
+    /// The part of a rebuild that takes its time, for quitting to stop.
+    @ObservationIgnored private var folderReading: Task<IndexRebuilder.Result, any Error>?
 
     private func readFolders(of library: Library) async throws -> IndexRebuilder.Result {
         // Reuse the digests of files that have not changed: hashing a whole
@@ -3605,10 +3616,13 @@ final class LibraryModel {
                 digests[key] = format.sha256
             }
         }
-        return try await Task.detached(priority: .userInitiated) { [digests, folders] in
+        let reading = Task.detached(priority: .userInitiated) { [digests, folders] in
             try IndexRebuilder(makeHasher: SHA256Hasher.factory)
                 .rebuild(library, knownDigests: digests, knownFolders: folders)
-        }.value
+        }
+        folderReading = reading
+        defer { folderReading = nil }
+        return try await reading.value
     }
 
     /// What a person has to know after a rebuild, or `nil` when it went as it

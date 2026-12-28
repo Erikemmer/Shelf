@@ -34,6 +34,19 @@ struct IndexRecoveryTests {
             try rebuilder.rebuild(library), in: library, descriptor: descriptor, index: index)
     }
 
+    /// Quitting stops the reading. What had been read by then would replace the
+    /// whole index if it came back as a result.
+    @Test("a rebuild that is stopped gives no result")
+    func stoppedRebuild() async throws {
+        let temporary = try TemporaryFolder()
+        let (library, _) = try library(temporary, titles: ["One", "Two"])
+        let reading = Task { [rebuilder] in
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try rebuilder.rebuild(library)
+        }
+        await #expect(throws: CancellationError.self) { try await reading.value }
+    }
+
     // MARK: Shelves inside shelves
 
     /// The innermost shelf made first and hung in later is an ordinary way to

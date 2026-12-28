@@ -106,7 +106,9 @@ public struct IndexRebuilder: Sendable {
                 .sorted { $0.lastPathComponent < $1.lastPathComponent } ?? []
 
             for bookFolder in bookFolders {
-                if Task.isCancelled { return result }
+                // Thrown and not returned: half a library, stored, would take
+                // the other half out of the index.
+                try Task.checkCancellation()
                 let relative = "\(authorFolder.lastPathComponent)/\(bookFolder.lastPathComponent)"
                 scanned += 1
                 progress(scanned, relative)
