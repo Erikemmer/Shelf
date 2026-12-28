@@ -27,8 +27,8 @@ struct MergeSheet: View {
                 preview(plan)
             case .running(let progress):
                 running(progress)
-            case .done(let groupCount, let bookCount):
-                finished(groupCount: groupCount, bookCount: bookCount)
+            case .done(let groupCount, let bookCount, let failures):
+                finished(groupCount: groupCount, bookCount: bookCount, failures: failures)
             }
 
             buttons
@@ -126,10 +126,27 @@ struct MergeSheet: View {
         }
     }
 
-    private func finished(groupCount: Int, bookCount: Int) -> some View {
+    private func finished(
+        groupCount: Int, bookCount: Int, failures: [BookMergeRunner.GroupFailure]
+    ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(Loc.string("%1$lld groups merged, %2$lld books became one each", groupCount, bookCount))
                 .foregroundStyle(Slate.textPrimary)
+            if !failures.isEmpty {
+                Text(Loc.string("Not merged:"))
+                    .font(.caption)
+                    .foregroundStyle(Slate.textSecondary)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(Array(failures.enumerated()), id: \.offset) { _, failure in
+                            Text(verbatim: Summaries.line(for: failure))
+                                .font(.caption2)
+                                .foregroundStyle(Slate.accent)
+                        }
+                    }
+                }
+                .frame(maxHeight: 120)
+            }
         }
     }
 

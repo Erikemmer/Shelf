@@ -14061,6 +14061,108 @@
           }
         }
       }
+    },
+    "Not merged:": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht zusammengeführt:"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not merged:"
+          }
+        }
+      }
+    },
+    "a book or its folder is not where the library says it is": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ein Buch oder sein Ordner ist nicht dort, wo die Bibliothek es vermerkt hat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a book or its folder is not where the library says it is"
+          }
+        }
+      }
+    },
+    "another file or folder is in the way": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "eine andere Datei oder ein anderer Ordner ist im Weg"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "another file or folder is in the way"
+          }
+        }
+      }
+    },
+    "a file could not be moved": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "eine Datei konnte nicht verschoben werden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a file could not be moved"
+          }
+        }
+      }
+    },
+    "a file is not the one the library knows": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "eine Datei ist nicht die, die die Bibliothek kennt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a file is not the one the library knows"
+          }
+        }
+      }
+    },
+    "the files are in place, but the library could not record it": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "die Dateien liegen richtig, aber die Bibliothek konnte es nicht vermerken"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the files are in place, but the library could not record it"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

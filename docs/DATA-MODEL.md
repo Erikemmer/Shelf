@@ -947,7 +947,10 @@ next run adds to the file, and a book it moves a second time keeps its first
 `from`. With it, the next run that moves something starts a new file: the way
 back is the last run's, and a run that moves nothing leaves it alone.
 `.shelf/book-merge-manifest.json` follows the same rule, with one row per merge
-rather than per surviving book.
+rather than per surviving book. It is written after **every** group, because a
+group's files are in the Trash by then and only this file knows where. A row
+with an empty `absorbedFolderTrash` is a group that stopped halfway and could not
+be put back at once; it stays until `Undo Merge` has finished it.
 
 `digests` holds every file in the folder, keyed by name, **hashed after the
 move**. That is the whole of "verified" here, as everywhere: a digest was

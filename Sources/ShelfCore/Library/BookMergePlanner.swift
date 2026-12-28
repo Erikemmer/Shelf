@@ -116,6 +116,37 @@ public enum BookMetadataMerge {
         return Result(book: book, fills: fills, conflicts: conflicts)
     }
 
+    /// Takes out of `book`, as it is today, what a merge once put in: `prior`
+    /// is the survivor before the merge, `merged` what the merge made of it.
+    ///
+    /// Not `prior` itself. A person may have worked on the book since, and
+    /// undoing a merge is not a licence to undo that as well. So a value goes
+    /// back only while it is still the one the merge wrote, and of the tags and
+    /// shelves only those the merge added are taken away.
+    public static func takeBack(from book: inout Book, prior: Book, merged: Book) {
+        for field in MetadataChange.Field.allCases where field.differs(prior, merged) {
+            switch field {
+            case .tags: book.tags = without(book.tags, prior: prior.tags, merged: merged.tags)
+            case .shelves: book.shelves = without(book.shelves, prior: prior.shelves, merged: merged.shelves)
+            case .identifiers:
+                for scheme in Set(merged.identifiers.keys).union(prior.identifiers.keys)
+                where prior.identifiers[scheme] != merged.identifiers[scheme]
+                    && book.identifiers[scheme] == merged.identifiers[scheme]
+                {
+                    book.identifiers[scheme] = prior.identifiers[scheme]
+                }
+            default: if !field.differs(book, merged) { field.copy(from: prior, into: &book) }
+            }
+        }
+    }
+
+    private static func without(_ today: [String], prior: [String], merged: [String]) -> [String] {
+        // Untouched since: the old list in its old order, not a sorted one.
+        if Set(today) == Set(merged) { return prior }
+        let added = Set(merged).subtracting(prior)
+        return today.filter { !added.contains($0) }
+    }
+
     private static func nonEmpty(_ text: String?) -> String? {
         guard let text, !text.isEmpty else { return nil }
         return text
