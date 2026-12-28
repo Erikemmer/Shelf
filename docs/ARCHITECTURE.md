@@ -507,7 +507,8 @@ merged.
 **The digest that counts is the one read off the device.** `sourceDigest` in the
 plan is what the index already knew; the manifest stores what came back from the
 card. That is what makes a second run a resume rather than a repeat, and it is
-what "Verified" means in the report.
+what "Verified" means in the report. The read goes past the Mac's own memory
+(`FileHandle+Medium`), which would otherwise answer for the card.
 
 **Deleting is not in this picture at all**, and cannot be reached from it
 ([ADR 0014](adr/0014-deleting-on-a-device-needs-a-named-confirmation.md)).

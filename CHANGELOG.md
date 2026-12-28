@@ -3,6 +3,21 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — "read back" reads the disk, not the Mac's memory · 28 December 2026
+
+- A file just copied is still in the Mac's memory, and the check that followed
+  read it from there. A card that lost the data would have passed. Sending,
+  importing and exporting now write and read past that memory, and ask the drive
+  to empty its own buffer in between.
+- Measured with a small C program on Erik's Mac, on APFS and on a FAT32 disk
+  image, while other builds ran: 100 % of the file in memory before, 0 % now. It
+  costs roughly 5 to 15 ms more per file; the numbers are in
+  [ADR 0002](docs/adr/0002-copy-verify-then-trust.md).
+
+Red first: a test asks the kernel how much of the copy is in memory after each
+of the three runs. **Not measured:** a real card or reader, and a large import
+from beginning to end.
+
 ## Fix — "Cancel" stops the work, and reading shows how far it is · 28 December 2026
 
 - **Merging, organising and exporting can be stopped.** "Cancel" used to close

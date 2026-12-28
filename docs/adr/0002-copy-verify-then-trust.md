@@ -95,3 +95,32 @@ Two defects came out of doing this rather than assuming it:
 * − Shelf cannot promise the source is safe to delete: it can only say which
   files it verified. The report is what the user reads before deleting anything,
   and deleting is never Shelf's doing.
+
+## Addendum, 28 December 2026: read back means off the disk
+
+Decision 2 says the destination is "read back". It was, but mostly out of the
+Mac's memory: after an ordinary write the whole file is still cached, and the
+read is served from there. Measured with `mincore` on a FAT32 disk image and on
+APFS: 100 % of a 1 MB and of a 16 MB file. A card that accepted the data and
+lost it would have passed.
+
+A copy is now written and read back with `F_NOCACHE` (0 % in memory after either
+step), and `F_FULLFSYNC` asks the drive to empty its own buffer in between. This
+holds for sending to a device, for the import and for the export.
+
+What it costs, per file, eight files in a row:
+
+| | before | now |
+|---|---|---|
+| 1 MB, APFS | 1.0 ms | 6.2 ms |
+| 16 MB, APFS | 13.3 ms | 16.7 ms |
+| 1 MB, FAT32 image | 12.3 ms | 27.5 ms |
+| 16 MB, FAT32 image | 69.9 ms | 84.9 ms |
+
+A small C program on Erik's Mac, without the hashing, one run while other builds
+were running: the size of the cost, not a benchmark. No real card or reader was
+measured, and a slow one will show more of it.
+
+What stays open: whether the drive really empties its buffer when it is asked is
+the drive's word. On Linux neither switch exists, and nothing changes there. The
+write into an EPUB (ADR 0021) keeps its own read-back as it was.
