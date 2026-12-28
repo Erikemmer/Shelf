@@ -173,7 +173,7 @@ public struct ImportRunner: Sendable {
                 case .newBook(let new):
                     failedBooks[new.candidate.book.id] = new
                     touchedFolders.insert(new.folder)
-                    let entry = try writeNewBook(new, in: options.library)
+                    let entry = try writeNewBook(new, in: options.library, warnings: &warnings)
                     entries[entry.book.id] = entry
                     failedBooks[new.candidate.book.id] = nil
                     unsaved.append(entry)
@@ -192,7 +192,8 @@ public struct ImportRunner: Sendable {
                     // book this run did not create, to be filled in from what
                     // the library already holds.
                     touchedFolders.insert(add.folder.isEmpty ? existing?.folder ?? "" : add.folder)
-                    let entry = try appendFormat(add, to: existing, in: options.library)
+                    let entry = try appendFormat(
+                        add, to: existing, in: options.library, warnings: &warnings)
                     entries[entry.book.id] = entry
                     unsaved.append(entry)
                     if !order.contains(entry.book.id) { order.append(entry.book.id) }
@@ -219,13 +220,10 @@ public struct ImportRunner: Sendable {
             // anything, which turned a routine Cancel into
             // `ImportModel.run()`'s own catch block setting a visible error
             // in the sheet rather than the clean, finished report a
-            // cancellation is designed to produce. `try?` for the same
-            // reason it guards the last batch: a batch write failing – for
-            // this reason or any other – must not make the whole run look
-            // like a failure.
+            // cancellation is designed to produce. `save` turns any other
+            // failure into a warning, here and for the last batch.
             if unsaved.count >= Self.indexBatchSize {
-                let batch = unsaved
-                try? await Task.detached { try await saveBatch(batch) }.value
+                await save(unsaved, with: saveBatch, warnings: &warnings)
                 unsaved.removeAll(keepingCapacity: true)
             }
         }
@@ -237,18 +235,14 @@ public struct ImportRunner: Sendable {
         // `.detached`, not a plain `await`: this is reached most often
         // *because* the surrounding `Task` was just cancelled, and
         // `saveBatch` for the real `LibraryIndex` writes through GRDB, which
-        // itself checks `Task.isCancelled` and refuses to write — silently,
-        // under the `try?` below, which exists for an unrelated reason (a
-        // batch write failing must not make the whole run look like a
-        // failure). Measured against the real app: a cancelled run reached
-        // this line every time and the batch never landed, because the very
-        // cancellation that got it here also poisoned the write meant to
+        // itself checks `Task.isCancelled` and refuses to write. Measured
+        // against the real app: a cancelled run reached this line every time
+        // and the batch never landed, because the very cancellation that got it here also poisoned the write meant to
         // save what the cancellation should not have cost
         // (`CHANGELOG.md`, Sprint 13, Teil C). A `.detached` task starts
         // uncancelled regardless of what cancelled the one asking for it.
         if !unsaved.isEmpty {
-            let batch = unsaved
-            try? await Task.detached { try await saveBatch(batch) }.value
+            await save(unsaved, with: saveBatch, warnings: &warnings)
             unsaved.removeAll()
         }
 
@@ -303,7 +297,9 @@ public struct ImportRunner: Sendable {
     /// Order matters: the book file is copied and verified *first*, and the
     /// cover and OPF only afterwards. A folder that holds a cover and an OPF
     /// but no book would look like a book to the rebuilder.
-    private func writeNewBook(_ operation: ImportOperation.NewBook, in library: Library) throws -> LibraryEntry {
+    private func writeNewBook(
+        _ operation: ImportOperation.NewBook, in library: Library, warnings: inout [ImportReport.Warning]
+    ) throws -> LibraryEntry {
         let candidate = operation.candidate
         let folder = library.root.appendingPathComponent(operation.folder, isDirectory: true)
         try makeFolder(folder)
@@ -323,14 +319,15 @@ public struct ImportRunner: Sendable {
         // already in place and verified, and the OPF can be rewritten from the
         // index at any time. Losing the book over its metadata file would be
         // the wrong trade.
-        try? OPFDocument.write(book, to: folder)
+        writeOPF(OPFDocument.Parsed(book: book), to: folder, at: operation.folder, warnings: &warnings)
 
         return LibraryEntry(book: book, number: operation.number, folder: operation.folder, formats: [format])
     }
 
     /// Adds one more file to a book that already exists.
     private func appendFormat(
-        _ operation: ImportOperation.AddFormat, to existing: LibraryEntry?, in library: Library
+        _ operation: ImportOperation.AddFormat, to existing: LibraryEntry?, in library: Library,
+        warnings: inout [ImportReport.Warning]
     ) throws -> LibraryEntry {
         let candidate = operation.candidate
         // An `addFormat` for a book that was already in the library carries no
@@ -369,13 +366,49 @@ public struct ImportRunner: Sendable {
         if sidecar.book.title.isEmpty { sidecar.book.title = entry.book.title }
         sidecar.book.modifiedAt = Date()
         entry.book = sidecar.book
-        try? OPFDocument.write(sidecar, to: folder)
+        writeOPF(sidecar, to: folder, at: folderPath, warnings: &warnings)
         // A cover only if the folder has none: the first format's cover stays
         // the book's cover, so adding an AZW3 does not silently change it.
         if CoverFile.url(in: folder) == nil {
             writeCover(candidate, into: folder)
         }
         return entry
+    }
+
+    /// Writes `metadata.opf`, and says so when that failed. The rating, the
+    /// tags and the shelves are kept nowhere else in the folder, so a rebuild
+    /// would lose them without a word.
+    private func writeOPF(
+        _ parsed: OPFDocument.Parsed, to folder: URL, at path: String, warnings: inout [ImportReport.Warning]
+    ) {
+        do {
+            try OPFDocument.write(parsed, to: folder)
+        } catch {
+            warnings.append(
+                .init(
+                    path: path,
+                    message: "\(OPFDocument.fileName) could not be written – \(message(for: error))"))
+        }
+    }
+
+    /// Hands a batch to the index. A failure must not make the whole run look
+    /// like one, because the files are copied and verified; but the window
+    /// would not show these books, so the report says so and what helps.
+    private func save(
+        _ batch: [LibraryEntry],
+        with saveBatch: @Sendable @escaping (_ entries: [LibraryEntry]) async throws -> Void,
+        warnings: inout [ImportReport.Warning]
+    ) async {
+        do {
+            try await Task.detached { try await saveBatch(batch) }.value
+        } catch {
+            warnings.append(
+                .init(
+                    path:
+                        "\(batch.count) book\(batch.count == 1 ? "" : "s") from “\(batch.first?.book.title ?? "")” on",
+                    message: "copied, but not in the library index (\(message(for: error))). "
+                        + "Library ▸ Rebuild Index from Folders adds them."))
+        }
     }
 
     /// The cover next to the book, as `cover.<ext>` for whatever the bytes

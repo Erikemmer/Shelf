@@ -318,7 +318,9 @@ silently discarding a `metadata.opf` already sitting beside a book file.**
 book already *in* a library; `ImportModel.candidate(for:)` never looked for
 one at all. `SidecarOPF` closes that gap — unrelated to Calibre-as-a-source
 in its mechanism, but found while checking, as instructed, whether Sprint
-16's own import had ever thrown a Calibre field away.
+16's own import had ever thrown a Calibre field away. (Since 28 December 2026
+`ImportReading` and `SidecarMetadata` do this for the window and for
+`shelf-tool`; `SidecarOPF` believed any OPF in the folder and is gone.)
 
 ## Addendum – 25 September 2026, Sprint 21, Teil C2 — a link in a description, found against the real library
 

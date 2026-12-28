@@ -170,6 +170,11 @@ public struct SkippedImport: Equatable, Sendable {
         /// format. Only a Calibre import can see this: its candidates carry
         /// Calibre's own UUIDs, where a folder import mints fresh ones.
         case sameBook
+        /// The file is there, or its name is, and it could not be read: no
+        /// permission, a drive that is gone, a link to nothing.
+        case unreadable
+        /// Calibre lists the file and its folder has not got it.
+        case missing
         /// Not a book format Shelf imports.
         case notABook
 
@@ -180,6 +185,8 @@ public struct SkippedImport: Equatable, Sendable {
             case .sameTitleAndAuthor: return "already in the library (same title and author)"
             case .duplicateWithinImport: return "the same book twice in this import"
             case .sameBook: return "already in the library (the same book)"
+            case .unreadable: return "could not be read"
+            case .missing: return "listed by Calibre, but not there"
             case .notABook: return "not a book format Shelf reads"
             }
         }
@@ -271,10 +278,13 @@ public enum ImportPlanner {
         startingNumber: Int = 1,
         /// Folder paths already in the library, so a plan can never aim at a
         /// folder that exists. The caller lists them from disk.
-        existingFolders: Set<String> = []
+        existingFolders: Set<String> = [],
+        /// Files that never became a candidate because they could not be read.
+        /// Part of the plan, so that they are named before the run and after.
+        leftOut: [SkippedImport] = []
     ) -> ImportPlan {
         var operations: [ImportOperation] = []
-        var skipped: [SkippedImport] = []
+        var skipped = leftOut
         var number = max(1, startingNumber)
         // Case-insensitively, because APFS is: two books whose folders differ
         // only in case would be one folder on a normal Mac.

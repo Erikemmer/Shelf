@@ -22,16 +22,26 @@ public struct CalibreImportSource: Sendable {
         /// Files the database lists that the disk has not got, as relative
         /// paths. They go into the report; they are never a reason to stop.
         public var missingFiles: [String]
+        /// Files that are there and could not be read, as relative paths.
+        public var unreadableFiles: [String]
         /// Formats Calibre holds that Shelf does not import, by Calibre's name.
         public var skippedFormats: [String: Int]
 
         public init(
             candidates: [ImportCandidate] = [], missingFiles: [String] = [],
+            unreadableFiles: [String] = [],
             skippedFormats: [String: Int] = [:]
         ) {
             self.candidates = candidates
             self.missingFiles = missingFiles
+            self.unreadableFiles = unreadableFiles
             self.skippedFormats = skippedFormats
+        }
+
+        /// Both lists as the plan and the report name them.
+        public var leftOut: [SkippedImport] {
+            missingFiles.map { SkippedImport(path: $0, reason: .missing) }
+                + unreadableFiles.map { SkippedImport(path: $0, reason: .unreadable) }
         }
     }
 
@@ -69,7 +79,7 @@ public struct CalibreImportSource: Sendable {
                     continue
                 }
                 guard let digest = try? FileDigest.sha256(of: url, makeHasher: makeHasher) else {
-                    result.missingFiles.append(file.relativePath)
+                    result.unreadableFiles.append(file.relativePath)
                     continue
                 }
                 var warnings = entry.warnings

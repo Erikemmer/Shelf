@@ -77,8 +77,30 @@ public enum SidecarMetadata {
     /// round-trip, and round-tripping is the entire purpose of the export.
     public static func merged(_ sidecar: OPFDocument.Parsed, over fromFile: Book) -> Book {
         var book = sidecar.book
-        if book.title.isEmpty { book.title = fromFile.title }
+        if book.title.isEmpty {
+            book.title = fromFile.title
+            book.titleSort = fromFile.titleSort
+        }
         return book
+    }
+
+    /// The cover kept beside a believed OPF: `cover.jpg` beside `metadata.opf`,
+    /// `Emma.jpg` beside `Emma.opf`, which is how a flat export names the two.
+    ///
+    /// It is the cover somebody chose, and it outranks the one in the book file.
+    /// Only bytes that are a picture: a damaged file must not displace a good
+    /// cover.
+    static func cover(beside opf: URL) -> Data? {
+        let folder = opf.deletingLastPathComponent()
+        let isShared = opf.lastPathComponent == OPFDocument.fileName
+        let stem = isShared ? CoverFile.baseName : opf.deletingPathExtension().lastPathComponent
+        for ext in CoverFile.extensions {
+            let url = folder.appendingPathComponent("\(stem).\(ext)")
+            guard let data = try? Data(contentsOf: url), CoverFile.fileExtension(for: data) != nil
+            else { continue }
+            return data
+        }
+        return nil
     }
 
     /// Reads it, or `nil` — a sidecar that will not parse is not a reason to

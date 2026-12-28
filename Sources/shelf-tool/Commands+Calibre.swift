@@ -135,6 +135,7 @@ extension Commands {
             print("  \(count) \(format) file(s) Shelf does not import")
         }
         print("  \(read.missingFiles.count) file(s) listed in metadata.db and not on the disk")
+        print("  \(read.unreadableFiles.count) file(s) that could not be read")
 
         let knowledge = ImportKnowledge(
             digests: try await index.allFormatDigests(),
@@ -148,11 +149,11 @@ extension Commands {
         let startingNumber = max(descriptor.nextBookNumber, try await index.highestBookNumber() + 1)
         let plan = ImportPlanner.plan(
             candidates: read.candidates, knowledge: knowledge,
-            startingNumber: startingNumber, existingFolders: existingFolders(library))
+            startingNumber: startingNumber, existingFolders: existingFolders(library),
+            leftOut: read.leftOut)
         print("plan: \(plan.summary())")
-        descriptor = try await registerShelves(
-            named: Set(read.candidates.flatMap { $0.book.shelves }), in: library,
-            descriptor: descriptor, index: index)
+        descriptor = try await ShelfRegistration.register(
+            plan.shelfPaths, in: library, descriptor: descriptor, index: index)
 
         let runner = ImportRunner(makeHasher: PortableSHA256Hasher.factory)
         let copyStarted = Date()

@@ -144,6 +144,8 @@ struct CalibreImportTests {
             let read = CalibreImportSource(makeHasher: PortableSHA256Hasher.factory).read(library)
             #expect(
                 read.missingFiles == ["Clarke, Susanna/Synthetic Book 3 (3)/Synthetic Book 3 - Clarke, Susanna.epub"])
+            // The plan names it from here on, and so does the report.
+            #expect(read.leftOut.map(\.reason) == [.missing])
             // And the other four came through regardless.
             #expect(read.candidates.count == 4)
         }
