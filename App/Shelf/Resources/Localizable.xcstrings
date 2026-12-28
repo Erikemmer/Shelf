@@ -1514,7 +1514,7 @@
         }
       }
     },
-    "%lld files an earlier export wrote are no longer wanted and will be taken away": {
+    "%lld files an earlier export wrote have new names now; the old ones will be moved to the Trash": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -1523,13 +1523,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Datei aus einem früheren Export wird nicht mehr gebraucht und wird entfernt"
+                  "value": "%lld Datei aus einem früheren Export heißt jetzt anders; die alte kommt in den Papierkorb"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Dateien aus einem früheren Export werden nicht mehr gebraucht und werden entfernt"
+                  "value": "%lld Dateien aus einem früheren Export heißen jetzt anders; die alten kommen in den Papierkorb"
                 }
               }
             }
@@ -1541,13 +1541,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld file an earlier export wrote is no longer wanted and will be taken away"
+                  "value": "%lld file an earlier export wrote has a new name now; the old one will be moved to the Trash"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld files an earlier export wrote are no longer wanted and will be taken away"
+                  "value": "%lld files an earlier export wrote have new names now; the old ones will be moved to the Trash"
                 }
               }
             }
@@ -3843,6 +3843,23 @@
         }
       }
     },
+    "Could not be moved to the Trash, so still there under an old name:": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ließ sich nicht in den Papierkorb legen und liegt noch unter dem alten Namen dort:"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not be moved to the Trash, so still there under an old name:"
+          }
+        }
+      }
+    },
     "Could not read the library index: %@": {
       "extractionState": "manual",
       "localizations": {
@@ -5377,6 +5394,57 @@
         }
       }
     },
+    "Left alone, because the file there is not what this export wrote:": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht angerührt, weil die Datei dort nicht die ist, die dieser Export geschrieben hat:"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left alone, because the file there is not what this export wrote:"
+          }
+        }
+      }
+    },
+    "Old names left alone, because the files have been changed since:": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alte Namen, nicht angerührt, weil die Dateien seitdem geändert wurden:"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Old names left alone, because the files have been changed since:"
+          }
+        }
+      }
+    },
+    "Old names, moved to the Trash:": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alte Namen, in den Papierkorb gelegt:"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Old names, moved to the Trash:"
+          }
+        }
+      }
+    },
     "No ⌘Z for this. Every other original is in the Trash and can be dragged back from there.": {
       "extractionState": "manual",
       "localizations": {
@@ -5407,23 +5475,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Only the EPUB file is written to. PDF, MOBI and AZW3 stay exactly as they are. Each book's current EPUB file moves to the Trash — not gone for good, but ⌘Z will not bring it back. Anyone who needs it can get it back from the Trash themselves. On a drive without a Trash it stays in a hidden folder beside the book."
-          }
-        }
-      }
-    },
-    "Left alone, because a file this export did not write is already there:": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nicht angerührt, weil dort schon eine Datei liegt, die nicht aus diesem Export stammt:"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Left alone, because a file this export did not write is already there:"
           }
         }
       }

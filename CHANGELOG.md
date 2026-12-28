@@ -3,6 +3,28 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — an export takes away only what it has replaced · 28 December 2026
+
+- **An old file goes only when its book is in this export, a new file of the same
+  kind has been written, and every step of that book has worked.** Exporting a
+  selection takes nothing away, nor does a cancelled run. A book that is
+  deleted, or whose file is missing, stays in the archive.
+- **It goes to the Trash**, and the dialogue lists the names beforehand. Without
+  a Trash it stays and is named.
+- **A file changed at the destination is somebody's own**: left alone and named,
+  an edited `metadata.opf` included (it was overwritten until now). The manifest
+  records a digest of what was written, and the file is read again right before
+  it is replaced or moved.
+- **"Unchanged" asks whether the file is there.** One that has gone from the
+  destination is written again.
+- **The Export button never runs an older plan**: options that cannot be run
+  drop the plan, and only the plan asked for last counts.
+
+An export made before today has no digest for its covers. Such a cover stays when
+it is replaced in the library, and is named. Checked with core tests on real
+temporary folders and a stand-in for the Trash. Not checked: the dialogue by
+hand, and the real Trash on an external disk.
+
 ## Fix — a series number stays with its series · 28 December 2026
 
 - **Google's own id for a series was offered as its name.** Without a real name

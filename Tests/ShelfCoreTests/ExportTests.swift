@@ -148,7 +148,10 @@ struct ExportTests {
 
         let second = ExportPlanner.plan(
             entries: entries, libraryRoot: root, destination: out, options: options, manifest: manifest,
-            fileExists: { _ in true }, coverFile: { _ in nil })
+            fileExists: { _ in true }, coverFile: { _ in nil },
+            occupant: { [manifest] path in
+                manifest.byPath[path].map { .file(byteSize: $0.byteSize) } ?? .nothing
+            })
         #expect(second.count(of: .unchanged) == 4)
         #expect(second.isEmpty)
         #expect(second.stale.isEmpty)
@@ -159,7 +162,7 @@ struct ExportTests {
     /// it sorts first, is read first, and wins. A re-import came back with
     /// titles the library had changed weeks before.
     @Test("a file the last run wrote and this one does not want is named as stale")
-    func staleFilesAreFound() {
+    func staleFilesAreFound() throws {
         let options = ExportPreset.archive.options
         let before = ExportPlanner.plan(
             entries: [entry("Ancilary Justice", number: 1)], libraryRoot: root, destination: out, options: options,
@@ -173,9 +176,12 @@ struct ExportTests {
         }
 
         // The typo is corrected, so both the folder and the file are renamed.
+        var corrected = entry("Ancillary Justice", number: 1)
+        corrected.book.id = try #require(before.operations.first).bookID
         let after = ExportPlanner.plan(
-            entries: [entry("Ancillary Justice", number: 1)], libraryRoot: root, destination: out, options: options,
-            manifest: manifest, fileExists: { _ in true }, coverFile: { _ in nil })
+            entries: [corrected], libraryRoot: root, destination: out, options: options,
+            manifest: manifest, coversWholeLibrary: true, fileExists: { _ in true },
+            coverFile: { _ in nil })
         #expect(after.count(of: .new) == 2)
         #expect(after.stale.count == 2)
         #expect(after.stale.allSatisfy { $0.path.contains("Ancilary") })

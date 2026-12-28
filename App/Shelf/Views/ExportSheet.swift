@@ -270,7 +270,7 @@ struct ExportSheet: View {
                 if !plan.occupied.isEmpty {
                     Text(
                         Loc.string(
-                            "Left alone, because a file this export did not write is already there:")
+                            "Left alone, because the file there is not what this export wrote:")
                     )
                     .font(.caption2)
                     .foregroundStyle(Slate.accent)
@@ -279,11 +279,12 @@ struct ExportSheet: View {
                 if !plan.stale.isEmpty {
                     Text(
                         Loc.count(
-                            "%lld files an earlier export wrote are no longer wanted and will be taken away",
+                            "%lld files an earlier export wrote have new names now; the old ones will be moved to the Trash",
                             plan.stale.count)
                     )
                     .font(.caption2)
                     .foregroundStyle(Slate.textSecondary)
+                    pathList(plan.stale.map(\.path))
                 }
             }
         } else if case .planning = model.exportPhase {
@@ -308,6 +309,16 @@ struct ExportSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(height: min(CGFloat(paths.count) * 15, 75))
+    }
+
+    @ViewBuilder
+    private func named(_ heading: String, _ paths: [String]) -> some View {
+        if !paths.isEmpty {
+            Text(heading)
+                .font(.caption)
+                .foregroundStyle(Slate.accent)
+            pathList(paths)
+        }
     }
 
     // MARK: Running and finished
@@ -337,15 +348,16 @@ struct ExportSheet: View {
             )
             .font(.caption)
             .foregroundStyle(Slate.textSecondary)
-            if !report.occupied.isEmpty {
-                Text(
-                    Loc.string(
-                        "Left alone, because a file this export did not write is already there:")
-                )
-                .font(.caption)
-                .foregroundStyle(Slate.accent)
-                pathList(report.occupied)
-            }
+            named(
+                Loc.string("Left alone, because the file there is not what this export wrote:"),
+                report.occupied)
+            named(
+                Loc.string("Old names left alone, because the files have been changed since:"),
+                report.keptBack)
+            named(
+                Loc.string("Could not be moved to the Trash, so still there under an old name:"),
+                report.notTrashed)
+            named(Loc.string("Old names, moved to the Trash:"), report.removed)
             if !report.options.includesOPF {
                 Text(
                     Loc.string(
@@ -408,7 +420,6 @@ struct ExportSheet: View {
     }
 
     private func replan() {
-        guard model.exportDestination != nil, model.exportOptions.refusal == nil else { return }
-        Task { await model.planExport() }
+        model.planExport()
     }
 }

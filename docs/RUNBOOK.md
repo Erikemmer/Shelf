@@ -632,14 +632,20 @@ plan: 4996 books · 37 new · 4 changed · 14947 unchanged · 12.1 MB to write
 
 It compares the library against a manifest at the destination
 (`.shelf-export.json`); it never reads the exported files to find out what a
-book is. An exported OPF you have edited is a copy, and the next export
-overwrites it: this is an export, not a sync.
+book is. An exported file you have edited, an OPF included, is left alone and
+named; nothing in it comes back into the library. To have it written afresh,
+move it away first. This is an export, not a sync.
 
 A book whose title has changed has a new file name, and the file under the old
-name is **taken away** — otherwise the folder holds the book twice and the
-older copy wins the next import. Only files the manifest names, only at the
-size it wrote them; anything you have changed is left alone and named in the
-report.
+name **goes to the Trash** — otherwise the folder holds the book twice and the
+older copy wins the next import. The dialogue lists the names first. Only files
+the manifest names, and only as Shelf wrote them; anything you have changed is
+left alone and named in the report.
+
+**Nothing else is ever taken away.** A book you delete from the library stays in
+the archive, and so does one whose file is missing. Exporting a selection, or
+cancelling, takes nothing away. To drop a book from an archive, delete its
+folder there yourself.
 
 ### What an export will not do
 

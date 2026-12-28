@@ -25,7 +25,8 @@ public struct ExportOperation: Equatable, Sendable, Identifiable {
         case new
         /// The library's copy differs from what the manifest says was written.
         case changed
-        /// Already there and the same. Nothing is written and nothing is read.
+        /// Already there, at the size it was written with, and the library's copy
+        /// has not changed. Nothing is written and nothing is read.
         case unchanged
 
         public var label: String {
@@ -131,9 +132,8 @@ public struct ExportPlan: Equatable, Sendable {
     /// into it whoever calls it.
     public var libraryRoot: URL?
     public var options: ExportOptions
-    /// Files a previous run of *this* export wrote that this one no longer
-    /// produces — a book whose title has changed since, and whose file
-    /// therefore has a new name.
+    /// Files a previous run of *this* export wrote that this one writes under
+    /// another name — a book whose title has changed since.
     ///
     /// They have to go, and the proof run is why. Left in place, the
     /// destination holds the book twice: once under its old name with its old
@@ -142,10 +142,10 @@ public struct ExportPlan: Equatable, Sendable {
     /// with titles the library had changed weeks earlier. An export that does
     /// not tidy its own output is not an archive, it is an accumulation.
     ///
-    /// Only ever paths a previous manifest names, so nothing a person put in
-    /// that folder is ever a candidate — and only when the file is still the
-    /// size the manifest recorded, so a file somebody has replaced is left
-    /// alone and named instead.
+    /// Never merely "not in this plan": a book that has been deleted from the
+    /// library, or whose file is missing there, has its last good copy here. See
+    /// `ExportPlanner.superseded`. The runner adds what only it can know — that
+    /// every step of the book has worked — and moves the file to the Trash.
     public var stale: [ExportManifest.Entry]
     /// Set when the destination holds a manifest written with *other* options,
     /// so "unchanged" could not be trusted and everything is being written
@@ -223,6 +223,9 @@ public enum ExportPlanner {
         options: ExportOptions,
         /// What a previous export left at the destination.
         manifest: ExportManifest = ExportManifest(),
+        /// Whether `entries` is the whole library. A selection takes nothing
+        /// away, so this has to be said and is not assumed.
+        coversWholeLibrary: Bool = false,
         /// Whether a source file is really in the library folder.
         fileExists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) },
         /// The cover in a book's folder, if it has one. Its own closure
@@ -253,6 +256,11 @@ public enum ExportPlanner {
                 return
             }
             operations.append(operation)
+        }
+        func state(_ path: String, _ digest: String) -> ExportOperation.State {
+            Self.state(
+                of: path, digest: digest, in: known, prefersHardLinks: options.prefersHardLinks,
+                occupant: ownership.occupant(path))
         }
         func path(_ folder: String, _ name: String, for book: Book) -> String {
             let isFlat = options.structure == .flat
@@ -286,7 +294,7 @@ public enum ExportPlanner {
                         bookID: book.id, title: book.title, kind: .bookFile,
                         source: folder.appendingPathComponent(format.fileName),
                         destinationPath: path, byteSize: format.byteSize, sha256: format.sha256,
-                        state: state(of: path, digest: format.sha256, in: known)))
+                        state: state(path, format.sha256)))
             }
 
             if options.includesCover, let cover = coverFile(folder) {
@@ -312,9 +320,7 @@ public enum ExportPlanner {
                         // it re-hashes a book file.
                         sha256: facts.map { "\($0.byteSize)-\(Int($0.modifiedAt.timeIntervalSince1970))" } ?? "",
                         state: state(
-                            of: path,
-                            digest: facts.map { "\($0.byteSize)-\(Int($0.modifiedAt.timeIntervalSince1970))" } ?? "",
-                            in: known)))
+                            path, facts.map { "\($0.byteSize)-\(Int($0.modifiedAt.timeIntervalSince1970))" } ?? "")))
             }
 
             if options.includesOPF {
@@ -334,28 +340,55 @@ public enum ExportPlanner {
                     .init(
                         bookID: book.id, title: book.title, kind: .opf, source: nil,
                         destinationPath: path, byteSize: Int64(text.utf8.count), sha256: digest,
-                        state: state(of: path, digest: digest, in: known), renderedText: text))
+                        state: state(path, digest), renderedText: text))
             }
         }
 
-        // Whatever the last run wrote and this one does not. Without regard to
-        // case, because on most disks "emma.epub" *is* "Emma.epub", and taking
-        // the old name away would take the new file.
-        let wanted = Set((operations.map(\.destinationPath) + occupied.map(\.path)).map { $0.lowercased() })
-        let stale = manifest.entries
-            .filter { !wanted.contains($0.path.lowercased()) }
-            .sorted { $0.path < $1.path }
+        let stale =
+            coversWholeLibrary
+            ? superseded(in: manifest, by: operations, exceptFor: Set(occupied.map(\.bookID))) : []
 
         return ExportPlan(
             operations: operations, skipped: skipped, occupied: occupied, libraryRoot: libraryRoot,
             options: options, stale: stale, optionsChanged: optionsChanged)
     }
 
+    /// The files of an earlier run that this plan replaces under another name.
+    ///
+    /// Only a file whose book is in the plan, with a new file of the same kind
+    /// beside it. So a book that is gone from the library keeps its copy here,
+    /// and so does a format that is missing there or was not chosen this time.
+    static func superseded(
+        in manifest: ExportManifest, by operations: [ExportOperation], exceptFor blocked: Set<UUID>
+    ) -> [ExportManifest.Entry] {
+        // Without regard to case, because on most disks "emma.epub" *is*
+        // "Emma.epub", and taking the old name away would take the new file.
+        let wanted = Set(operations.map { $0.destinationPath.lowercased() })
+        var written: [UUID: Set<String>] = [:]
+        for operation in operations {
+            written[operation.bookID, default: []].insert(role(of: operation.destinationPath))
+        }
+        return manifest.entries
+            .filter { entry in
+                !wanted.contains(entry.path.lowercased()) && !blocked.contains(entry.bookID)
+                    && written[entry.bookID]?.contains(role(of: entry.path)) == true
+            }
+            .sorted { $0.path < $1.path }
+    }
+
+    /// What a file is to its book, read off its name because that is all a
+    /// manifest has. Whatever is neither a book nor an OPF is the cover.
+    private static func role(of path: String) -> String {
+        let url = URL(fileURLWithPath: path)
+        if url.pathExtension.lowercased() == "opf" { return ExportOperation.Kind.opf.rawValue }
+        return BookFileFormat.of(url)?.rawValue ?? ExportOperation.Kind.cover.rawValue
+    }
+
     /// Whose file lies where at the destination, as far as the manifest knows.
     struct Ownership {
         /// By path without regard to case, like `unique`.
         private let entries: [String: ExportManifest.Entry]
-        private let occupant: (String) -> ExportDestination.Occupant
+        let occupant: (String) -> ExportDestination.Occupant
 
         init(
             manifest: ExportManifest, occupant: @escaping (String) -> ExportDestination.Occupant
@@ -377,7 +410,12 @@ public enum ExportPlanner {
                 guard let entry = entries[operation.destinationPath.lowercased()] else {
                     return byteSize == operation.byteSize
                 }
+                // Another size than was written: somebody has worked on it, and
+                // it is theirs now. Unless it is the very size to be written,
+                // which a run cut short leaves behind an old row; the runner
+                // reads the file and decides.
                 return entry.bookID == operation.bookID
+                    && (byteSize == entry.byteSize || byteSize == operation.byteSize)
             }
         }
 
@@ -436,10 +474,17 @@ public enum ExportPlanner {
         return candidate
     }
 
+    /// A manifest says what was written, not what is still there, so "unchanged"
+    /// also asks for the file.
     static func state(
-        of path: String, digest: String, in known: [String: ExportManifest.Entry]
+        of path: String, digest: String, in known: [String: ExportManifest.Entry],
+        prefersHardLinks: Bool, occupant: ExportDestination.Occupant
     ) -> ExportOperation.State {
-        guard let previous = known[path] else { return .new }
-        return previous.sha256 == digest ? .unchanged : .changed
+        guard let previous = known[path], occupant != .nothing else { return .new }
+        // A link where a copy is wanted would pass for a second copy of the
+        // bytes and is not one.
+        let isRightKind = prefersHardLinks || !previous.isHardLink
+        let isIntact = occupant == .file(byteSize: previous.byteSize)
+        return previous.sha256 == digest && isIntact && isRightKind ? .unchanged : .changed
     }
 }

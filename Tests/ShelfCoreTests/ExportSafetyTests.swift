@@ -12,7 +12,9 @@ import Testing
 struct ExportSafetyTests {
 
     /// A small library on disk, and the entries that describe it.
-    struct Fixture {
+    /// Nothing in it changes after `init`; the folder's class is what the
+    /// compiler cannot see that of.
+    struct Fixture: @unchecked Sendable {
         let temporary: TemporaryFolder
         let library: Library
 
@@ -39,27 +41,45 @@ struct ExportSafetyTests {
 
         func plan(
             _ entries: [LibraryEntry], into destination: URL,
-            options: ExportOptions = ExportPreset.booksOnly.options
+            options: ExportOptions = ExportPreset.booksOnly.options, wholeLibrary: Bool = true
         ) -> ExportPlan {
             ExportPlanner.plan(
                 entries: entries, libraryRoot: library.root, destination: destination, options: options,
-                manifest: ExportManifest.read(at: destination))
+                manifest: ExportManifest.read(at: destination), coversWholeLibrary: wholeLibrary)
         }
 
         @discardableResult
         func export(
             _ entries: [LibraryEntry], into destination: URL,
-            options: ExportOptions = ExportPreset.booksOnly.options
+            options: ExportOptions = ExportPreset.booksOnly.options, wholeLibrary: Bool = true
         ) async throws -> ExportReport {
-            try await run(plan(entries, into: destination, options: options), into: destination)
+            let plan = self.plan(entries, into: destination, options: options, wholeLibrary: wholeLibrary)
+            return try await run(plan, into: destination)
         }
 
-        func run(_ plan: ExportPlan, into destination: URL) async throws -> ExportReport {
-            try await ExportRunner(makeHasher: PortableSHA256Hasher.factory)
-                .run(
-                    .init(destination: destination, plan: plan, libraryName: "Test"),
-                    manifest: ExportManifest.read(at: destination)
-                ).report
+        /// A Trash of the test's own: the real one belongs to whoever runs this,
+        /// and Linux has none.
+        var trash: FolderDisposal {
+            let folder = temporary.url.appendingPathComponent("trash")
+            return FolderDisposal { url in
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                let place = folder.appendingPathComponent(url.lastPathComponent)
+                try FileManager.default.moveItem(at: url, to: place)
+                return place
+            }
+        }
+
+        @discardableResult
+        func run(
+            _ plan: ExportPlan, into destination: URL, disposal: FolderDisposal? = nil
+        ) async throws -> ExportReport {
+            try await ExportRunner(
+                makeHasher: PortableSHA256Hasher.factory, disposal: disposal ?? trash
+            )
+            .run(
+                .init(destination: destination, plan: plan, libraryName: "Test"),
+                manifest: ExportManifest.read(at: destination)
+            ).report
         }
 
         func text(_ path: String) -> String? {
@@ -280,5 +300,230 @@ struct ExportSafetyTests {
         for path in ["", "/a", "../a", "a/../b", "a/./b", "a//b", "a/.."] {
             #expect(!ExportDestination.isPlainRelativePath(path))
         }
+    }
+
+    // MARK: Taking an old file away
+
+    @Test("an export of a selection takes nothing away")
+    func selectionRemovesNothing() async throws {
+        let fixture = try Fixture()
+        let emma = try fixture.book("Emma", number: 1)
+        let persuasion = try fixture.book("Persuasion", number: 2)
+        let destination = try fixture.temporary.folder("out")
+        try await fixture.export([emma, persuasion], into: destination, options: Self.flat())
+
+        let renamed = try fixture.book("Emma, corrected", number: 1, id: emma.book.id)
+        try await fixture.export(
+            [renamed], into: destination, options: Self.flat(), wholeLibrary: false)
+        #expect(fixture.temporary.exists("out/Jane Austen - Persuasion.epub"))
+        #expect(fixture.temporary.exists("out/Jane Austen - Emma.epub"))
+    }
+
+    @Test("a book deleted from the library stays in the archive")
+    func deletedBookStays() async throws {
+        let fixture = try Fixture()
+        let emma = try fixture.book("Emma", number: 1)
+        let persuasion = try fixture.book("Persuasion", number: 2)
+        let destination = try fixture.temporary.folder("out")
+        try await fixture.export([emma, persuasion], into: destination, options: Self.flat())
+
+        try await fixture.export([persuasion], into: destination, options: Self.flat())
+        #expect(fixture.temporary.exists("out/Jane Austen - Emma.epub"))
+    }
+
+    @Test("a book whose file is missing from the library keeps its copy in the archive")
+    func missingFileKeepsTheCopy() async throws {
+        let fixture = try Fixture()
+        let entry = try fixture.book("Emma")
+        let destination = try fixture.temporary.folder("out")
+        try await fixture.export([entry], into: destination, options: Self.flat())
+        try FileManager.default.removeItem(
+            at: fixture.library.root.appendingPathComponent("Austen, Jane/Emma (1)"))
+
+        let report = try await fixture.export([entry], into: destination, options: Self.flat())
+        #expect(report.skipped.count == 1)
+        #expect(fixture.temporary.exists("out/Jane Austen - Emma.epub"))
+    }
+
+    @Test("a book whose new file could not be written keeps its old one")
+    func failureKeepsTheOldFile() async throws {
+        let fixture = try Fixture()
+        let entry = try fixture.book("Emma")
+        let destination = try fixture.temporary.folder("out")
+        try await fixture.export([entry], into: destination, options: Self.flat())
+
+        // A folder where the book file should be: there, and not readable as
+        // a file — by nobody, so this holds for root on CI too.
+        let renamed = try fixture.book("Emma, corrected", id: entry.book.id)
+        let source = fixture.library.root
+            .appendingPathComponent(renamed.folder).appendingPathComponent(renamed.formats[0].fileName)
+        try FileManager.default.removeItem(at: source)
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: false)
+
+        let report = try await fixture.export([renamed], into: destination, options: Self.flat())
+        #expect(report.failures.count == 1)
+        #expect(fixture.temporary.exists("out/Jane Austen - Emma.epub"))
+    }
+
+    @Test("the old name of a retitled book goes to the Trash, and is named")
+    func retitledBook() async throws {
+        let fixture = try Fixture()
+        let entry = try fixture.book("Emma")
+        let destination = try fixture.temporary.folder("out")
+        try await fixture.export([entry], into: destination)
+
+        let renamed = try fixture.book("Emma, corrected", id: entry.book.id)
+        let plan = fixture.plan([renamed], into: destination)
+        #expect(plan.stale.map(\.path) == [Self.emma])
+        let report = try await fixture.run(plan, into: destination)
+        #expect(report.removed == [Self.emma])
+        #expect(fixture.temporary.names(in: "trash") == ["Jane Austen - Emma.epub"])
+        // And the folder it leaves empty is tidied away.
+        #expect(!fixture.temporary.exists("out/Austen, Jane/Emma (1)"))
+    }
+
+    @Test("without a Trash the old file stays, and is named")
+    func noTrash() async throws {
+        let fixture = try Fixture()
+        let entry = try fixture.book("Emma")
+        let destination = try fixture.temporary.folder("out")
+        try await fixture.export([entry], into: destination)
+
+        let renamed = try fixture.book("Emma, corrected", id: entry.book.id)
+        let report = try await fixture.run(
+            fixture.plan([renamed], into: destination), into: destination, disposal: FolderDisposal.none)
+        #expect(report.notTrashed == [Self.emma])
+        #expect(report.rendered().contains(Self.emma))
+        #expect(fixture.temporary.exists("out/\(Self.emma)"))
+    }
+
+    @Test("a format that is not chosen this time stays")
+    func otherFormatStays() throws {
+        let fixture = try Fixture()
+        let entry = try fixture.book("Emma")
+        let pdf = ExportManifest.Entry(
+            path: "Jane Austen - Emma.pdf", bookID: entry.book.id, sha256: "", byteSize: 1)
+        let manifest = ExportManifest(options: Self.flat(), entries: [pdf])
+        let plan = ExportPlanner.plan(
+            entries: [entry], libraryRoot: fixture.library.root,
+            destination: fixture.temporary.url.appendingPathComponent("out"), options: Self.flat(),
+            manifest: manifest, coversWholeLibrary: true)
+        #expect(plan.stale.isEmpty)
+    }
+
+    @Test("a cancelled run takes nothing away")
+    func cancelledRun() async throws {
+        let fixture = try Fixture()
+        let entry = try fixture.book("Emma")
+        let destination = try fixture.temporary.folder("out")
+        try await fixture.export([entry], into: destination)
+
+        let renamed = try fixture.book("Emma, corrected", id: entry.book.id)
+        let plan = fixture.plan([renamed], into: destination)
+        let run = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await fixture.run(plan, into: destination)
+        }
+        #expect(try await run.value.removed.isEmpty)
+        #expect(fixture.temporary.exists("out/\(Self.emma)"))
+    }
+
+    // MARK: What is really there
+
+    @Test("a file that has gone from the destination is written again")
+    func missingAtTheDestination() async throws {
+        let fixture = try Fixture()
+        let entry = try fixture.book("Emma")
+        let destination = try fixture.temporary.folder("out")
+        try await fixture.export([entry], into: destination, options: Self.flat())
+        try FileManager.default.removeItem(
+            at: destination.appendingPathComponent("Jane Austen - Emma.epub"))
+
+        let plan = fixture.plan([entry], into: destination, options: Self.flat())
+        #expect(plan.count(of: .new) == 1)
+        try await fixture.export([entry], into: destination, options: Self.flat())
+        #expect(fixture.text("out/Jane Austen - Emma.epub") == "the library's Emma")
+    }
+
+    /// Notes made in an exported book are somebody's work, even though the file
+    /// is Shelf's own by name.
+    @Test("a file changed at the destination is left alone, and the plan names it")
+    func changedAtTheDestination() async throws {
+        let fixture = try Fixture()
+        let entry = try fixture.book("Emma")
+        let destination = try fixture.temporary.folder("out")
+        let name = "Jane Austen - Emma.epub"
+        try await fixture.export([entry], into: destination, options: Self.flat())
+        try fixture.temporary.write("out/\(name)", text: "the library's Emma, with notes")
+
+        let plan = fixture.plan([entry], into: destination, options: Self.flat())
+        #expect(plan.occupied.map(\.path) == [name])
+        let report = try await fixture.run(plan, into: destination)
+        #expect(report.occupied == [name])
+        #expect(fixture.text("out/\(name)") == "the library's Emma, with notes")
+    }
+
+    /// The plan goes by the size; the runner reads the file before replacing it.
+    @Test("a file changed without changing its size is left alone too")
+    func changedAtTheSameSize() async throws {
+        let fixture = try Fixture()
+        let entry = try fixture.book("Emma", text: "12345")
+        let destination = try fixture.temporary.folder("out")
+        let name = "Jane Austen - Emma.epub"
+        try await fixture.export([entry], into: destination, options: Self.flat())
+        try fixture.temporary.write("out/\(name)", text: "abcde")
+
+        let newer = try fixture.book("Emma", text: "123456789", id: entry.book.id)
+        let report = try await fixture.export([newer], into: destination, options: Self.flat())
+        #expect(report.occupied == [name])
+        #expect(fixture.text("out/\(name)") == "abcde")
+    }
+
+    @Test("an old name goes only while its file is byte for byte what was written")
+    func changedOldName() async throws {
+        let fixture = try Fixture()
+        let entry = try fixture.book("Emma", text: "12345")
+        let destination = try fixture.temporary.folder("out")
+        try await fixture.export([entry], into: destination, options: Self.flat())
+        try fixture.temporary.write("out/Jane Austen - Emma.epub", text: "abcde")
+
+        let renamed = try fixture.book("Emma, corrected", text: "12345", id: entry.book.id)
+        let report = try await fixture.export([renamed], into: destination, options: Self.flat())
+        #expect(report.keptBack == ["Jane Austen - Emma.epub"])
+        #expect(fixture.text("out/Jane Austen - Emma.epub") == "abcde")
+    }
+
+    @Test("a book the library has changed is written over Shelf's own copy")
+    func ownCopyIsReplaced() async throws {
+        let fixture = try Fixture()
+        let entry = try fixture.book("Emma")
+        let destination = try fixture.temporary.folder("out")
+        try await fixture.export([entry], into: destination, options: Self.flat())
+        let newer = try fixture.book("Emma", text: "a newer edition", id: entry.book.id)
+        let report = try await fixture.export([newer], into: destination, options: Self.flat())
+        #expect(report.occupied.isEmpty)
+        #expect(fixture.text("out/Jane Austen - Emma.epub") == "a newer edition")
+    }
+
+    // MARK: Which plan the button runs
+
+    @Test("options that cannot be run leave no plan to run")
+    func refusedOptionsVoidThePlan() throws {
+        var gate = ExportPlanGate()
+        let begun = gate.begin(ExportPreset.archive.options)
+        let first = try #require(begun)
+        #expect(gate.admits(first))
+        let refused = gate.begin(ExportOptions(formats: []))
+        #expect(refused == nil)
+        #expect(!gate.admits(first))
+    }
+
+    @Test("an older, slower plan does not win over a newer one")
+    func newestPlanWins() throws {
+        var gate = ExportPlanGate()
+        let slow = gate.begin(ExportPreset.archive.options)
+        let latest = gate.begin(ExportPreset.booksOnly.options)
+        #expect(gate.admits(try #require(latest)))
+        #expect(!gate.admits(try #require(slow)))
     }
 }
