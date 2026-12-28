@@ -82,14 +82,15 @@ public enum EPUBWrite {
         /// when the book had none and none is ever invented, and so on.
         public var unwritten: [String]
         public var cover: CoverPlan
-        /// The finished bytes `run` writes if this plan is confirmed —
-        /// computed here so what was shown and what gets written can never
-        /// drift apart.
-        let newContent: Data
-        /// The hash of the file these bytes were built from. `run` writes only
+        /// The modification date the finished file will carry. With it, the
+        /// expectation and the same source file, `run` builds exactly the bytes
+        /// this plan was made with — so the plan need not hold them: a whole
+        /// library's finished books do not fit into memory.
+        let preparedAt: Date
+        /// The hash of the file this plan was made from. `run` writes only
         /// while the file still has it.
         let sourceSHA256: String
-        /// What `newContent` has to read back as before it replaces anything.
+        /// What the finished file has to read back as before it replaces anything.
         let expectation: EPUBFileReplacement.Expectation
 
         /// Whether writing this plan would actually change anything in the
@@ -184,7 +185,6 @@ public enum EPUBWrite {
                 title: after.title, authors: after.authors.isEmpty ? nil : after.authors,
                 language: after.language, publisher: after.publisher, published: after.published,
                 description: after.description)
-            let opfPatched = try EPUBOPFPatch.entries(patching: fields, in: archive, now: Date())
 
             // The cover Shelf would offer: `cover.<ext>` beside the book,
             // the same file `CoverFile` already treats as this book's
@@ -192,35 +192,21 @@ public enum EPUBWrite {
             // nothing to compare, nothing to write, no cover row at all
             // (Sprint 11, Schritt 3).
             let afterCoverBytes = CoverFile.url(in: folder).flatMap { try? Data(contentsOf: $0) }
-
-            var finalEntries = opfPatched.entries
-            var coverChanged = false
-            if let afterCoverBytes {
-                // Read from the metadata-patched archive, not the original:
-                // `EPUBOPFPatch` only ever touches `<metadata>`, never
-                // `<manifest>`, so this sees the same cover declarations the
-                // original did — but building on `finalEntries` means a
-                // cover change lands in the one archive the field changes
-                // already did, so `newContent` below is a single consistent
-                // result rather than two patches that would each discard
-                // the other's work.
-                let intermediate = try ZipReader(data: try EPUBArchiveWriter.archive(finalEntries))
-                let coverResult = try EPUBCoverPatch.entries(patchingCover: afterCoverBytes, in: intermediate)
-                if coverResult.changed {
-                    finalEntries = coverResult.entries
-                    coverChanged = true
-                }
-            }
-            let newContent = try EPUBArchiveWriter.archive(finalEntries)
+            let now = Date()
+            // Built whole and let go again: what cannot be built is refused
+            // here, before anybody is asked.
+            let prepared = try prepare(fields, cover: afterCoverBytes, in: archive, now: now)
 
             let plan = BookPlan(
                 entryID: entry.book.id, title: after.title, fileName: epub.fileName,
-                changes: Self.changes(before: before, after: after, unwritten: opfPatched.unwritten),
-                unwritten: opfPatched.unwritten,
-                cover: CoverPlan(beforeBytes: beforeRead.cover, afterBytes: afterCoverBytes, changed: coverChanged),
-                newContent: newContent, sourceSHA256: FileDigest.sha256(of: data, makeHasher: makeHasher),
+                changes: Self.changes(before: before, after: after, unwritten: prepared.unwritten),
+                unwritten: prepared.unwritten,
+                cover: CoverPlan(
+                    beforeBytes: beforeRead.cover, afterBytes: afterCoverBytes, changed: prepared.coverChanged),
+                preparedAt: now, sourceSHA256: FileDigest.sha256(of: data, makeHasher: makeHasher),
                 expectation: EPUBFileReplacement.Expectation(
-                    fields: fields, unwritten: opfPatched.unwritten, cover: coverChanged ? afterCoverBytes : nil))
+                    fields: fields, unwritten: prepared.unwritten, cover: prepared.coverChanged ? afterCoverBytes : nil)
+            )
             return .success(plan)
         } catch EPUBOPFPatch.Failure.authorCountMismatch(let existing, let new) {
             return .failure(.authorCountMismatch(existing: existing, new: new))
@@ -231,6 +217,55 @@ public enum EPUBWrite {
         } catch {
             return .failure(.cannotPrepare(String(describing: error)))
         }
+    }
+
+    // MARK: Building a book's new bytes
+
+    private struct Prepared {
+        var content: Data
+        var unwritten: [String]
+        var coverChanged: Bool
+    }
+
+    /// The one place the finished bytes come from, for the plan and for the
+    /// write alike. The same arguments give the same bytes.
+    private static func prepare(
+        _ fields: EPUBOPFPatch.Fields, cover: Data?, in archive: ZipReader, now: Date
+    ) throws -> Prepared {
+        let patched = try EPUBOPFPatch.entries(patching: fields, in: archive, now: now)
+        let withFields = try EPUBArchiveWriter.archive(patched.entries)
+        guard let cover else {
+            return Prepared(content: withFields, unwritten: patched.unwritten, coverChanged: false)
+        }
+        // Read from the metadata-patched archive, not the original:
+        // `EPUBOPFPatch` only ever touches `<metadata>`, never `<manifest>`,
+        // so this sees the same cover declarations the original did — but
+        // building on it means a cover change lands in the one archive the
+        // field changes already did.
+        let result = try EPUBCoverPatch.entries(patchingCover: cover, in: try ZipReader(data: withFields))
+        return Prepared(
+            content: result.changed ? try EPUBArchiveWriter.archive(result.entries) : withFields,
+            unwritten: patched.unwritten, coverChanged: result.changed)
+    }
+
+    /// The bytes `plan` stands for, built when they are needed. Refused when the
+    /// file is not the one the plan was made from; `EPUBFileReplacement` looks
+    /// once more right before the swap.
+    private static func content(
+        for plan: BookPlan, of entry: LibraryEntry, library: Library, makeHasher: HasherFactory
+    ) throws -> Data {
+        let folder = library.root.appendingPathComponent(entry.folder, isDirectory: true)
+        let url = folder.appendingPathComponent(plan.fileName)
+        EPUBFileReplacement.restoreStranded(in: folder, expecting: plan.fileName)
+        try EPUBFileReplacement.preflight(url)
+        let data = try Data(contentsOf: url)
+        guard FileDigest.sha256(of: data, makeHasher: makeHasher) == plan.sourceSHA256 else {
+            throw EPUBFileReplacement.Refusal.changedSincePlanned
+        }
+        return try prepare(
+            plan.expectation.fields, cover: plan.expectation.cover, in: try ZipReader(data: data),
+            now: plan.preparedAt
+        ).content
     }
 
     /// Every entry, planned — the books that can be written, and the ones
@@ -395,7 +430,7 @@ public enum EPUBWrite {
         }
     }
 
-    /// Writes every plan's already-computed bytes into its own book, one
+    /// Builds every plan's bytes again and writes them into its own book, one
     /// book at a time. Never a `TaskGroup`, never `async let` — the same
     /// rule `EPUBFileReplacement`'s own doc comment states for a caller
     /// replacing several books' files, restated here because this is that
@@ -441,8 +476,9 @@ public enum EPUBWrite {
                 continue
             }
             do {
+                let content = try Self.content(for: plan, of: entry, library: library, makeHasher: makeHasher)
                 let commit = try await EPUBFileReplacement.commit(
-                    plan.newContent, to: entry, fileName: plan.fileName, plannedFrom: plan.sourceSHA256,
+                    content, to: entry, fileName: plan.fileName, plannedFrom: plan.sourceSHA256,
                     expecting: plan.expectation, library: library, index: index, disposal: disposal,
                     makeHasher: makeHasher)
                 switch commit {
@@ -469,6 +505,10 @@ public enum EPUBWrite {
                         BookOutcome(entryID: plan.entryID, title: plan.title, result: .failed(refusal.message)))
                     stopped = true
                 }
+            } catch let refusal as EPUBFileReplacement.Refusal {
+                outcomes.append(
+                    BookOutcome(entryID: plan.entryID, title: plan.title, result: .failed(refusal.message)))
+                stopped = true
             } catch {
                 outcomes.append(
                     BookOutcome(entryID: plan.entryID, title: plan.title, result: .failed(String(describing: error))))
