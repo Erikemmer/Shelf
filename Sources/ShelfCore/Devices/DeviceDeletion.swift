@@ -65,6 +65,7 @@ public enum DeviceDeletion {
     /// Why nothing was removed at a path. Raw values are what the window shows.
     public enum Refusal: String, CaseIterable, Sendable {
         case outsideTheDevice = "the path points outside the device"
+        case notAFile = "it is not a single file"
         case insideALibrary = "the file belongs to a library"
         case deviceGone = "the device is no longer connected"
     }
@@ -115,6 +116,13 @@ public enum DeviceDeletion {
                 outcome.failed[file.path] = Refusal.insideALibrary.rawValue
                 continue
             }
+            // `removeItem` takes a folder with all that is in it. A file that is
+            // gone already gets the system's own words below.
+            let type = try? FileManager.default.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType
+            guard type == nil || type == .typeRegular else {
+                outcome.failed[file.path] = Refusal.notAFile.rawValue
+                continue
+            }
             do {
                 try FileManager.default.removeItem(at: url)
                 outcome.deleted.append(file.path)
@@ -126,12 +134,13 @@ public enum DeviceDeletion {
         return outcome
     }
 
-    /// A path on the volume, or nothing when it would escape it.
+    /// A path on the volume, or nothing when it would escape it — by `..` or
+    /// through a linked folder.
     static func safeURL(for path: String, on volume: URL) -> URL? {
-        guard !path.isEmpty, !path.hasPrefix("/") else { return nil }
-        let url = volume.appendingPathComponent(path).standardizedFileURL
-        let root = volume.standardizedFileURL.path
-        guard url.path.hasPrefix(root.hasSuffix("/") ? root : root + "/") else { return nil }
+        guard !path.isEmpty, !path.hasPrefix("/"), !path.split(separator: "/").contains("..") else { return nil }
+        let url = volume.appendingPathComponent(path)
+        let folders = ExportDestination.ancestors(of: url.deletingLastPathComponent()).map(\.path)
+        guard let top = ExportDestination.ancestors(of: volume).first?.path, folders.contains(top) else { return nil }
         return url
     }
 }

@@ -3,6 +3,20 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — small things on a USB reader · 28 December 2026
+
+- **Only real files count as books on a device.** A folder called "X.epub" was
+  listed as a book of 0 bytes, and deleting it would have taken all that is in
+  it. A linked folder no longer leads a copy or a deletion off the device.
+- **Half a file is removed at once when a copy fails**, not at the end of the run,
+  so it does not take the room of the next books.
+- **The second file macOS writes on FAT ("._Dune.epub") is removed** beside a book
+  Shelf has just sent. One that was there before stays.
+
+Red first with core tests, and tried with `shelf-tool send` on a FAT32 disk image:
+three books left three such files before, none now. **Not checked:** a real reader,
+and whether it shows such a file as a book.
+
 ## Fix — clicking in a selection of several books · 28 December 2026
 
 - **⌘-clicking the current book out of a selection goes on to the next selected

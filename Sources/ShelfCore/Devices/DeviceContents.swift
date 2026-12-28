@@ -90,13 +90,17 @@ public enum DeviceContents {
                 continue
             }
             let url = root.appendingPathComponent(relative)
+            let type = walker.fileAttributes?[.type] as? FileAttributeType
             // A library on the same card is somebody's originals and not what
             // is on the reader. Listed, it could be ticked for deletion.
-            if walker.fileAttributes?[.type] as? FileAttributeType == .typeDirectory, Library.holdsBooks(url) {
+            if type == .typeDirectory, Library.holdsBooks(url) {
                 walker.skipDescendants()
                 continue
             }
-            guard let format = BookFileFormat.of(url), device.profile.accepts(format) else { continue }
+            // A folder can be called "X.epub" too, and deleting it as a book
+            // would take everything in it.
+            guard type == .typeRegular, let format = BookFileFormat.of(url), device.profile.accepts(format)
+            else { continue }
             let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
             found.append(
                 DeviceFile(
