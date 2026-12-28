@@ -341,23 +341,6 @@
         }
       }
     },
-    "%1$lld books changed, %2$lld covers added": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$lld Bücher geändert, %2$lld Cover hinzugefügt"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$lld books changed, %2$lld covers added"
-          }
-        }
-      }
-    },
     "%1$lld folder(s) are copies of a book that is in another folder, and are not shown: %2$@. Nothing was changed.": {
       "extractionState": "manual",
       "localizations": {
@@ -388,40 +371,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$lld folder(s) hold no readable book. Nothing was changed or removed – see %2$@."
-          }
-        }
-      }
-    },
-    "%1$lld groups merged, %2$lld books became one each": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$lld Gruppen zusammengeführt, je %2$lld Bücher wurden eins"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$lld groups merged, %2$lld books became one each"
-          }
-        }
-      }
-    },
-    "%1$lld groups merged, %2$lld books changed": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$lld Gruppen zusammengeführt, %2$lld Bücher geändert"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$lld groups merged, %2$lld books changed"
           }
         }
       }
@@ -857,13 +806,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Autorenordner blieb durch die Züge leer und wanderte in den Papierkorb"
+                  "value": "%lld Autorenordner blieb beim Verschieben leer und wanderte in den Papierkorb"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Autorenordner blieben durch die Züge leer und wanderten in den Papierkorb"
+                  "value": "%lld Autorenordner blieben beim Verschieben leer und wanderten in den Papierkorb"
                 }
               }
             }
@@ -898,13 +847,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Autorenordner blieb durch die Züge leer und wurde entfernt"
+                  "value": "%lld Autorenordner blieb beim Verschieben leer und wurde entfernt"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Autorenordner blieben durch die Züge leer und wurden entfernt"
+                  "value": "%lld Autorenordner blieben beim Verschieben leer und wurden entfernt"
                 }
               }
             }
@@ -975,15 +924,39 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Buch/Bücher vereinheitlicht"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Buch vereinheitlicht"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Bücher vereinheitlicht"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld book(s) standardized"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld book standardized"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld books standardized"
+                }
+              }
+            }
           }
         }
       }
@@ -992,15 +965,39 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Buch/Bücher würde(n) sich ändern"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Buch würde sich ändern"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Bücher würden sich ändern"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld book(s) would change"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld book would change"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld books would change"
+                }
+              }
+            }
           }
         }
       }
@@ -1009,15 +1006,39 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Buch/Bücher würde(n) ein Feld erhalten"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Buch würde ein Feld erhalten"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Bücher würden ein Feld erhalten"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld book(s) would gain a field"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld book would gain a field"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld books would gain a field"
+                }
+              }
+            }
           }
         }
       }
@@ -1436,15 +1457,39 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Feld(er) widersprechen sich; der Wert des verbleibenden Buchs bleibt erhalten"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Feld widerspricht sich; der Wert des verbleibenden Buchs bleibt erhalten"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Felder widersprechen sich; der Wert des verbleibenden Buchs bleibt erhalten"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld field(s) disagree; the surviving book's own value is kept"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld field disagrees; the surviving book's own value is kept"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld fields disagree; the surviving book's own value is kept"
+                }
+              }
+            }
           }
         }
       }
@@ -1617,15 +1662,39 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Gruppe(n) vorgeschlagen, angehakte werden in ihre Gewinner-Schreibweise zusammengeführt"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Gruppe vorgeschlagen; angehakt wird sie in ihre Gewinner-Schreibweise zusammengeführt"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Gruppen vorgeschlagen; angehakte werden in ihre Gewinner-Schreibweise zusammengeführt"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld group(s) proposed, checked ones merge into their winning spelling"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld group proposed; checked, it merges into its winning spelling"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld groups proposed; checked ones merge into their winning spelling"
+                }
+              }
+            }
           }
         }
       }
@@ -2225,15 +2294,39 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "+ %lld weitere — nutzen Sie ⌘F"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "+ %lld weitere — nutzen Sie ⌘F"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "+ %lld weitere — nutzen Sie ⌘F"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "+ %lld more — use ⌘F"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "+ %lld more — use ⌘F"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "+ %lld more — use ⌘F"
+                }
+              }
+            }
           }
         }
       }
@@ -2557,23 +2650,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add authors…"
-          }
-        }
-      }
-    },
-    "Add books or a folder of books (⌘I)": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bücher oder einen Ordner mit Büchern hinzufügen (⌘I)"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add books or a folder of books (⌘I)"
           }
         }
       }
@@ -4621,7 +4697,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alles, was „Archiv“ schreibt, dazu die zwei Dinge, die Calibre nicht lesen kann: Jedes Regal wird zu einem Tag wie „Shelf/Fiction/Sci-Fi“, und ein gelesenes Buch bekommt den Tag „Read“. Das ist eine Abbildung und nicht das echte Feld – Shelfs eigene Felder werden daneben weiter geschrieben, und Calibre ignoriert sie weiterhin."
+            "value": "Alles, was „Archiv“ schreibt, dazu die zwei Dinge, die Calibre nicht lesen kann: Jedes Regal wird zu einem Schlagwort wie „Shelf/Fiction/Sci-Fi“, und ein gelesenes Buch bekommt das Schlagwort „Read“. Das ist eine Abbildung und nicht das echte Feld – Shelfs eigene Felder werden daneben weiter geschrieben, und Calibre ignoriert sie weiterhin."
           }
         },
         "en": {
@@ -5451,7 +5527,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "library.json in „%@“ war nicht zu lesen. Ist das Laufwerk verbunden, und darfst du die Datei öffnen?"
+            "value": "library.json in „%@“ war nicht zu lesen. Ist das Laufwerk verbunden, und dürfen Sie die Datei öffnen?"
           }
         },
         "en": {
@@ -5942,15 +6018,39 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Gruppe(n) zusammenführen"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Gruppe zusammenführen"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Gruppen zusammenführen"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Merge %lld Group(s)"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Merge %lld Group"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Merge %lld Groups"
+                }
+              }
+            }
           }
         }
       }
@@ -5959,15 +6059,39 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Gruppen zusammenführen"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Gruppe zusammenführen"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Gruppen zusammenführen"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Merge %lld Groups"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Merge %lld Group"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Merge %lld Groups"
+                }
+              }
+            }
           }
         }
       }
@@ -6080,7 +6204,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tags zusammenführen"
+            "value": "Schlagwörter zusammenführen"
           }
         },
         "en": {
@@ -8501,7 +8625,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tag umbenennen"
+            "value": "Schlagwort umbenennen"
           }
         },
         "en": {
@@ -9628,15 +9752,39 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Buch/Bücher vereinheitlichen"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Buch vereinheitlichen"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Bücher vereinheitlichen"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Standardize %lld Book(s)"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Standardize %lld Book"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Standardize %lld Books"
+                }
+              }
+            }
           }
         }
       }
@@ -9766,7 +9914,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tag"
+            "value": "Schlagwort"
           }
         },
         "en": {
@@ -9902,7 +10050,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur die Buchdateien. Bewertung, Gelesen-Status, Tags und Regale gehen nicht mit – sie stehen in der metadata.opf, und die wird nicht geschrieben."
+            "value": "Nur die Buchdateien. Bewertung, Gelesen-Status, Schlagwörter und Regale gehen nicht mit – sie stehen in der metadata.opf, und die wird nicht geschrieben."
           }
         },
         "en": {
@@ -9987,7 +10135,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Datei library.json dieser Bibliothek ist beschädigt. Deine Bücher sind sicher. Shelf hebt die beschädigte Datei auf und baut den Index aus den Buchordnern neu auf."
+            "value": "Die Datei library.json dieser Bibliothek ist beschädigt. Ihre Bücher sind sicher. Shelf hebt die beschädigte Datei auf und baut den Index aus den Buchordnern neu auf."
           }
         },
         "en": {
@@ -10293,7 +10441,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bewertung, Gelesen-Status, Tags und Regale sind nicht in diesem Ordner. Sie stehen in der metadata.opf, und die wurde nicht geschrieben."
+            "value": "Bewertung, Gelesen-Status, Schlagwörter und Regale sind nicht in diesem Ordner. Sie stehen in der metadata.opf, und die wurde nicht geschrieben."
           }
         },
         "en": {
@@ -13096,15 +13244,39 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Calibre-Bibliothek gewählt: %lld Buch/Bücher"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Calibre-Bibliothek gewählt: %lld Buch"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Calibre-Bibliothek gewählt: %lld Bücher"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Calibre library chosen: %lld book(s)"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Calibre library chosen: %lld book"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Calibre library chosen: %lld books"
+                }
+              }
+            }
           }
         }
       }
@@ -13113,15 +13285,39 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Calibre-Bibliothek gewählt — %lld Buch/Bücher, vor jeder Online-Quelle geprüft."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Calibre-Bibliothek gewählt — %lld Buch, vor jeder Online-Quelle geprüft."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Calibre-Bibliothek gewählt — %lld Bücher, vor jeder Online-Quelle geprüft."
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Calibre library chosen — %lld book(s), checked before every online source."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Calibre library chosen — %lld book, checked before every online source."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Calibre library chosen — %lld books, checked before every online source."
+                }
+              }
+            }
           }
         }
       }
@@ -13677,7 +13873,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Bücher bleiben in deiner Bibliothek und auf deinem Reader. Es wird nur diese gespeicherte Geräte-Auswahl entfernt."
+            "value": "Die Bücher bleiben in Ihrer Bibliothek und auf Ihrem Lesegerät. Es wird nur diese gespeicherte Geräte-Auswahl entfernt."
           }
         },
         "en": {
@@ -13930,15 +14126,39 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld nicht ausgewählte Bücher werden entfernt…"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld nicht ausgewähltes Buch wird entfernt…"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld nicht ausgewählte Bücher werden entfernt…"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Removing %lld unselected books…"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Removing %lld unselected book…"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Removing %lld unselected books…"
+                }
+              }
+            }
           }
         }
       }
@@ -13964,15 +14184,39 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Vorgänge fehlgeschlagen"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Vorgang fehlgeschlagen"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Vorgänge fehlgeschlagen"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld operations failed"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld operation failed"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld operations failed"
+                }
+              }
+            }
           }
         }
       }
@@ -13983,7 +14227,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verbinde KOReader auf deinem Kindle über Calibre-WLAN, um zu synchronisieren."
+            "value": "Verbinden Sie KOReader auf Ihrem Kindle über Calibre-WLAN, um zu synchronisieren."
           }
         },
         "en": {
@@ -14015,15 +14259,39 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Alles ist aktuell (%lld Bücher auf dem Gerät)."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Alles ist aktuell (%lld Buch auf dem Gerät)."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Alles ist aktuell (%lld Bücher auf dem Gerät)."
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Everything is up to date (%lld books on device)."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Everything is up to date (%lld book on device)."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Everything is up to date (%lld books on device)."
+                }
+              }
+            }
           }
         }
       }
@@ -14117,15 +14385,39 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Bücher vom Gerät übernehmen"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Buch vom Gerät übernehmen"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Bücher vom Gerät übernehmen"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add %lld Books from Device"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Add %lld Book from Device"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Add %lld Books from Device"
+                }
+              }
+            }
           }
         }
       }
@@ -14806,7 +15098,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shelf sendet ihm die Bücher, die du auswählst. Erlaube nur ein Gerät, das du gerade selbst verbunden hast."
+            "value": "Shelf sendet ihm die Bücher, die Sie auswählen. Erlauben Sie nur ein Gerät, das Sie gerade selbst verbunden haben."
           }
         },
         "en": {
@@ -14915,6 +15207,292 @@
           "stringUnit": {
             "state": "translated",
             "value": "the files are in place, but the library could not record it"
+          }
+        }
+      }
+    },
+    "%lld groups": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Gruppe"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Gruppen"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld group"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld groups"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld covers": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Cover"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Cover"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld cover"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld covers"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%1$@ merged, %2$@ in all": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ zusammengeführt, insgesamt %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ merged, %2$@ in all"
+          }
+        }
+      }
+    },
+    "%1$@ merged, %2$@ changed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ zusammengeführt, %2$@ geändert"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ merged, %2$@ changed"
+          }
+        }
+      }
+    },
+    "%1$@ changed, %2$@ added": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ geändert, %2$@ hinzugefügt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ changed, %2$@ added"
+          }
+        }
+      }
+    },
+    "%@ to the Trash": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ in den Papierkorb"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ to the Trash"
+          }
+        }
+      }
+    },
+    "KOReader wireless: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KOReader-WLAN: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KOReader wireless: %@"
+          }
+        }
+      }
+    },
+    "Leave the folders as they are": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordner so lassen, wie sie sind"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave the folders as they are"
+          }
+        }
+      }
+    },
+    "Merge into “%@”": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In „%@“ zusammenführen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge into “%@”"
+          }
+        }
+      }
+    },
+    "Add books or a folder of books (⇧⌘I)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bücher oder einen Ordner mit Büchern hinzufügen (⇧⌘I)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add books or a folder of books (⇧⌘I)"
+          }
+        }
+      }
+    },
+    "something is already at that path": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "an diesem Ort liegt schon etwas"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "something is already at that path"
+          }
+        }
+      }
+    },
+    "what arrived differs from what left — the folder has been put back": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "am Ziel kam nicht dasselbe an — der Ordner wurde zurückgelegt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "what arrived differs from what left — the folder has been put back"
+          }
+        }
+      }
+    },
+    "the folder “%@” could not be made": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der Ordner „%@“ konnte nicht angelegt werden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the folder “%@” could not be made"
+          }
+        }
+      }
+    },
+    "a folder from an interrupted run is parked here and could not be put back": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hier liegt ein Ordner aus einem abgebrochenen Lauf, der sich nicht zurücklegen ließ"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a folder from an interrupted run is parked here and could not be put back"
           }
         }
       }

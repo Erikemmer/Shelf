@@ -73,7 +73,8 @@ struct SidebarView: View {
         // A stray drag in the sidebar used to select the text of a row.
         .textSelection(.disabled)
         .sheet(item: $merging) { target in
-            MergeNamesSheet(undoManager: undoManager, kind: target.kind, startingFrom: target.name)
+            MergeNamesSheet(
+                undoManager: undoManager, kind: target.kind, startingFrom: target.name, isMerge: target.isMerge)
         }
         .alert(
             editingAuthorSort.map { Loc.string("Sort “%@” as…", $0) } ?? "",
@@ -232,10 +233,10 @@ struct SidebarView: View {
     private func nameCommands(for facet: LibraryIndex.Facet, in section: SidebarSection) -> some View {
         if let kind = Self.kind(of: section) {
             Button(Loc.string("Rename “%@”…", facet.name)) {
-                merging = MergeTarget(kind: kind, name: facet.name)
+                merging = MergeTarget(kind: kind, name: facet.name, isMerge: false)
             }
             Button(Loc.string("Merge into…")) {
-                merging = MergeTarget(kind: kind, name: facet.name)
+                merging = MergeTarget(kind: kind, name: facet.name, isMerge: true)
             }
         }
         // Only authors have a *sort* form worth correcting by hand — a
@@ -268,7 +269,8 @@ struct SidebarView: View {
     struct MergeTarget: Identifiable {
         let kind: NameKind
         let name: String
-        var id: String { "\(kind.rawValue)/\(name)" }
+        let isMerge: Bool
+        var id: String { "\(kind.rawValue)/\(name)/\(isMerge)" }
     }
 
     /// What the row reads. It is not always `facet.name`: a format's facet name
@@ -364,16 +366,21 @@ struct SidebarView: View {
         } else if let note = model.onlineMetadata?.briefNote {
             // A service that did not answer is a line here and nowhere else:
             // never a dialogue, never a stop (CONCEPT §9). Click to dismiss.
-            Text(note)
-                .font(.caption2)
-                .foregroundStyle(Slate.accent)
-                .lineLimit(2)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .onTapGesture { model.onlineMetadata?.clearNote() }
-                .help(Loc.string("%@ Click to dismiss", model.onlineMetadata?.note ?? note))
-                .accessibilityLabel(Loc.string("Network note: %@", note))
+            Button {
+                model.onlineMetadata?.clearNote()
+            } label: {
+                Text(note)
+                    .font(.caption2)
+                    .foregroundStyle(Slate.accent)
+                    .lineLimit(2)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(Loc.string("%@ Click to dismiss", model.onlineMetadata?.note ?? note))
+            .accessibilityLabel(Loc.string("Network note: %@", note))
         } else {
             Text(model.statusLine)
                 .font(.caption2)

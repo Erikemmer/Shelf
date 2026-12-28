@@ -168,7 +168,7 @@ public struct OrganizeRunner: Sendable {
                 }
             } catch {
                 failures.append(
-                    .init(title: move.title, path: move.from, message: message(for: error)))
+                    .init(title: move.title, path: move.from, reason: reason(for: error)))
             }
         }
 
@@ -253,7 +253,7 @@ public struct OrganizeRunner: Sendable {
                 try? working.write(in: library)
             } catch {
                 failures.append(
-                    .init(title: entry.from, path: entry.to, message: message(for: error)))
+                    .init(title: entry.from, path: entry.to, reason: reason(for: error)))
             }
         }
 
@@ -362,13 +362,12 @@ public struct OrganizeRunner: Sendable {
         case contentsChanged
     }
 
-    private func message(for error: Error) -> String {
+    private func reason(for error: Error) -> OrganizeReport.Failure.Reason {
         switch error {
-        case MoveError.destinationExists: return "something is already at that path"
-        case MoveError.contentsChanged:
-            return "what arrived differs from what left — the folder has been put back"
-        case Failure.cannotCreateFolder(let name): return "the folder “\(name)” could not be made"
-        default: return (error as NSError).localizedDescription
+        case MoveError.destinationExists: return .destinationExists
+        case MoveError.contentsChanged: return .contentsChanged
+        case Failure.cannotCreateFolder(let name): return .cannotCreateFolder(name)
+        default: return .system((error as NSError).localizedDescription)
         }
     }
 
@@ -450,6 +449,6 @@ public struct OrganizeRunner: Sendable {
         }
         return .init(
             title: flight.from, path: flight.staging,
-            message: "a folder from an interrupted run is parked here and could not be put back")
+            reason: .parked)
     }
 }

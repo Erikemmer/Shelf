@@ -201,7 +201,7 @@ struct ContentView: View {
                 Label(Loc.string("Add Books"), systemImage: "plus")
             }
             .labelStyle(.titleAndIcon)
-            .help(Loc.string("Add books or a folder of books (⌘I)"))
+            .help(Loc.string("Add books or a folder of books (⇧⌘I)"))
             .disabled(model.library == nil || model.isRebuilding)
         }
         ToolbarItem(placement: .primaryAction) {
@@ -222,27 +222,37 @@ struct ContentView: View {
     private var banners: some View {
         VStack(spacing: 4) {
             if let message = model.errorMessage {
-                SlateBanner(message)
-                    .onTapGesture { model.dismissError() }
-                    .help(Loc.string("Click to dismiss"))
+                BannerButton(message: message, help: Loc.string("Click to dismiss")) { model.dismissError() }
             }
             if let warning = model.syncWarning {
-                SlateBanner(warning, tint: Slate.accent.opacity(0.85))
-                    .onTapGesture { model.dismissSyncWarning() }
-                    .help(Loc.string("Click to dismiss"))
+                BannerButton(
+                    message: warning, tint: Slate.accent.opacity(0.85), help: Loc.string("Click to dismiss")
+                ) { model.dismissSyncWarning() }
             }
             // What a finished merge offers, once: the books have been renamed,
             // and their folders still carry the old spelling. Clicking opens
             // the preview — it does not move anything by itself (ADR 0018).
             if let count = model.organizeSuggestion {
-                SlateBanner(
-                    Loc.string(
-                        "%1$@ changed — tidy the folders now?",
-                        Loc.count("%lld books", count)),
-                    tint: Slate.accent.opacity(0.85)
-                )
-                .onTapGesture { model.beginOrganize() }
-                .help(Loc.string("Open Organize Library… Nothing moves until you say so."))
+                HStack(spacing: 6) {
+                    BannerButton(
+                        message: Loc.string(
+                            "%1$@ changed — tidy the folders now?",
+                            Loc.count("%lld books", count)),
+                        tint: Slate.accent.opacity(0.85),
+                        help: Loc.string("Open Organize Library… Nothing moves until you say so.")
+                    ) { model.beginOrganize() }
+                    // It is an offer, and "no" has to be an answer.
+                    Button {
+                        model.organizeSuggestion = nil
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(Slate.textSecondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help(Loc.string("Leave the folders as they are"))
+                    .accessibilityLabel(Loc.string("Leave the folders as they are"))
+                    .padding(.top, 8)
+                }
             }
         }
         .padding(.horizontal, 20)

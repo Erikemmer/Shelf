@@ -17,17 +17,29 @@ struct DeviceSyncSheet: View {
         model.devices.preferredSyncTarget
     }
 
+    /// What a sync would do, while none is running. Worked out once per drawing
+    /// and handed to both places that need it: it compares the whole selection
+    /// with every file on the device.
+    private var plan: DeviceSyncPlan? {
+        guard case .idle = model.devices.syncPhase, let saved = savedDevice, let target = targetDevice,
+            let root = model.library?.root
+        else { return nil }
+        return model.devices.planSync(
+            for: saved, entries: model.entries, libraryRoot: root, target: target)
+    }
+
     var body: some View {
+        let plan = plan
         VStack(alignment: .leading, spacing: 14) {
             header
             WirelessGuestQuestion()
             if let saved = savedDevice {
                 removeToggle(for: saved)
                 Divider()
-                content(for: saved)
+                content(plan)
             }
             Divider()
-            footer
+            footer(plan)
         }
         .padding(20)
         .frame(width: 520)
@@ -75,7 +87,7 @@ struct DeviceSyncSheet: View {
     }
 
     @ViewBuilder
-    private func content(for saved: SavedDevice) -> some View {
+    private func content(_ plan: DeviceSyncPlan?) -> some View {
         switch model.devices.syncPhase {
         case .uploading(let progress):
             VStack(alignment: .leading, spacing: 8) {
@@ -122,9 +134,7 @@ struct DeviceSyncSheet: View {
                 .padding(.vertical, 8)
 
         case .idle:
-            if let target = targetDevice, let root = model.library?.root {
-                let plan = model.devices.planSync(
-                    for: saved, entries: model.entries, libraryRoot: root, target: target)
+            if let plan {
                 planSummary(plan)
             } else {
                 VStack(alignment: .leading, spacing: 6) {
@@ -284,7 +294,7 @@ struct DeviceSyncSheet: View {
         }
     }
 
-    private var footer: some View {
+    private func footer(_ plan: DeviceSyncPlan?) -> some View {
         HStack {
             if model.devices.syncPhase.isRunning {
                 Button(Loc.string("Stop")) {
@@ -311,11 +321,7 @@ struct DeviceSyncSheet: View {
             }
             .disabled(model.devices.syncPhase.isRunning)
 
-            if let saved = savedDevice, let target = targetDevice, let root = model.library?.root,
-                case .idle = model.devices.syncPhase
-            {
-                let plan = model.devices.planSync(
-                    for: saved, entries: model.entries, libraryRoot: root, target: target)
+            if let plan, let saved = savedDevice, let target = targetDevice {
                 Button(Loc.string("Sync Now")) {
                     model.devices.runSync(
                         plan: plan,

@@ -53,7 +53,7 @@ struct MergeSheet: View {
     @ViewBuilder
     private func preview(_ plan: BookMergePlan) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(Loc.string(plan.summary()))
+            Text(Summaries.line(for: plan))
                 .foregroundStyle(Slate.textPrimary)
 
             Text(
@@ -131,8 +131,12 @@ struct MergeSheet: View {
         groupCount: Int, bookCount: Int, failures: [BookMergeRunner.GroupFailure]
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(Loc.string("%1$lld groups merged, %2$lld books became one each", groupCount, bookCount))
-                .foregroundStyle(Slate.textPrimary)
+            Text(
+                Loc.string(
+                    "%1$@ merged, %2$@ in all", Loc.count("%lld groups", groupCount),
+                    Loc.count("%lld books", bookCount))
+            )
+            .foregroundStyle(Slate.textPrimary)
             if !failures.isEmpty {
                 Text(Loc.string("Not merged:"))
                     .font(.caption)

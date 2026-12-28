@@ -28,6 +28,16 @@ enum Summaries {
 
     // MARK: Merging books
 
+    static func line(for plan: BookMergePlan) -> String {
+        let books = plan.groups.reduce(0) { $0 + 1 + $1.absorbedIDs.count }
+        let discarded = plan.groups.reduce(0) { $0 + $1.discards.count }
+        return joined([
+            Loc.count("%lld groups", plan.groups.count),
+            Loc.count("%lld books", books),
+            Loc.string("%@ to the Trash", Loc.count("%lld files", discarded)),
+        ])
+    }
+
     /// "Emma: another file or folder is in the way (Emma - Jane Austen.epub)".
     static func line(for failure: BookMergeRunner.GroupFailure) -> String {
         let reason = Loc.core(failure.reason.label)

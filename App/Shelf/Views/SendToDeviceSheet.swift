@@ -53,7 +53,9 @@ struct SendToDeviceSheet: View {
                 finishedView(report)
             }
             if let message = model.devices.errorMessage {
-                SlateBanner(message).onTapGesture { model.devices.dismissError() }
+                BannerButton(message: message, help: Loc.string("Click to dismiss")) {
+                    model.devices.dismissError()
+                }
             }
         }
     }

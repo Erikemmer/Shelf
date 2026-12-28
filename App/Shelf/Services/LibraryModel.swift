@@ -69,7 +69,8 @@ final class LibraryModel {
     /// second answer to "what does by author mean".
     var order: BookOrder = .byTitle {
         didSet {
-            guard order != oldValue else { return }
+            // While a library opens, its own load reads the entries.
+            guard order != oldValue, !isRestoringViewSettings else { return }
             rememberView()
             reloadEntries()
         }
@@ -1415,10 +1416,21 @@ final class LibraryModel {
     /// Takes one entry out of both arrays the window reads from. The
     /// opposite of `replace(_:)`, which every write until now only ever
     /// needed the "still here, different values" half of.
+    ///
+    /// The selection goes to the neighbour, and to the other selected books
+    /// where there are any. Left to the filter it went to the first book of the
+    /// library, which threw whoever was tidying a list back to its top.
     private func removeEntry(id: UUID) {
+        let neighbour = SelectionRule.afterRemoving(id, from: visible.map(\.id))
         entries.removeAll { $0.id == id }
         visible.removeAll { $0.id == id }
         selection.remove(id)
+        guard selectedBookID == id else { return }
+        if let other = visible.first(where: { selection.contains($0.id) }) {
+            setAnchorKeepingSelection(other.id)
+        } else {
+            selectedBookID = neighbour
+        }
     }
 
     // MARK: Merging books

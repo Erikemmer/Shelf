@@ -68,7 +68,7 @@ struct SimilarSpellingsSheet: View {
     private func groupRow(_ group: SimilarSpellingGroup) -> some View {
         HStack(alignment: .top, spacing: 8) {
             Toggle(
-                "",
+                Loc.string("Merge into “%@”", group.winner),
                 isOn: Binding(
                     get: { accepted.contains(group.id) },
                     set: { isOn in
@@ -96,8 +96,12 @@ struct SimilarSpellingsSheet: View {
     }
 
     private func finished(mergedGroups: Int, mergedBooks: Int) -> some View {
-        Text(Loc.string("%1$lld groups merged, %2$lld books changed", mergedGroups, mergedBooks))
-            .foregroundStyle(Slate.textPrimary)
+        Text(
+            Loc.string(
+                "%1$@ merged, %2$@ changed", Loc.count("%lld groups", mergedGroups),
+                Loc.count("%lld books", mergedBooks))
+        )
+        .foregroundStyle(Slate.textPrimary)
     }
 
     @ViewBuilder

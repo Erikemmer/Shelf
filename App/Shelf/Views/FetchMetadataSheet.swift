@@ -183,7 +183,7 @@ struct FetchMetadataSheet: View {
     private func proposalRow(_ proposal: FieldProposal, in online: OnlineMetadataModel) -> some View {
         HStack(alignment: .top, spacing: 8) {
             Toggle(
-                "",
+                Loc.string("Take over %1$@ from %2$@", Loc.core(proposal.label), proposal.sourceLabel),
                 isOn: Binding(
                     get: { online.ticked.contains(proposal.id) },
                     set: { _ in online.toggle(proposal) })
@@ -192,8 +192,6 @@ struct FetchMetadataSheet: View {
             .labelsHidden()
             // A field the two already agree about has nothing to take over.
             .disabled(proposal.kind == .same)
-            .accessibilityLabel(
-                Loc.string("Take over %1$@ from %2$@", Loc.core(proposal.label), proposal.sourceLabel))
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
