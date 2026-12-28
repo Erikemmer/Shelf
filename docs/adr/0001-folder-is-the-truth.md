@@ -75,3 +75,19 @@ app's own state is derived.
 * − Two books really can share a title, an author and have no ISBN. The folder
   number keeps them apart on disk, and the "Duplicates" collection is where that
   gets sorted out by hand. The importer refuses to guess between them.
+
+## Addendum, 28 December 2026 – the app keeps to it
+
+Decision 2 was true of the files and not of the app: a damaged index kept the
+library from opening, a missing one showed it empty, and a rebuild that failed
+halfway left an empty index behind.
+
+* Opening a library **sets a damaged index aside** (renamed, never deleted) and
+  rebuilds. Only damage counts: an index that a permission or a read-only disk
+  keeps closed is reported and left where it is.
+* An **empty index over existing book folders** is a missing index, not an empty
+  library. It is rebuilt on opening, and nothing is called an orphan until then.
+* A rebuild **replaces the index in one transaction** or not at all.
+* Two folders with one UUID are one book to the index. The folder it already had
+  stays, the other is **reported** (decision 4) and not given a new identity:
+  Shelf cannot know which of the two is the copy.

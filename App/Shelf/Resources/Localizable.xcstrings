@@ -358,6 +358,23 @@
         }
       }
     },
+    "%1$lld folder(s) are copies of a book that is in another folder, and are not shown: %2$@. Nothing was changed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld Ordner sind Kopien eines Buches, das in einem anderen Ordner liegt, und werden nicht gezeigt: %2$@. Es wurde nichts geändert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld folder(s) are copies of a book that is in another folder, and are not shown: %2$@. Nothing was changed."
+          }
+        }
+      }
+    },
     "%1$lld folder(s) hold no readable book. Nothing was changed or removed – see %2$@.": {
       "extractionState": "manual",
       "localizations": {
@@ -3363,6 +3380,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Building covers · %1$@ of %2$@"
+          }
+        }
+      }
+    },
+    "Building the index from the folders": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Index wird aus den Ordnern aufgebaut"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Building the index from the folders"
           }
         }
       }
@@ -9777,6 +9811,23 @@
         }
       }
     },
+    "the index is empty, so every book would look like an orphan. Use Library ▸ Rebuild Index from Folders first.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Index ist leer, deshalb sähe jedes Buch verwaist aus. Zuerst Bibliothek ▸ Index aus den Ordnern neu aufbauen wählen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the index is empty, so every book would look like an orphan. Use Library ▸ Rebuild Index from Folders first."
+          }
+        }
+      }
+    },
     "The library lies inside this folder. Choose a folder of its own for the export.": {
       "extractionState": "manual",
       "localizations": {
@@ -9790,6 +9841,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "The library lies inside this folder. Choose a folder of its own for the export."
+          }
+        }
+      }
+    },
+    "The library’s index was damaged and has been built again from the folders. The books were not touched. The old index is kept as %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Index der Bibliothek war beschädigt und wurde aus den Ordnern neu aufgebaut. Die Bücher wurden nicht angerührt. Der alte Index liegt noch als %@ da."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The library’s index was damaged and has been built again from the folders. The books were not touched. The old index is kept as %@."
           }
         }
       }

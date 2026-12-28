@@ -36,6 +36,10 @@ final class LibraryModel {
     /// millisecond where a query per sidebar click would be a round trip.
     private(set) var entries: [LibraryEntry] = []
     private(set) var isLoading = false
+    /// Reading the folders into the index. The window locks its books while it
+    /// lasts: the result replaces the whole index, so a book added meanwhile
+    /// would be in its folder and in no list.
+    private(set) var isRebuilding = false
     /// Books whose cover is in the cache – what "Missing Cover" is answered from.
     /// Which books have a **cover file next to them**, which is what `Missing
     /// Cover` means.
@@ -491,7 +495,8 @@ final class LibraryModel {
         TimingLog.shared.libraryOpenBegan(url.lastPathComponent)
         do {
             let (library, descriptor) = try Library.open(url)
-            let index = try LibraryIndex(library: library)
+            let opened = try await IndexOpening.open(library)
+            let index = opened.index
             let loader = CoverLoader(library: library)
 
             openEdit.finish()
@@ -518,6 +523,11 @@ final class LibraryModel {
             warmer.reset()
 
             await reload()
+            // The index is a cache (ADR 0001): without a usable one the
+            // library is read from its folders instead of shown as empty.
+            if opened.needsRebuild || opened.setAside != nil {
+                await rebuild(library, descriptor: descriptor, index: index, setAside: opened.setAside)
+            }
             // A library that has just opened should answer the arrow keys. The
             // grid only becomes focusable once it exists, which is after this
             // load, so the request is made here rather than in an `onAppear`
@@ -1466,7 +1476,7 @@ final class LibraryModel {
             if let first = urls.first, first.hasDirectoryPath { open(first) }
             return
         }
-        guard !urls.isEmpty else { return }
+        guard !urls.isEmpty, !isRebuilding else { return }
         isImportSheetPresented = true
         Task { await importModel.examine(urls) }
     }
@@ -3180,11 +3190,13 @@ final class LibraryModel {
         defer { isScanningForOrphans = false }
         do {
             let known = Set(try await index.allEntries().map(\.folder))
-            orphanedFolders = await Task.detached(priority: .userInitiated) {
-                OrphanedFolders.find(in: library, knownFolders: known)
+            orphanedFolders = try await Task.detached(priority: .userInitiated) {
+                try OrphanedFolders.findForCleanup(in: library, knownFolders: known)
             }.value
         } catch {
             orphanedFolders = []
+            // An empty sheet would say that every folder belongs to a book.
+            isOrphanSheetPresented = false
             show(error, doing: Loc.string("look for orphaned folders"))
         }
     }
@@ -3226,67 +3238,90 @@ final class LibraryModel {
     /// folders disagree" – and it is safe to offer precisely because the folder
     /// is the truth (ADR 0001). It never writes or deletes a book file.
     func rebuildIndex() async {
-        guard let library, let index else { return }
+        guard let library, let descriptor, let index, !isRebuilding, !isChangingBooks else { return }
+        await rebuild(library, descriptor: descriptor, index: index, setAside: nil)
+        focusGrid()
+    }
+
+    /// Whether something that writes book folders or the index by itself is
+    /// running, or is one click away in an open sheet.
+    var isChangingBooks: Bool {
+        isImportSheetPresented || isImportRunning || importModel?.phase.isBusy == true
+            || organizePhase != nil || mergePhase != nil || epubWritePhase != nil
+    }
+
+    /// In the line of the pending writes: an edit started before it is on disk
+    /// when the folders are read, and one started after it (⌘Z) is written into
+    /// the new index and not swept away with the old one.
+    private func rebuild(
+        _ library: Library, descriptor: LibraryDescriptor, index: LibraryIndex, setAside: URL?
+    ) async {
+        isRebuilding = true
         isLoading = true
-        defer { isLoading = false }
-        do {
-            let rebuilder = IndexRebuilder(makeHasher: SHA256Hasher.factory)
-            // Reuse the digests of files that have not changed: hashing a whole
-            // library again is minutes of disk for no new information.
-            var known: [String: String] = [:]
-            for entry in entries {
-                for format in entry.formats {
-                    known[
-                        IndexRebuilder.digestKey(
-                            folder: entry.folder, fileName: format.fileName, byteSize: format.byteSize,
-                            modifiedAt: format.modifiedAt)] = format.sha256
-                }
-            }
-            let result = try await Task.detached(priority: .userInitiated) {
-                try rebuilder.rebuild(library, knownDigests: known)
-            }.value
-
-            try await index.eraseAll()
-            // The tree first, and every path any book named made sure of.
-            //
-            // This is what makes a shelf survive a lost index (ADR 0008). The
-            // shape comes from `library.json`; a path a book claims that the
-            // file has lost — a backup restored without its `.shelf` folder, a
-            // library copied by hand — is created rather than dropped, because
-            // the book said where it stands and the folder is the truth. The
-            // books are saved *after*, so the index has a shelf to file each
-            // one under; the other order silently loses every membership.
-            var tree = ShelfTree(descriptor?.shelves ?? [])
-            for path in result.shelfPathsSeen.sorted() { _ = tree.ensure(path: path) }
-            try await index.saveShelves(tree.shelves)
-            // The columns' definitions travel with the tree and for the same
-            // reason: `library.json` is the authority for both shapes, and the
-            // index is a cache of them. Without this a rebuild leaves every column
-            // named after its own label, because a book's OPF carries the values
-            // and never the names — which is what a proof run found.
-            try await index.saveCustomColumns(descriptor?.customColumns ?? [])
-            try await index.save(result.entries)
-            // After, not before: an author has no row until a book claims
-            // one, and a rebuild recreates every row from `AuthorSort.of`.
-            try await index.applyAuthorSortOverrides(descriptor?.authorSortOverrides ?? [:])
-            if var descriptor {
-                descriptor.shelves = tree.shelves
-                descriptor.nextBookNumber = max(descriptor.nextBookNumber, result.highestNumber + 1)
-                try? library.write(descriptor)
-                self.descriptor = descriptor
-            }
-            warmer.reset()
-            await reload()
-
-            if !result.unreadableFolders.isEmpty {
-                errorMessage =
-                    Loc.string(
-                        "%1$lld folder(s) hold no readable book. Nothing was changed or removed – "
-                            + "see %2$@.", result.unreadableFolders.count, ImportReport.fileName)
-            }
-        } catch {
-            show(error, doing: Loc.string("rebuild the index"))
+        defer {
+            isRebuilding = false
+            isLoading = false
         }
+        await pendingWrites.enqueue {
+            do {
+                let result = try await self.readFolders(of: library)
+                self.descriptor = try await IndexRebuilder.store(
+                    result, in: library, descriptor: descriptor, index: index)
+                self.warmer.reset()
+                await self.reload()
+                self.errorMessage = Self.rebuildNotes(result, setAside: setAside)
+            } catch {
+                await self.reload()
+                self.show(error, doing: Loc.string("rebuild the index"))
+            }
+        }.value
+    }
+
+    private func readFolders(of library: Library) async throws -> IndexRebuilder.Result {
+        // Reuse the digests of files that have not changed: hashing a whole
+        // library again is minutes of disk for no new information.
+        var digests: [String: String] = [:]
+        var folders: [UUID: String] = [:]
+        for entry in entries {
+            folders[entry.id] = entry.folder
+            for format in entry.formats {
+                let key = IndexRebuilder.digestKey(
+                    folder: entry.folder, fileName: format.fileName, byteSize: format.byteSize,
+                    modifiedAt: format.modifiedAt)
+                digests[key] = format.sha256
+            }
+        }
+        return try await Task.detached(priority: .userInitiated) { [digests, folders] in
+            try IndexRebuilder(makeHasher: SHA256Hasher.factory)
+                .rebuild(library, knownDigests: digests, knownFolders: folders)
+        }.value
+    }
+
+    /// What a person has to know after a rebuild, or `nil` when it went as it
+    /// should.
+    private static func rebuildNotes(_ result: IndexRebuilder.Result, setAside: URL?) -> String? {
+        var notes: [String] = []
+        if let setAside {
+            notes.append(
+                Loc.string(
+                    "The library’s index was damaged and has been built again from the folders. The "
+                        + "books were not touched. The old index is kept as %@.", setAside.lastPathComponent))
+        }
+        if !result.duplicateFolders.isEmpty {
+            let named = result.duplicateFolders.prefix(3).map(\.folder).joined(separator: ", ")
+            notes.append(
+                Loc.string(
+                    "%1$lld folder(s) are copies of a book that is in another folder, and are not "
+                        + "shown: %2$@. Nothing was changed.", result.duplicateFolders.count,
+                    result.duplicateFolders.count > 3 ? named + " …" : named))
+        }
+        if !result.unreadableFolders.isEmpty {
+            notes.append(
+                Loc.string(
+                    "%1$lld folder(s) hold no readable book. Nothing was changed or removed – "
+                        + "see %2$@.", result.unreadableFolders.count, ImportReport.fileName))
+        }
+        return notes.isEmpty ? nil : notes.joined(separator: " ")
     }
 
     // MARK: Errors
@@ -3301,6 +3336,10 @@ final class LibraryModel {
             detail = Self.describe(failure)
         case let failure as ImportRunner.Failure:
             detail = Self.describe(failure)
+        case OrphanedFolders.Failure.indexIsEmpty:
+            detail = Loc.string(
+                "the index is empty, so every book would look like an orphan. Use Library ▸ "
+                    + "Rebuild Index from Folders first.")
         case OPFDocument.Failure.cannotWrite(let name):
             detail = Loc.string(
                 "the metadata.opf in “%@” could not be read or written, so it was left as it is. "
@@ -3334,7 +3373,7 @@ final class LibraryModel {
 
     private static func describe(_ failure: LibraryIndex.Failure) -> String {
         switch failure {
-        case .cannotOpen(let name, let reason):
+        case .cannotOpen(let name, let reason), .damaged(let name, let reason):
             return Loc.string(
                 "the index of “%1$@” could not be opened (%2$@). The books are safe – the index "
                     + "can be rebuilt from the folders.", name, reason)

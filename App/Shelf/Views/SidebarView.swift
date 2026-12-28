@@ -357,6 +357,8 @@ struct SidebarView: View {
     private var footer: some View {
         if let progress = model.warmer.progress {
             SlateStatusBar(progress.label)
+        } else if model.isRebuilding {
+            SlateStatusBar(Loc.string("Building the index from the folders"))
         } else if model.isLoading {
             SlateStatusBar(Loc.string("Reading the library"))
         } else if let note = model.onlineMetadata?.briefNote {

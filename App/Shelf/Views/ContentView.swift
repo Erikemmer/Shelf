@@ -23,7 +23,12 @@ struct ContentView: View {
         Group {
             // Without a library the three panels would all be empty; show the
             // way in instead of three grey boxes.
-            if model.library == nil { WelcomeView() } else { workspace }
+            if model.library == nil {
+                WelcomeView()
+            } else {
+                // Locked while the index is replaced (`isRebuilding`).
+                workspace.disabled(model.isRebuilding)
+            }
         }
         .background(Slate.windowBackground)
         // "My Library — Shelf" while one is open, plain "Shelf" before.
@@ -69,7 +74,7 @@ struct ContentView: View {
     /// makes the grid reachable from the keyboard at all — and the editing keys
     /// do, because there is nothing to edit otherwise.
     private func handleWindowKey(_ key: WindowKey) -> Bool {
-        guard model.library != nil else { return false }
+        guard model.library != nil, !model.isRebuilding else { return false }
         switch key {
         case .left: model.selectPrevious()
         case .right: model.selectNext()
@@ -196,7 +201,7 @@ struct ContentView: View {
             }
             .labelStyle(.titleAndIcon)
             .help(Loc.string("Add books or a folder of books (⌘I)"))
-            .disabled(model.library == nil)
+            .disabled(model.library == nil || model.isRebuilding)
         }
         ToolbarItem(placement: .primaryAction) {
             Toggle(

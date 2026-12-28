@@ -108,6 +108,26 @@ public enum OrphanedFolders {
         return found.sorted { $0.path < $1.path }
     }
 
+    public enum Failure: Error, Equatable {
+        /// The index holds no book and the folders do, so "no book points at
+        /// it" would be true of every one of them.
+        case indexIsEmpty
+    }
+
+    /// `find` for the sheet that offers what it finds to the Trash.
+    ///
+    /// Refuses while the index is empty and there are books: that is a missing
+    /// index, not a library full of debris, and the answer is a rebuild.
+    public static func findForCleanup(
+        in library: Library, knownFolders: Set<String>
+    ) throws -> [OrphanedFolder] {
+        let found = find(in: library, knownFolders: knownFolders)
+        guard !knownFolders.isEmpty || !found.contains(where: \.holdsABook) else {
+            throw Failure.indexIsEmpty
+        }
+        return found
+    }
+
     /// Reads one folder without hashing anything: the names, the sizes, and
     /// whatever the OPF is willing to say.
     private static func describe(_ folder: URL, relative: String) -> OrphanedFolder {

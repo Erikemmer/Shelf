@@ -92,6 +92,17 @@ struct CoverGridView: View {
 
     @ViewBuilder
     private var emptyState: some View {
+        // "This library is empty" would be untrue: its index is.
+        if model.isRebuilding {
+            Text(Loc.string("Building the index from the folders"))
+                .foregroundStyle(Slate.textSecondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            nothingToShow
+        }
+    }
+
+    private var nothingToShow: some View {
         VStack(spacing: 10) {
             Spacer()
             Image(systemName: "books.vertical")

@@ -185,7 +185,14 @@ it was: it did not parse when Shelf next had to write it, so it was kept. Repair
 it in a text editor (often one stray `&`), put it back as `metadata.opf` and
 rebuild; or delete it once nothing in it is missed.
 
-In the app: `Library ▸ Rebuild Index from Folders`.
+In the app: `Library ▸ Rebuild Index from Folders`. Opening a library whose index
+is missing or damaged does the same by itself. The damaged file stays in
+`.shelf/` as `library.sqlite.damaged-<date>`; it can be deleted.
+
+"left out, the same book as …" names a folder that carries the identity of a book
+in another folder, usually a copy made in the Finder. It is not in the index, so
+`Find Orphaned Folders…` lists it too. Move the copy away if it is not wanted; to
+keep both as two books, take the copy out of the library and import its file.
 
 ---
 
