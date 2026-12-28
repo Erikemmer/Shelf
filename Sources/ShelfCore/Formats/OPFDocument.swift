@@ -480,7 +480,7 @@ public enum OPFDocument {
         let data = try Data(contentsOf: url)
         guard (try? XMLTree.parse(data)) == nil else { return }
 
-        let base = fileName + damagedMarker + OPFDate.render(Date()).prefix(10)
+        let base = fileName + damagedMarker + String(OPFDate.render(Date()).prefix(10))
         var name = base
         var suffix = 2
         while FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path) {
