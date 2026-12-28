@@ -3,6 +3,12 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — a library that was open in 1.2.0 in between can still take new books · 28 December 2026
+
+- Shelf 1.2.0 opens an index from this version and gives its search rows numbers
+  of its own. One of them could be the next book's, and saving that book failed.
+  Such a row is cleared away first now.
+
 ## Fix — "Write into the Book File" needs one book's memory · 28 December 2026
 
 - **The list shown before writing kept every finished book in memory,** so a
