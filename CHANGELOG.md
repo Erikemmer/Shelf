@@ -3,6 +3,22 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — a sync deletes only what was named and ticked · 28 December 2026
+
+**Erik's decision:** a sync may still delete, under these rules.
+
+- With "Delete books on the device that are not in this selection", the files are
+  now listed by their whole names and have to be ticked. Without the tick the
+  sync only sends.
+- Files Shelf cannot place, such as manuals and books bought elsewhere, are listed
+  separately and never deleted by a sync. Before, they were.
+- A selection belongs to the first reader it was synced with. On another one
+  nothing is deleted until "Use This Reader" is chosen.
+
+Red first with core tests. **Not checked:** the dialogue by hand. Two readers of
+the same model look alike over Wi-Fi
+([ADR 0014](docs/adr/0014-deleting-on-a-device-needs-a-named-confirmation.md)).
+
 ## Fix — writing into an EPUB changes only what it announces · 28 December 2026
 
 - **A new title no longer rewrites the other fields.** A date of `1813` had

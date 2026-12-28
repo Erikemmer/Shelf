@@ -66,6 +66,15 @@ extension LibraryModel {
         if filter.savedDeviceID == deviceID { applyFilter(matching: nil) }
     }
 
+    /// The reader a selection belongs to. Another one takes its place only when
+    /// somebody says so.
+    func bindSavedDevice(_ deviceID: UUID, to device: ConnectedDevice, replacing: Bool = false) {
+        guard let idx = savedDevices.firstIndex(where: { $0.id == deviceID }) else { return }
+        guard replacing || savedDevices[idx].deviceKey == nil else { return }
+        savedDevices[idx].deviceKey = device.syncKey
+        persistSavedDevices()
+    }
+
     func recordSyncedDigests(
         _ digests: [UUID: String],
         removedBookIDs: Set<UUID>,

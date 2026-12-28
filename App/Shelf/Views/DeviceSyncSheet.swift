@@ -8,13 +8,34 @@ import SwiftUI
 struct DeviceSyncSheet: View {
     @Environment(LibraryModel.self) private var model
     let savedDeviceID: UUID
+    /// The device the sheet is about, for as long as it is there: another one
+    /// that turns up meanwhile does not take its place.
+    @State private var heldDevice: DeviceIdentity?
+    /// What was ticked, and not only that something was. A list that changes
+    /// has to be read again.
+    @State private var tickedRemovals: Removals?
+
+    private struct Removals: Equatable {
+        var device: DeviceIdentity?
+        var paths: [String]
+
+        init(_ plan: DeviceSyncPlan) {
+            device = plan.device
+            paths = plan.removals.map(\.path)
+        }
+    }
+
+    /// What "Sync Now" does: no deletion without the tick below its list.
+    private func confirmed(_ plan: DeviceSyncPlan) -> DeviceSyncPlan {
+        tickedRemovals == Removals(plan) ? plan : plan.withoutRemovals
+    }
 
     private var savedDevice: SavedDevice? {
         model.savedDevice(id: savedDeviceID)
     }
 
     private var targetDevice: ConnectedDevice? {
-        model.devices.preferredSyncTarget
+        heldDevice?.device(among: model.devices.devices) ?? model.devices.preferredSyncTarget
     }
 
     /// What a sync would do, while none is running. Worked out once per drawing
@@ -44,6 +65,7 @@ struct DeviceSyncSheet: View {
         .padding(20)
         .frame(width: 520)
         .background(Slate.panelBackground)
+        .onChange(of: targetDevice?.identity, initial: true) { _, identity in heldDevice = identity }
     }
 
     private var header: some View {
@@ -136,6 +158,9 @@ struct DeviceSyncSheet: View {
         case .idle:
             if let plan {
                 planSummary(plan)
+                if plan.isOtherDevice, let target = targetDevice { otherDeviceNote(target) }
+                if !plan.removals.isEmpty { removalQuestion(plan) }
+                if !plan.unknownFiles.isEmpty { unknownFiles(plan) }
             } else {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(Loc.string("Connect KOReader on your Kindle via Calibre Wireless to sync."))
@@ -244,23 +269,72 @@ struct DeviceSyncSheet: View {
                                 .foregroundStyle(Slate.textSecondary)
                                 .lineLimit(1)
                         }
-                        ForEach(plan.removals) { file in
-                            HStack(spacing: 6) {
-                                Image(systemName: "trash")
-                                    .font(.caption2)
-                                    .foregroundStyle(.red)
-                                Text(file.path)
-                                    .font(.caption)
-                                    .foregroundStyle(.red)
-                                    .lineLimit(1)
-                                Spacer()
-                            }
-                        }
                     }
                 }
                 .frame(maxHeight: 200)
             }
         }
+    }
+
+    private func otherDeviceNote(_ target: ConnectedDevice) -> some View {
+        HStack(alignment: .top) {
+            Text(Loc.string("This selection belongs to another reader, so nothing is deleted on “%@”.", target.name))
+                .font(.caption)
+                .foregroundStyle(Slate.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer()
+            Button(Loc.string("Use This Reader")) {
+                model.bindSavedDevice(savedDeviceID, to: target, replacing: true)
+            }
+        }
+    }
+
+    /// Every file by its whole name, and a tick of its own (ADR 0014).
+    private func removalQuestion(_ plan: DeviceSyncPlan) -> some View {
+        let titles = Dictionary(model.entries.map { ($0.id, $0.book.title) }, uniquingKeysWith: { first, _ in first })
+        let confirmation = DeviceDeletion.Confirmation(
+            deviceName: plan.targetDeviceName, files: plan.removals, titles: titles, device: plan.device)
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(Loc.count("Not in this selection: %lld files", plan.removals.count))
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.red)
+            nameList(confirmation.lines)
+            Toggle(
+                Loc.string("Delete these files from the device. I have read the list."),
+                isOn: Binding(
+                    get: { tickedRemovals == Removals(plan) },
+                    set: { tickedRemovals = $0 ? Removals(plan) : nil })
+            )
+            .font(.caption)
+            .foregroundStyle(Slate.textPrimary)
+        }
+    }
+
+    private func unknownFiles(_ plan: DeviceSyncPlan) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(Loc.count("Not from this library: %lld files. A sync never deletes them.", plan.unknownFiles.count))
+                .font(.caption)
+                .foregroundStyle(Slate.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            nameList(plan.unknownFiles.map(\.path))
+        }
+    }
+
+    /// Never shortened: a name nobody can see is a file nobody agreed to.
+    private func nameList(_ lines: [String]) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                    Text(verbatim: line)
+                        .font(.caption)
+                        .foregroundStyle(Slate.textPrimary)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+        .frame(maxHeight: 140)
     }
 
     /// KOReader says a book is there and not what is in it.
@@ -321,14 +395,15 @@ struct DeviceSyncSheet: View {
             }
             .disabled(model.devices.syncPhase.isRunning)
 
-            if let plan, let saved = savedDevice, let target = targetDevice {
-                Button(Loc.string("Sync Now")) {
+            if let plan = plan.map(confirmed), let saved = savedDevice, let target = targetDevice {
+                Button(plan.removals.isEmpty ? Loc.string("Sync Now") : Loc.string("Sync and Delete")) {
                     model.devices.runSync(
                         plan: plan,
                         entries: model.entries
                     ) { syncedDigests, removedIDs in
                         model.recordSyncedDigests(
                             syncedDigests, removedBookIDs: removedIDs, for: saved.id)
+                        model.bindSavedDevice(saved.id, to: target)
                     }
                 }
                 .buttonStyle(.borderedProminent)
