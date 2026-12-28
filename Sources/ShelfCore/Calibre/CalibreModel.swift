@@ -80,6 +80,17 @@ public struct CalibreCustomColumn: Equatable, Sendable, Codable {
         self.isNormalized = isNormalized
     }
 
+    /// The columns of one more import, beside the ones the library has. The
+    /// label is the column; a second library that uses the same one says what
+    /// it is called now, and every other column stays.
+    public static func merged(
+        _ new: [CalibreCustomColumn], into existing: [CalibreCustomColumn]
+    ) -> [CalibreCustomColumn] {
+        let renamed = Dictionary(new.map { ($0.label, $0) }, uniquingKeysWith: { first, _ in first })
+        let known = Set(existing.map(\.label))
+        return existing.map { renamed[$0.label] ?? $0 } + new.filter { !known.contains($0.label) }
+    }
+
     /// How Calibre writes it, and how the OPF stores it: `#read_date`.
     public var hashLabel: String { "#" + label }
 }

@@ -211,16 +211,7 @@ final class ImportModel {
                 formatsByBook: try await formatsByBook(),
                 foldersByBook: try await foldersByBook())
             guard !Task.isCancelled else { return }
-            var descriptor = try library.readDescriptor()
-            // The columns' definitions before the books, for the same reason the
-            // shelf tree goes first (ADR 0008): a value whose column the index
-            // has never heard of has nowhere to go.
-            if !calibreColumns.isEmpty {
-                descriptor.customColumns = calibreColumns
-                try library.write(descriptor)
-                try await index.saveCustomColumns(calibreColumns)
-                guard !Task.isCancelled else { return }
-            }
+            let descriptor = try library.readDescriptor()
             nextBookNumber = descriptor.nextBookNumber
             // The stored counter, or the highest number already on the disk if a
             // killed run got further than the descriptor did. It never goes
@@ -316,9 +307,27 @@ final class ImportModel {
     /// needed the main queue in the first place, is not caught by that.
     @ObservationIgnored private(set) var copyFinishedSemaphore: DispatchSemaphore?
 
+    /// The columns' definitions before the books, for the same reason the
+    /// shelf tree goes first (ADR 0008): a value whose column the index has
+    /// never heard of has nowhere to go. Here and not while examining, which
+    /// promises to write nothing, and beside the columns the library has.
+    private func saveCalibreColumns() async throws {
+        guard !calibreColumns.isEmpty else { return }
+        var descriptor = try library.readDescriptor()
+        descriptor.customColumns = CalibreCustomColumn.merged(calibreColumns, into: descriptor.customColumns)
+        try library.write(descriptor)
+        try await index.saveCustomColumns(descriptor.customColumns)
+    }
+
     /// Copies the files the plan names, verifying each one.
     func run() async {
         guard case .ready = phase, !plan.isEmpty else { return }
+        do {
+            try await saveCalibreColumns()
+        } catch {
+            errorMessage = Self.describe(error)
+            return
+        }
         let runner = ImportRunner(makeHasher: SHA256Hasher.factory)
         let options = ImportRunner.Options(
             library: library, plan: plan, sourceDescription: sourceDescription)

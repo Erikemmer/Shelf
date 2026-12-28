@@ -598,7 +598,11 @@ public enum OPFDate {
     static let undefinedYear = 101
 
     public static func parse(_ text: String) -> Date? {
+        // Calibre writes microseconds whenever the clock had some:
+        // "2014-02-10 18:27:11.424000+00:00". Nothing here needs them, and
+        // unread they cost the whole date.
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: #"(:\d{2})\.\d+"#, with: "$1", options: .regularExpression)
         guard !trimmed.isEmpty else { return nil }
 
         // The two with a space instead of the `T` are how **Calibre's SQLite**
@@ -622,6 +626,13 @@ public enum OPFDate {
             return date
         }
         return nil
+    }
+
+    /// Whether the text holds a time this cannot make sense of. Nothing at all
+    /// and Calibre's own "no date" are both answers, not failures.
+    public static func isUnreadable(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !trimmed.isEmpty && !trimmed.hasPrefix("0101-") && parse(trimmed) == nil
     }
 
     public static func render(_ date: Date) -> String {

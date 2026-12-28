@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 import Testing
 
 @testable import ShelfCore
@@ -160,5 +161,62 @@ struct CalibreImportTests {
             #expect(first.book.customValues["pages"] != nil)
             #expect(first.book.customValues["shelf_note"] != nil)
         }
+    }
+
+    /// Calibre writes `isoformat(sep=" ")`, which has microseconds whenever the
+    /// clock had them. Unread, the book was "added today".
+    @Test(
+        "a time with fractions of a second is read, in Calibre's spelling and in the OPF's",
+        arguments: ["2014-02-10 18:27:11.424000+00:00", "2014-02-10T18:27:11.424000+00:00", "2014-02-10 18:27:11.4"])
+    func fractionalSeconds(text: String) throws {
+        #expect(OPFDate.parse(text) == OPFDate.parse("2014-02-10T18:27:11+00:00"))
+    }
+
+    @Test("the day a book was added comes with it, and one that cannot be read is said")
+    func addedAt() throws {
+        let root = try TemporaryFolder()
+        let folder = root.url.appending(path: "Calibre Library")
+        try SyntheticCalibreLibrary.write(to: folder, options: .init(count: 2, includeQuirks: false))
+        let queue = try DatabaseQueue(path: folder.appending(path: "metadata.db").path)
+        try queue.write { db in
+            try db.execute(sql: "UPDATE books SET timestamp = '2014-02-10 18:27:11.424000+00:00' WHERE id = 1")
+            try db.execute(
+                sql: "UPDATE books SET timestamp = 'last tuesday', pubdate = '0101-01-01 00:00:00+00:00' WHERE id = 2")
+        }
+        try queue.close()
+
+        let books = try CalibreReader().read(folder: folder, cacheDirectory: root.url).books
+        #expect(books[0].book.addedAt == OPFDate.parse("2014-02-10T18:27:11+00:00"))
+        #expect(books[0].warnings.isEmpty)
+        // One line, for the time. Calibre's "no date" is not an unreadable one.
+        #expect(books[1].warnings.count == 1)
+        #expect(books[1].warnings.first?.contains("last tuesday") == true)
+    }
+
+    @Test("a protected file is recognised on the way in, not at the next rebuild")
+    func protectedFile() throws {
+        try withFixture(count: 2, quirks: false) { library, folder in
+            let book = Book(title: "Protected", authors: ["A"])
+            let file = try #require(library.books.first?.files.first)
+            try SyntheticEPUB.withAdobeDRM(book: book).data().write(to: folder.appending(path: file.relativePath))
+
+            let read = CalibreImportSource(makeHasher: PortableSHA256Hasher.factory).read(library)
+            #expect(read.candidates.map(\.drm) == [.adobeADEPT, nil])
+            #expect(read.candidates.map(\.drmExamined) == [true, true])
+        }
+    }
+
+    private func column(_ number: Int, _ label: String, _ name: String) -> CalibreCustomColumn {
+        CalibreCustomColumn(number: number, label: label, name: name, kind: .text)
+    }
+
+    @Test("a second Calibre library adds its columns to the ones that are there")
+    func columnsAreMerged() {
+        let mine = [column(1, "read_date", "Date read"), column(2, "note", "Note")]
+        let theirs = [column(1, "pages", "Pages"), column(2, "note", "My note")]
+        let merged = CalibreCustomColumn.merged(theirs, into: mine)
+        #expect(merged.map(\.label) == ["read_date", "note", "pages"])
+        // The same label is the same column, and the newer import names it.
+        #expect(merged[1].name == "My note")
     }
 }
