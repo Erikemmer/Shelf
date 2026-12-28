@@ -98,13 +98,14 @@ extension EPUBFileReplacement {
     private static func readableOPF(in archive: ZipReader) throws -> String {
         var warnings: [String] = []
         guard let path = EPUBMetadata.opfPath(in: archive, warnings: &warnings),
-            let data = try? archive.data(at: path), (try? XMLTree.parse(data)) != nil
+            let data = try? archive.data(at: path, limit: ZipReader.textLimit), (try? XMLTree.parse(data)) != nil
         else { throw Refusal.readBackFailed("the package file cannot be read") }
         return path
     }
 
     private static func declaredCover(in archive: ZipReader, opfPath: String) -> String? {
-        guard let data = try? archive.data(at: opfPath), let root = try? XMLTree.parse(data) else { return nil }
+        guard let data = try? archive.data(at: opfPath, limit: ZipReader.textLimit), let root = try? XMLTree.parse(data)
+        else { return nil }
         return OPFDocument.declaredCoverPath(root).map { EPUBMetadata.resolve($0, relativeTo: opfPath) }
     }
 

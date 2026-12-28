@@ -3,6 +3,19 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — limits on what a file from outside can do · 28 December 2026
+
+- **Unpacking ends where the announced size ends.** It used to be compared only
+  afterwards, with everything already in memory.
+- **A description may be 16 MB and a picture 64 MB** where Shelf only looks at
+  them; the same limit for pictures as in a CBR. A larger one counts as absent.
+- **The description in a book is checked against its checksum** before it is
+  written again, so damage is not written back as if it were the book's own.
+- **A path in a Calibre database stays inside the Calibre folder.** One that
+  leads out is reported as a missing file.
+
+Checked with core tests. Not checked: a real library, and memory use in the app.
+
 ## Fix — the right file on the right device · 28 December 2026
 
 - **A sync never writes one format into a file of another.** A book held here as

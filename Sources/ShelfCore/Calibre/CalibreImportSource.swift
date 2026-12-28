@@ -59,8 +59,9 @@ public struct CalibreImportSource: Sendable {
                     result.skippedFormats[file.calibreFormat.uppercased(), default: 0] += 1
                     continue
                 }
-                let url = library.folder.appending(path: file.relativePath)
-                guard let facts = FileFacts.of(url) else {
+                guard let url = Self.url(of: file.relativePath, in: library.folder),
+                    let facts = FileFacts.of(url)
+                else {
                     result.missingFiles.append(file.relativePath)
                     continue
                 }
@@ -113,8 +114,17 @@ public struct CalibreImportSource: Sendable {
     /// `CoverFile.name(for:)` then names the file after what the bytes actually
     /// are, which is why a Calibre PNG called `cover.jpg` arrives as `cover.png`.
     func coverData(for entry: CalibreBook, in folder: URL) -> Data? {
-        guard entry.claimsCover, !entry.folder.isEmpty else { return nil }
-        let url = folder.appending(path: entry.folder).appending(path: "cover.jpg")
+        guard entry.claimsCover, !entry.folder.isEmpty,
+            let url = Self.url(of: entry.folder + "/cover.jpg", in: folder)
+        else { return nil }
         return try? Data(contentsOf: url)
+    }
+
+    /// A path out of the database, or `nil` when it leads out of the library.
+    /// The database is somebody else's file, and `../` in it is no way to have
+    /// Shelf copy whatever lies next door.
+    private static func url(of relativePath: String, in folder: URL) -> URL? {
+        guard !relativePath.split(separator: "/").contains("..") else { return nil }
+        return folder.appending(path: relativePath)
     }
 }

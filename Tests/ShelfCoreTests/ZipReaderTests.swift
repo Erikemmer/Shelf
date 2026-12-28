@@ -73,6 +73,24 @@ struct ZipReaderTests {
         #expect(throws: ZipReader.Failure.notAZipArchive) { try ZipReader(data: Data()) }
     }
 
+    @Test("an entry larger than the caller wants is not unpacked at all")
+    func limit() throws {
+        let archive = try ZipReader(data: ZipWriter().archive([ZipWriter.Item(path: "a.opf", text: "12345")]))
+        #expect(try archive.data(at: "a.opf", limit: 5).count == 5)
+        #expect(throws: ZipReader.Failure.tooLarge("a.opf")) { try archive.data(at: "a.opf", limit: 4) }
+    }
+
+    /// Text that is written again goes back into the book, so damage in it must
+    /// not pass for what the book says.
+    @Test("text for writing again is refused when its checksum is wrong")
+    func checksumBeforeWriting() throws {
+        var data = ZipWriter().archive([.init(path: "a.opf", text: "hello")])
+        let start = try #require(Self.findSignature(Array("hello".utf8), in: data))
+        data[start] = UInt8(ascii: "j")
+        let archive = try ZipReader(data: data)
+        #expect(throws: ZipReader.Failure.corruptEntry("a.opf")) { try archive.text(at: "a.opf") }
+    }
+
     @Test("asking for an entry that is not there names it")
     func missingEntry() throws {
         let archive = try ZipReader(data: ZipWriter().archive([.init(path: "a.txt", text: "x")]))

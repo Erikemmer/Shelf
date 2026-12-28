@@ -64,6 +64,21 @@ struct InflateTests {
         #expect(try Inflate.raw(compressed, expectedSize: plain.count) == plain)
     }
 
+    /// A few kilobytes can unpack to gigabytes. The size the archive announces
+    /// is where it ends, not something to compare afterwards.
+    @Test("unpacking stops where the announced size ends")
+    func stopsAtTheAnnouncedSize() throws {
+        let compressed = Hex.data("edc13101000000c2a09aeb9fc4147e4001000000006f03")
+        do {
+            _ = try Inflate.raw(compressed, expectedSize: 10)
+            Issue.record("5 000 bytes passed for 10")
+        } catch Inflate.Failure.sizeMismatch(let expected, let actual) {
+            #expect(expected == 10)
+            // One back-reference further at most, which is 258 bytes.
+            #expect(actual <= 10 + 258)
+        }
+    }
+
     /// Every byte value, so no literal is mishandled – in particular the ones
     /// above 127, which a signed byte would turn negative.
     @Test("all 256 byte values")

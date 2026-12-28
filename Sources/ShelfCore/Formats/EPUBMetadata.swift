@@ -75,7 +75,7 @@ public enum EPUBMetadata {
         let drm: DRMKind? = archive.entry(at: encryptionPath) != nil ? .adobeADEPT : nil
 
         guard let opfPath = opfPath(in: archive, warnings: &warnings),
-            let opfText = try? archive.data(at: opfPath),
+            let opfText = try? archive.data(at: opfPath, limit: ZipReader.textLimit),
             let opfRoot = try? XMLTree.parse(opfText)
         else {
             warnings.append("no readable OPF – the metadata comes from the file name")
@@ -116,7 +116,7 @@ public enum EPUBMetadata {
     /// it is, in files assembled by hand – the fallback is the first `.opf` in
     /// the archive, which in practice is the right one.
     static func opfPath(in archive: ZipReader, warnings: inout [String]) -> String? {
-        if let data = try? archive.data(at: containerPath),
+        if let data = try? archive.data(at: containerPath, limit: ZipReader.textLimit),
             let root = try? XMLTree.parse(data),
             let path = root.descendants(named: "rootfile").compactMap({ $0.attribute("full-path") }).first,
             archive.entry(at: path) != nil
@@ -142,7 +142,9 @@ public enum EPUBMetadata {
     ) -> (Data?, String?) {
         if let coverPath {
             let resolved = resolve(coverPath, relativeTo: opfPath)
-            if let entry = archive.entry(at: resolved), let data = try? archive.data(for: entry) {
+            if let entry = archive.entry(at: resolved),
+                let data = try? archive.data(for: entry, limit: ZipReader.pictureLimit)
+            {
                 return (data, entry.fileName)
             }
         }
@@ -151,7 +153,9 @@ public enum EPUBMetadata {
         let images = archive.files
             .filter { imageExtensions.contains(($0.path as NSString).pathExtension.lowercased()) }
             .sorted { $0.path < $1.path }
-        guard let first = images.first, let data = try? archive.data(for: first) else { return (nil, nil) }
+        guard let first = images.first,
+            let data = try? archive.data(for: first, limit: ZipReader.pictureLimit)
+        else { return (nil, nil) }
         return (data, first.fileName)
     }
 

@@ -79,3 +79,11 @@ So the line is drawn by *what has to be testable*:
   core tests and no test data in the repository.
 * `shelf-tool` runs the whole import on the command line with no Apple
   framework, which is how the numbers in `CHANGELOG.md` were measured.
+
+## Addendum, 28 December 2026 — unpacking has an end
+
+The announced size is a limit while unpacking, no longer a check afterwards.
+Callers that only look at an entry pass a limit as well: `ZipReader.textLimit`
+(16 MB) and `ZipReader.pictureLimit` (64 MB). The checksum is compared where
+the text is going to be written again (`text(at:)`); reading alone stays as
+forgiving as it was, because a book with one damaged byte is still a book.
