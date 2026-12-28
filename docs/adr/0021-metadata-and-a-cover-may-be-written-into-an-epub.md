@@ -177,3 +177,29 @@ rule as it stands: **on command only**. The code was removed.
 It went unnoticed because `LibraryModel` has no test target. The rule now has a
 test of its own, `BookFileOnCommandTests`: one place in the app may call
 `EPUBWrite.run`, and only the confirmation sheet may lead there.
+
+## Addendum – 28 December 2026: the original, whatever the Trash does
+
+Point 5 above says a disposal that cannot take the original means the swap does
+not happen. The code has not worked that way since Korrektur 1: the Trash comes
+after the swap, because `trashItem` can take long and the book must not be
+without a file meanwhile. What was missing was the other half. An original the
+Trash refused — a network drive usually has none — stayed under a `.part` name,
+and the next write in that folder swept it away for good. So:
+
+1. **An original is never deleted by Shelf.** It is set aside in a hidden
+   `.shelf-epub-original-…` folder under its own name, the arrangement ADR 0020
+   uses for covers. The next write there offers it to the Trash again; refused
+   again, it stays. On a drive without a Trash this keeps one file per write,
+   and that is the price of the promise. The summary names each one instead of
+   saying it is in the Trash.
+2. **A crash between the two renames is repaired.** An original set aside beside
+   a finished `.part` file means the swap was cut off. Opening the library,
+   rebuilding the index, planning and writing all put it back. An original with
+   no `.part` beside it is left alone: there the Trash refused, and the book may
+   have been removed since.
+3. **A file changed since the plan is refused.** The plan holds the hash of the
+   file it was built from; it is compared immediately before the swap.
+4. **The first EPUB of a book is the one written**, and only its own row in the
+   index changes. A file written while the index refused is reported as exactly
+   that, and stops the run.

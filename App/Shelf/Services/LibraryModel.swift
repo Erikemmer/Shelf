@@ -896,7 +896,9 @@ final class LibraryModel {
         // listing, a folder with one costs what it always did
         // (`CoverReplacement.scan`, ADR 0020 addendum).
         coversOnDisk = await Task.detached(priority: .utility) {
-            CoverReplacement.scan(root: root, entries: books).withCover
+            // The same for a book file a write was cut off on (ADR 0021).
+            EPUBFileReplacement.restoreStranded(root: root, entries: books)
+            return CoverReplacement.scan(root: root, entries: books).withCover
         }.value
     }
 
@@ -2977,7 +2979,7 @@ final class LibraryModel {
     private func planEPUBWrite(_ books: [LibraryEntry]) async {
         guard let library else { return }
         let plan = await Task.detached(priority: .userInitiated) {
-            EPUBWrite.plan(for: books, library: library)
+            EPUBWrite.plan(for: books, library: library, makeHasher: SHA256Hasher.factory)
         }.value
         epubWritePhase = .ready(plan)
     }
@@ -2996,7 +2998,8 @@ final class LibraryModel {
         }
         let runTask = Task.detached(priority: .userInitiated) {
             await EPUBWrite.run(
-                plan.books, entries: entriesByID, library: library, index: index, progress: onProgress)
+                plan.books, entries: entriesByID, library: library, index: index,
+                makeHasher: SHA256Hasher.factory, progress: onProgress)
         }
         epubWriteRunTask = runTask
         Task {

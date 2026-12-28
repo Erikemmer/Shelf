@@ -65,7 +65,7 @@ struct EPUBFileReplacementTests {
         #expect(read.book.authors == ["New Author"])
 
         // No debris left behind.
-        #expect(folder.names(in: "").allSatisfy { !$0.hasPrefix(EPUBFileReplacement.partialPrefix) })
+        #expect(folder.names(in: "") == ["bin", "book.epub"])
     }
 
     @Test("commit updates exactly the book's own .epub format row in the index")
@@ -202,30 +202,35 @@ struct EPUBFileReplacementTests {
         let read = try EPUBMetadata.read(url: url)
         #expect(read.book.title == "New")
 
-        guard case .leftAsDebris(let name, let reason) = result.originalDisposal else {
-            Issue.record("expected .leftAsDebris, got \(result.originalDisposal)")
+        guard case .keptBeside(let name, let reason) = result.originalDisposal else {
+            Issue.record("expected .keptBeside, got \(result.originalDisposal)")
             return
         }
-        #expect(name.hasPrefix(EPUBFileReplacement.partialPrefix))
+        #expect(name.hasPrefix(EPUBFileReplacement.asidePrefix))
         #expect(reason == FolderDisposal.Failure.noTrashHere.localizedDescription)
         // The old bytes are still there under that name — not gone, just
-        // not in the Trash — for the next call in this folder to sweep.
-        #expect(folder.names(in: "").contains(name))
+        // not in the Trash.
+        #expect(folder.exists(name))
     }
 
-    @Test("debris a failed disposal left behind is swept by the next call in that folder")
-    func debrisFromAFailedDisposalIsSweptByTheNextCall() throws {
+    /// Until 28 December 2026 this asked for the opposite: that the next call
+    /// *swept* the original, which deleted it for good.
+    @Test("an original the Trash refused is offered to it again by the next call, never deleted")
+    func aRefusedOriginalIsOfferedAgain() throws {
         let folder = try TemporaryFolder()
-        let url = try folder.write("book.epub", data: Self.book(title: "A Book", author: "Someone"))
+        let original = Self.book(title: "A Book", author: "Someone")
+        let url = try folder.write("book.epub", data: original)
         _ = try EPUBFileReplacement.replace(
             with: Self.book(title: "New", author: "New"), at: url, bookID: UUID(), disposal: .none)
-        #expect(folder.names(in: "").contains { $0.hasPrefix(EPUBFileReplacement.partialPrefix) })
+        #expect(folder.names(in: "").contains { $0.hasPrefix(EPUBFileReplacement.asidePrefix) })
 
         let bin = try Bin(in: folder.url)
         _ = try EPUBFileReplacement.replace(
             with: Self.book(title: "Newer", author: "Newer"), at: url, bookID: UUID(), disposal: bin.disposal)
 
-        #expect(folder.names(in: "").allSatisfy { !$0.hasPrefix(EPUBFileReplacement.partialPrefix) })
+        #expect(folder.names(in: "") == ["bin", "book.epub"])
+        #expect(bin.contents.contains(original))
+        #expect(bin.contents.count == 2)
     }
 
     @Test("a new file that loses the cover the original had is refused, and the original is untouched")
@@ -267,6 +272,9 @@ struct EPUBFileReplacementTests {
     private final class Bin: @unchecked Sendable {
         let folder: URL
         private(set) var taken: [String] = []
+        /// Everything ever taken, because two originals share one name and the
+        /// folder only holds the last.
+        private(set) var contents: [Data] = []
 
         init(in parent: URL) throws {
             folder = parent.appendingPathComponent("bin", isDirectory: true)
@@ -276,6 +284,7 @@ struct EPUBFileReplacementTests {
         var disposal: FolderDisposal {
             FolderDisposal { [self] url in
                 let target = folder.appendingPathComponent(url.lastPathComponent)
+                if let data = try? Data(contentsOf: url) { contents.append(data) }
                 try? FileManager.default.removeItem(at: target)
                 try FileManager.default.moveItem(at: url, to: target)
                 taken.append(url.lastPathComponent)

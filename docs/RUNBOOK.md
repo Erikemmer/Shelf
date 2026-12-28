@@ -454,6 +454,18 @@ It never writes, deletes or overwrites a **book file** (CONCEPT §4). Every path
 in this runbook is a copy, a read, or a write to `metadata.opf` and the index.
 If a path ever seems to need a book file changed, it is the wrong path.
 
+The one exception is "Write into the Book File", on command (ADR 0021). The file
+it replaces goes to the Trash. Where the Trash refuses it, usually on a network
+drive, it stays in a hidden folder inside the book's folder:
+
+```
+<Author>/<Title> (n)/.shelf-epub-original-1A2B3C4D/<the book>.epub
+```
+
+⇧⌘. shows it in the Finder. To go back, put it in place of the EPUB and rebuild
+the index; otherwise delete it by hand. Shelf never does.
+`.shelf/epub-write-report.txt` names every one.
+
 ---
 
 ## 13. Tidy the library up
