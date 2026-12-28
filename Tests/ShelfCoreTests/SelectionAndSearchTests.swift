@@ -34,6 +34,83 @@ struct SelectionAndSearchTests {
         #expect(SelectionRule.afterRemoving(c, from: [a, b]) == a)
     }
 
+    // MARK: Several books
+
+    private typealias Selection = SelectionRule.Selection
+
+    private func click(
+        _ book: UUID, shift: Bool = false, command: Bool = false, in visible: [UUID], from old: Selection
+    ) -> Selection {
+        SelectionRule.clicking(book, extending: shift, toggling: command, in: visible, from: old)
+    }
+
+    @Test("a plain click selects that one book, also when it is the current one of several")
+    func plainClick() {
+        let several = Selection(books: [a, b], current: a)
+        #expect(click(c, in: [a, b, c], from: several) == Selection(only: c))
+        #expect(click(a, in: [a, b, c], from: several) == Selection(only: a))
+    }
+
+    @Test("⇧ selects from the current book to the clicked one, in either direction")
+    func shiftClick() {
+        let visible = [a, b, c]
+        #expect(
+            click(c, shift: true, in: visible, from: Selection(only: a)) == Selection(books: [a, b, c], current: c))
+        #expect(click(b, shift: true, in: visible, from: Selection(only: c)) == Selection(books: [b, c], current: b))
+        #expect(click(b, shift: true, in: visible, from: Selection(only: nil)) == Selection(only: b))
+        #expect(click(b, shift: true, in: visible, from: Selection(only: UUID())) == Selection(only: b))
+    }
+
+    @Test("⌘ adds a book and takes one out, but never the last one")
+    func commandClick() {
+        let visible = [a, b, c]
+        let two = Selection(books: [a, b], current: b)
+        #expect(click(b, command: true, in: visible, from: Selection(only: a)) == two)
+        #expect(click(a, command: true, in: visible, from: two) == Selection(only: b))
+        #expect(click(a, command: true, in: visible, from: Selection(only: a)) == Selection(only: a))
+    }
+
+    /// It was whichever book the set happened to name first, so the inspector
+    /// jumped to a book somewhere in the library.
+    @Test("⌘-clicking the current book away goes on to the next selected one on screen")
+    func commandClickOnCurrent() {
+        let visible = (0..<40).map { _ in UUID() }
+        let selected = Set(stride(from: 0, to: 40, by: 2).map { visible[$0] })
+        func after(_ place: Int) -> UUID? {
+            click(visible[place], command: true, in: visible, from: Selection(books: selected, current: visible[place]))
+                .current
+        }
+        #expect(after(0) == visible[2])
+        #expect(after(20) == visible[22])
+        #expect(after(38) == visible[36])
+    }
+
+    @Test("a selection set as a whole keeps the current book, or takes the first on screen")
+    func replacing() {
+        let old = Selection(only: b)
+        #expect(
+            SelectionRule.replacing(with: [b, c], in: [a, b, c], from: old) == Selection(books: [b, c], current: b))
+        #expect(
+            SelectionRule.replacing(with: [c, a], in: [a, b, c], from: old) == Selection(books: [a, c], current: a))
+        #expect(SelectionRule.replacing(with: [], in: [a, b, c], from: old) == Selection(only: nil))
+    }
+
+    @Test("a removed book gives way to the next selected one, or to its neighbour")
+    func removing() {
+        let d = UUID()
+        let visible = [a, b, c, d]
+        #expect(SelectionRule.removing(b, from: visible, selected: Selection(only: b)) == Selection(only: c))
+        #expect(
+            SelectionRule.removing(c, from: visible, selected: Selection(books: [a, c, d], current: c))
+                == Selection(books: [a, d], current: d))
+        #expect(
+            SelectionRule.removing(b, from: visible, selected: Selection(books: [a, b], current: a))
+                == Selection(only: a))
+        #expect(SelectionRule.removing(a, from: [a], selected: Selection(only: a)) == Selection(only: nil))
+    }
+
+    // MARK: The search
+
     /// Everything the search answered, as the window would have shown it.
     @MainActor private final class Shown {
         var answers: [String] = []
