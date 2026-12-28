@@ -88,10 +88,12 @@ public enum EPUBOPFPatch {
         ) {
             self.title = title
             self.authors = authors
-            self.language = language
-            self.publisher = publisher
+            // Nothing to write is not "write nothing": these three are left
+            // alone, as `nil` is.
+            self.language = language?.isEmpty == true ? nil : language
+            self.publisher = publisher?.isEmpty == true ? nil : publisher
             self.published = published
-            self.description = description
+            self.description = description?.isEmpty == true ? nil : description
             self.identifiers = identifiers
         }
     }

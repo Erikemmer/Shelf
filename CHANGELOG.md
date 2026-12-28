@@ -3,6 +3,15 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — an empty field is not a change to the book file · 28 December 2026
+
+- **"Write into the Book File" announced an emptied field and never wrote it,**
+  and did so at every run, each time with a new original in the Trash. The field
+  "stays as it is" now, and a book with nothing else to change is left alone.
+- **A publication date that cannot be written** is marked as such.
+
+Not checked: the sheet on screen.
+
 ## Fix — a book without a metadata.opf stays the same book · 28 December 2026
 
 - **A rebuild no longer turns a book without a `metadata.opf` into a new one.**

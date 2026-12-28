@@ -224,3 +224,10 @@ pass that and still be wrong, so four things are stricter now:
    name. Where the book declares none, the new cover is added and declared, and
    the guessed picture stays. A cover page of the book's own still shows the old
    picture then.
+
+## Addendum – 28 December 2026: an empty field takes nothing out of a book
+
+A field that is empty in Shelf and set in the file stays as the file has it. The
+sheet says "stays as it is", and it does not count as a change. Until now it was
+announced as one and never written, so every run moved another original to the
+Trash. Removing a value from a book's own file stays out of scope.

@@ -388,6 +388,10 @@ struct WriteIntoBookSheet: View {
                 Text(Loc.string("cannot be written"))
                     .font(.caption2)
                     .foregroundStyle(Slate.accent)
+            } else if change.isKept {
+                Text(Loc.string("stays as it is"))
+                    .font(.caption2)
+                    .foregroundStyle(Slate.textSecondary)
             } else if !change.changed {
                 Text(Loc.string("already the same"))
                     .font(.caption2)
@@ -407,7 +411,8 @@ struct WriteIntoBookSheet: View {
     /// explain why the row was marked unwritable at all.
     private static func valueText(for change: EPUBWrite.FieldChange) -> Text {
         guard change.willBeWritten, change.changed else {
-            let value = change.after.isEmpty ? Loc.string("Not set") : change.after
+            let shown = change.isKept ? change.before : change.after
+            let value = shown.isEmpty ? Loc.string("Not set") : shown
             return Text(value).foregroundStyle(Slate.textSecondary)
         }
         let before = change.before.isEmpty ? Loc.string("Not set") : change.before
@@ -429,6 +434,9 @@ struct WriteIntoBookSheet: View {
         let field = Loc.label(for: change.field)
         if !change.willBeWritten {
             return Loc.string("%@ cannot be written", field)
+        }
+        if change.isKept {
+            return Loc.string("%@ stays as it is", field)
         }
         if !change.changed {
             return Loc.string("%@ is already the same", field)
