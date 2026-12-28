@@ -47,6 +47,45 @@ struct IndexRecoveryTests {
         await #expect(throws: CancellationError.self) { try await reading.value }
     }
 
+    // MARK: Books without an OPF
+
+    /// Most comics, PDFs and MOBIs carry no UUID, so without an OPF each reading
+    /// made a new one, and a saved device no longer knew its book.
+    @Test("a book without an OPF stays the same book, added when it was")
+    func identityWithoutOPF() throws {
+        let temporary = try TemporaryFolder()
+        let (library, _) = try Library.create(at: try temporary.folder("Lib"))
+        try temporary.write("Lib/Unknown/Größe (1)/Größe.cbz", data: SyntheticComic(seed: 1).data())
+        var first = try #require(try rebuilder.rebuild(library).entries.first)
+        first.book.addedAt = Date(timeIntervalSince1970: 1_000_000)
+
+        // The index may spell an umlaut the other way round than the disk does.
+        let again = try rebuilder.rebuild(
+            library, knownFolders: [first.id: first.folder.decomposedStringWithCanonicalMapping],
+            knownDates: [first.id: first.book.addedAt])
+        let entry = try #require(again.entries.first)
+        #expect(entry.id == first.id)
+        #expect(entry.formats.map(\.bookID) == [first.id])
+        #expect(entry.book.addedAt == first.book.addedAt)
+    }
+
+    /// The book was moved in the Finder, and a comic put where it had been.
+    @Test("a book without an OPF does not take the identity of one that has moved")
+    func identityElsewhere() throws {
+        let temporary = try TemporaryFolder()
+        let (library, _) = try library(temporary, titles: ["One"])
+        let one = try #require(try rebuilder.rebuild(library).entries.first)
+        let author = library.root.appendingPathComponent("Author, An")
+        try FileManager.default.moveItem(
+            at: author.appendingPathComponent("One (1)"), to: author.appendingPathComponent("Moved (1)"))
+        try temporary.write("Lib/Author, An/One (1)/comic.cbz", data: SyntheticComic(seed: 2).data())
+
+        let result = try rebuilder.rebuild(library, knownFolders: [one.id: one.folder])
+        #expect(result.entries.count == 2)
+        #expect(result.entries.first { $0.id == one.id }?.folder == "Author, An/Moved (1)")
+        #expect(result.duplicateFolders.isEmpty)
+    }
+
     // MARK: Shelves inside shelves
 
     /// The innermost shelf made first and hung in later is an ordinary way to

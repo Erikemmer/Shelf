@@ -109,8 +109,10 @@ extension Commands {
         let started = Date()
         let rebuilder = IndexRebuilder(makeHasher: PortableSHA256Hasher.factory)
         let folders = Dictionary(known.map { ($0.id, $0.folder) }, uniquingKeysWith: { first, _ in first })
-        let result = try rebuilder.rebuild(library, knownDigests: digests, knownFolders: folders) {
-            scanned, folder in
+        let dates = Dictionary(known.map { ($0.id, $0.book.addedAt) }, uniquingKeysWith: { first, _ in first })
+        let result = try rebuilder.rebuild(
+            library, knownDigests: digests, knownFolders: folders, knownDates: dates
+        ) { scanned, folder in
             if scanned % 1_000 == 0 { print("  \(scanned) · \(folder)") }
         }
         let stored = try await IndexRebuilder.store(
