@@ -14,7 +14,11 @@ a program that shows a book with no title and no explanation looks broken.
 Shelf **detects** protection and **says so**. It never removes it, never works
 around it, and nothing in this repository explains how to.
 
-* **EPUB** — `META-INF/encryption.xml` is present.
+* **EPUB** — `META-INF/encryption.xml` is present. *Since 28 December 2026,
+  on Erik's decision:* not when every entry in it names one of the two
+  methods for scrambling an embedded **font**. Such a book is open; it wore the
+  badge and could not be written to. Only the method's name is read. A file that
+  is unreadable, empty or names anything else counts as protected, as before.
 * **MOBI and AZW3** — EXTH record 209, or a non-zero PalmDOC encryption byte.
 * **PDF** — `PDFDocument.isEncrypted` at import; the tail of the file naming
   `/Encrypt` on a rebuild, where PDFKit may not exist.

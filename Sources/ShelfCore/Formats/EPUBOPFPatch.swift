@@ -259,7 +259,7 @@ public enum EPUBOPFPatch {
     ) throws
         -> ArchiveResult
     {
-        guard archive.entry(at: EPUBMetadata.encryptionPath) == nil else { throw Failure.drmProtected }
+        guard !EPUBMetadata.announcesProtection(archive) else { throw Failure.drmProtected }
 
         var warnings: [String] = []
         guard let opfPath = EPUBMetadata.opfPath(in: archive, warnings: &warnings) else {

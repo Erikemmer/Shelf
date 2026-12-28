@@ -584,7 +584,7 @@ EPUB with Adobe's scheme and an AZW3 with Amazon's.
 
 | Format | Recognised by |
 |---|---|
-| EPUB, KEPUB | `META-INF/encryption.xml` exists → `adobeADEPT` |
+| EPUB, KEPUB | `META-INF/encryption.xml` exists and names more than scrambled fonts (ADR 0012) → `adobeADEPT` |
 | MOBI, AZW3 | EXTH 209, or a non-zero PalmDOC encryption byte → `kindle` |
 | PDF | `PDFDocument.isEncrypted` at import, `/Encrypt` in the trailer on a rebuild → `unknown` |
 | CBZ, CBR, KFX | nothing is claimed |
