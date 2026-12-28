@@ -69,7 +69,7 @@ public enum OpenLibraryReader {
     /// next lookup want; and only if there is no 13 at all, whatever there is.
     static func isbn(of doc: [String: Any], answering query: MetadataQuery) -> String? {
         guard let isbns = doc["isbn"] as? [String], !isbns.isEmpty else { return nil }
-        if case .isbn(let wanted) = query, isbns.contains(where: { ISBN.normalised($0) == wanted }) {
+        if case .isbn(let wanted) = query, isbns.contains(where: { ISBN.sameEdition($0, wanted) }) {
             return wanted
         }
         return isbns.first { ISBN.normalised($0).count == 13 } ?? isbns.first

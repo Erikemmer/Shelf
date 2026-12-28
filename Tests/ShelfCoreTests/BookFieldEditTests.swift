@@ -447,6 +447,16 @@ struct ISBNTests {
         }
     }
 
+    @Test("a 10 and a 13 of one edition become the same thirteen digits")
+    func thirteen() {
+        #expect(ISBN.thirteen("0-306-40615-2") == "9780306406157")
+        #expect(ISBN.thirteen("978-0-306-40615-7") == "9780306406157")
+        #expect(ISBN.thirteen("080442957X") == "9780804429573")
+        for wrong in ["", "0306406125", "9780306406175", "X123456789", "12345"] {
+            #expect(ISBN.thirteen(wrong) == nil, "\(wrong)")
+        }
+    }
+
     @Test("a transposed pair of digits is caught")
     func transposition() {
         #expect(ISBN.isValid("9780306406157"))

@@ -109,6 +109,8 @@ public enum FillMissingFields {
         var serviceSkips: [MetadataSource: Int] = [:]
 
         for (done, entry) in entries.enumerated() {
+            // Cancelled is "stop asking", and the caller drops what there is.
+            guard !Task.isCancelled else { break }
             defer { progress?(done + 1, entries.count) }
             var working = entry.book
             var proposals: [Proposal] = []
@@ -134,7 +136,9 @@ public enum FillMissingFields {
                 // beside it — never asked once Open Library has already said
                 // "stop" this run, in this book's own answer above or an
                 // earlier book's.
-                var candidates = result.candidates
+                var candidates = result.candidates.filter {
+                    EditionMatch.answers($0, isbn: isbn, title: working.title)
+                }
                 var editionRecord: OpenLibraryEdition?
                 if !blockedSources.contains(.openLibrary) {
                     let edition = await fetcher.openLibraryEdition(forISBN: isbn)
@@ -242,6 +246,38 @@ public enum FillMissingFields {
         }
 
         return Result(plans: plans, unchanged: unchanged, problems: problems.sorted(), serviceSkips: serviceSkips)
+    }
+}
+
+extension FillMissingFields {
+    /// Where the cover for this book is, if a service that was asked its ISBN
+    /// answered with one. **ISBN only**, never a Title+Author guess at which
+    /// picture belongs to which edition.
+    public static func coverURL(for book: Book, fetcher: MetadataFetcher) async -> URL? {
+        guard let query = MetadataQuery.about(book), case .isbn(let isbn) = query else { return nil }
+        let result = await fetcher.candidates(for: query)
+        return result.candidates.first {
+            EditionMatch.answers($0, isbn: isbn, title: book.title)
+        }?.coverURL
+    }
+
+    /// What of these changes can still be written. The preview may have been
+    /// open for minutes: a field that has been edited since the search keeps
+    /// the edit, a book that has gone is left out, and the rest is laid over
+    /// the book as it is now.
+    public static func stillOpen(
+        _ changes: [(entry: LibraryEntry, change: MetadataChange)], among entries: [LibraryEntry]
+    ) -> [(entry: LibraryEntry, change: MetadataChange)] {
+        let today = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return changes.compactMap { asked, change in
+            guard let entry = today[asked.id] else { return nil }
+            let open = change.fields.filter { !$0.differs(change.before, entry.book) }
+            guard !open.isEmpty else { return nil }
+            let now = MetadataChange.make(from: entry.book) { book in
+                for field in open { field.copy(from: change.after, into: &book) }
+            }
+            return (entry, now)
+        }
     }
 }
 

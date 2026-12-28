@@ -51,23 +51,9 @@ public enum TitleStandardization {
 /// and drop it.
 public enum ISBNStandardization {
     /// `nil` when the raw value is not a valid ISBN at all — dropped, never
-    /// guessed at. Already-13 values are returned normalised, not reparsed.
+    /// guessed at.
     public static func standardized(_ raw: String) -> String? {
-        let normalised = ISBN.normalised(raw)
-        guard ISBN.isValid(normalised) else { return nil }
-        return normalised.count == 13 ? normalised : toISBN13(normalised)
-    }
-
-    /// ISBN-10 → ISBN-13: drop the old check digit, prefix the Bookland
-    /// `978` group, recompute the ISBN-13 check digit over the new 12.
-    private static func toISBN13(_ isbn10: String) -> String? {
-        guard isbn10.count == 10 else { return nil }
-        let core = "978" + isbn10.dropLast()
-        let digits = core.compactMap(\.wholeNumberValue)
-        guard digits.count == 12 else { return nil }
-        let sum = digits.enumerated().reduce(0) { $0 + $1.element * ($1.offset % 2 == 0 ? 1 : 3) }
-        let check = (10 - sum % 10) % 10
-        return core + String(check)
+        ISBN.thirteen(raw)
     }
 }
 

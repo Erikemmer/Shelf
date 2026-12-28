@@ -347,6 +347,22 @@ one for each of the two routes this check now guards (`DescriptionFill
 added). Cancelled before Apply, nothing written — `docs/HANDOFF.md` has
 the run's own numbers once it is re-run clean.
 
+## Addendum, 28 December 2026: an answer to an ISBN is checked before it fills anything
+
+"An ISBN search names one edition by construction" is true of the question and
+not of the answer: a service that does not have the ISBN may answer with a
+similar book, and "Fill Missing Fields…" took the first hit.
+
+- **A hit that names a different valid ISBN is dropped**, for fields and covers.
+  An ISBN-10 and an ISBN-13 of one edition are the same (`ISBN.thirteen`).
+- **A hit that names no ISBN, or a broken one, counts only when its title is the
+  book's** (case, accents and shop annotations aside). A subtitle that only one
+  of the two carries is no difference; two different subtitles are.
+- In "Fetch Metadata…", where a person chooses, such a hit stays in the list and
+  scores 0 instead of 85.
+- Not checked: Open Library's per-ISBN edition record. It is looked up under the
+  ISBN and is not a search.
+
 ## Alternatives not taken
 
 - **An API key for Google Books.** It would fix the 429, and it would be a

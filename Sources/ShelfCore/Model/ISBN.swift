@@ -43,6 +43,12 @@ public enum ISBN {
         }
     }
 
+    /// Whether two ISBNs name the same edition, however they are written. Two
+    /// that are not valid are the same only when they are spelled the same.
+    public static func sameEdition(_ one: String, _ other: String) -> Bool {
+        (thirteen(one) ?? normalised(one)) == (thirteen(other) ?? normalised(other))
+    }
+
     /// ISBN-10: the weighted sum with weights 10…1 is divisible by 11, and the
     /// last position may be `X` for ten.
     private static func isValidTen(_ digits: String) -> Bool {

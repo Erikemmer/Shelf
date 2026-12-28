@@ -110,11 +110,13 @@ public enum MetadataScore {
     public static func score(_ candidate: MetadataCandidate, against query: MetadataQuery) -> Int {
         switch query {
         case .isbn(let wanted):
-            let matches = candidate.identifiers.values.contains { ISBN.normalised($0) == wanted }
+            let matches = candidate.identifiers.values.contains { ISBN.sameEdition($0, wanted) }
             // A service asked by ISBN sometimes answers with a record that does
             // not repeat the ISBN back. That is still the record for that ISBN,
             // so it keeps a high score — but below one that says so.
-            return matches ? 100 : 85
+            if matches { return 100 }
+            // One that names *another* edition is not an answer to the question.
+            return candidate.identifiers["isbn"].flatMap(ISBN.thirteen) == nil ? 85 : 0
         case .titleAuthor(let title, let author):
             let titleScore = similarity(title, candidate.title) * 70
             guard let author, let best = candidate.authors.map({ similarity(author, $0) }).max() else {
@@ -220,9 +222,30 @@ public enum EditionMatch {
     ) -> Bool {
         let ours = one.identifiers["isbn"].map(ISBN.normalised)
         let theirs = other.identifiers["isbn"].map(ISBN.normalised)
-        if let ours, let theirs { return ours == theirs }
+        if let ours, let theirs { return ISBN.sameEdition(ours, theirs) }
         guard case .isbn(let wanted) = query else { return false }
-        return (ours ?? wanted) == wanted && (theirs ?? wanted) == wanted
+        return ISBN.sameEdition(ours ?? wanted, wanted) && ISBN.sameEdition(theirs ?? wanted, wanted)
+    }
+
+    /// Whether a record can be taken as the answer to "what has this ISBN" with
+    /// nobody looking at it, which is what `FillMissingFields` does.
+    ///
+    /// A service asked for an ISBN sometimes answers with a similar book. One
+    /// that names a valid ISBN is judged by that alone. One that names none, or
+    /// a broken one, has to carry the book's own title; a subtitle that only
+    /// one of the two has is no difference, two different ones are.
+    public static func answers(_ candidate: MetadataCandidate, isbn wanted: String, title: String) -> Bool {
+        if let theirs = candidate.identifiers["isbn"].flatMap(ISBN.thirteen) {
+            return ISBN.sameEdition(theirs, wanted)
+        }
+        let ours = (full: TitleNormalization.matchable(title), main: mainTitle(title))
+        let theirs = (full: TitleNormalization.matchable(candidate.title), main: mainTitle(candidate.title))
+        guard !ours.full.isEmpty else { return false }
+        return ours.full == theirs.full || ours.full == theirs.main || ours.main == theirs.full
+    }
+
+    private static func mainTitle(_ title: String) -> String {
+        TitleNormalization.matchable(title.components(separatedBy: ":")[0])
     }
 
     /// The chosen record, plus each *other* service's best answer about the

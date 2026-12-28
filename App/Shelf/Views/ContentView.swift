@@ -328,7 +328,7 @@ private struct LibraryWorkflowSheets: ViewModifier {
             .sheet(
                 isPresented: Binding(
                     get: { model.isFillMissingFieldsSheetPresented },
-                    set: { model.isFillMissingFieldsSheetPresented = $0 })
+                    set: { if !$0 { model.dismissFillMissingFields() } })
             ) {
                 FillMissingFieldsSheet(undoManager: undoManager).environment(model)
             }

@@ -153,7 +153,7 @@ struct FillMissingFieldsSheet: View {
         HStack {
             Spacer()
             Button(isFinished ? Loc.string("Done") : Loc.string("Cancel")) {
-                model.isFillMissingFieldsSheetPresented = false
+                model.dismissFillMissingFields()
                 dismiss()
             }
             .keyboardShortcut(.cancelAction)
@@ -164,10 +164,7 @@ struct FillMissingFieldsSheet: View {
             if case .ready(let result) = model.fillMissingFields?.phase {
                 Button(Loc.string("Apply")) {
                     isApplying = true
-                    Task {
-                        await model.applyFillMissingFields(result, undoManager: undoManager)
-                        isApplying = false
-                    }
+                    model.applyFillMissingFields(result, undoManager: undoManager)
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(isApplying)

@@ -160,4 +160,52 @@ struct PendingWritesTests {
             #expect(written.coverGeneration == number)
         }
     }
+
+    /// What "Fill Missing Fields…" starts for one book, and its undo: a field
+    /// and a cover at once, neither waiting for the other.
+    @Test("a field and a cover for the same book, 200 times, and neither is lost")
+    func fieldAndCover() async throws {
+        let temporary = try TemporaryFolder()
+        let library = Library(root: temporary.url)
+        let index = try LibraryIndex(inMemory: "pending-\(UUID().uuidString)")
+        let first = LibraryEntry(book: Book(title: "Emma", authors: ["Jane Austen"]), number: 1, folder: "Emma (1)")
+        let folder = library.root.appendingPathComponent(first.folder)
+        try OPFDocument.write(first.book, to: folder)
+        try await index.save(first)
+        let editor = MetadataEditor(library: library)
+        let gone = FolderDisposal { url in
+            try FileManager.default.removeItem(at: url)
+            return nil
+        }
+        let picture = Data([0xFF, 0xD8, 0xFF, 0xE0]) + Data(repeating: 0, count: 64)
+        let writes = PendingWrites()
+        var lost = 0
+        for number in 1...200 {
+            let before = try #require(try await index.entry(id: first.id))
+            let change = MetadataChange.make(from: before.book) { $0.publisher = "Publisher \(number)" }
+            writes.enqueue { _ = try? await editor.apply(change, to: before, in: index) }
+            writes.enqueue {
+                guard let current = try? await index.entry(id: first.id) else { return }
+                _ = try? await CoverReplacement.commit(
+                    picture, to: current, library: library, index: index, disposal: gone)
+            }
+            await writes.finish()
+            let written = try OPFDocument.read(
+                Data(contentsOf: folder.appendingPathComponent("metadata.opf")), fallbackTitle: "x"
+            ).book
+            if written.publisher != "Publisher \(number)" || written.coverGeneration != number { lost += 1 }
+        }
+        #expect(lost == 0)
+    }
+
+    /// A loop of single edits starts one write per book, and each of them asks
+    /// the index for the totals and filters the whole library again.
+    @Test("no command writes a list of books one edit at a time")
+    func listsGoInOneBatch() throws {
+        let model = try #require(
+            try LocalisationTests.swiftSources().first { $0.lastPathComponent == "LibraryModel.swift" })
+        let source = try String(contentsOf: model, encoding: .utf8)
+        let loops = source.matches(of: #/for [^\n]* in [^\n]*\{\s*apply\(/#).map { String($0.output) }
+        #expect(loops.isEmpty, "\(loops)")
+    }
 }
