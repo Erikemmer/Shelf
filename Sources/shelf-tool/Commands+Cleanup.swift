@@ -18,7 +18,9 @@ extension Commands {
         let libraryURL = URL(fileURLWithPath: (path as NSString).expandingTildeInPath, isDirectory: true)
         let (library, _) = try Library.open(libraryURL)
         let index = try LibraryIndex(library: library)
-        let known = Set(try await index.allEntries().map(\.folder))
+        let entries = try await index.allEntries()
+        let known = Set(entries.map(\.folder))
+        let books = Dictionary(entries.map { ($0.id, $0.folder) }, uniquingKeysWith: { first, _ in first })
         let found = OrphanedFolders.find(in: library, knownFolders: known)
 
         print("books in the index: \(known.count)")
@@ -29,6 +31,7 @@ extension Commands {
         for folder in found {
             print("  \(folder.path)")
             print("    \(folder.summary)")
+            if let original = folder.bookID.flatMap({ books[$0] }) { print("    a copy of \(original)") }
             for file in folder.files { print("      \(file)") }
         }
         if found.isEmpty { print("  (every folder in the library belongs to a book)") }

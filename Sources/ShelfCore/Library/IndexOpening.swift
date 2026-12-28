@@ -79,8 +79,9 @@ extension IndexRebuilder {
     /// The library and its descriptor are handed in rather than looked up, so
     /// that a window which has moved on to another library cannot mix the two.
     /// `library.json` is read again before it is written, because the window
-    /// may have saved something in it — a column width, a device — while the
-    /// folders were being read; `descriptor` stands in when it cannot be read.
+    /// may have saved something in it — a device, a shelf changed back with ⌘Z —
+    /// while the folders were being read. `descriptor` is how it was when the
+    /// walk began, and stands in when the file cannot be read.
     ///
     /// **On the caller's actor**, so that nothing of the caller's runs between
     /// that reading and that writing.
@@ -88,18 +89,31 @@ extension IndexRebuilder {
     /// A shelf path that a book names and `library.json` has lost — a backup
     /// restored without its `.shelf` folder — is created rather than dropped:
     /// the book said where it stands, and the folder is the truth (ADR 0008).
+    /// Only one that was missing when the walk began: a shelf that was there
+    /// then and is gone now was taken away on purpose, and its books are next in
+    /// the line.
     public static func store(
         _ result: Result, in library: Library, descriptor: LibraryDescriptor, index: LibraryIndex,
         isolation: isolated (any Actor)? = #isolation
     ) async throws -> LibraryDescriptor {
-        var tree = descriptor.shelfTree
-        for path in result.shelfPathsSeen.sorted() { _ = tree.ensure(path: path) }
-        try await index.replaceAll(
-            with: result.entries, shelves: tree.shelves, customColumns: descriptor.customColumns,
-            authorSortOverrides: descriptor.authorSortOverrides)
+        let atTheStart = descriptor.shelfTree
+        let lost = result.shelfPathsSeen.filter { atTheStart.shelf(atPath: $0) == nil }.sorted()
+        func withLost(_ shelves: [Shelf]) -> [Shelf] {
+            var tree = ShelfTree(shelves)
+            for path in lost { _ = tree.ensure(path: path) }
+            return tree.shelves
+        }
 
-        var stored = (try? library.readDescriptor()) ?? descriptor
-        stored.shelves = tree.shelves
+        let before = (try? library.readDescriptor()) ?? descriptor
+        var shelves = withLost(before.shelves)
+        try await index.replaceAll(
+            with: result.entries, shelves: shelves, customColumns: before.customColumns,
+            authorSortOverrides: before.authorSortOverrides)
+
+        var stored = (try? library.readDescriptor()) ?? before
+        // Changed once more while the index was being written.
+        if stored.shelves != before.shelves { shelves = withLost(stored.shelves) }
+        stored.shelves = shelves
         stored.nextBookNumber = max(stored.nextBookNumber, result.highestNumber + 1)
         try library.write(stored)
         return stored

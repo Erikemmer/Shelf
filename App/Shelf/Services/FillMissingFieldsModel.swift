@@ -32,6 +32,9 @@ final class FillMissingFieldsModel {
     }
 
     private(set) var phase: Phase? = .choosingSource
+    /// Apply was pressed and is not through. Until the covers are loaded
+    /// nothing of it is on the disk.
+    private(set) var isApplying = false
     private(set) var calibreLibrary: CalibreLibrary?
     /// What choosing a Calibre folder said, shown once and then out of the
     /// way — never blocking the online-only path a person can still take.
@@ -59,6 +62,7 @@ final class FillMissingFieldsModel {
     func reset() {
         running?.cancel()
         running = nil
+        isApplying = false
         phase = .choosingSource
         calibreLibrary = nil
         calibreMessage = nil
@@ -69,6 +73,7 @@ final class FillMissingFieldsModel {
     /// by then the sheet may be closed and open again.
     private func start(_ step: @escaping @MainActor () async -> Void) {
         running?.cancel()
+        isApplying = false
         running = Task { await step() }
     }
 
@@ -82,7 +87,12 @@ final class FillMissingFieldsModel {
     /// The Apply button. `write` is the library's part and is cancelled with the
     /// sheet as long as it is still loading covers.
     func apply(_ write: @escaping @MainActor () async -> Void) {
-        start(write)
+        start {
+            await write()
+            // Cancelled means another step, or none, has set this since.
+            if !Task.isCancelled { self.isApplying = false }
+        }
+        isApplying = true
     }
 
     /// Teil B4: "Calibre-Bibliothek als Quelle wählen…". `folder` is

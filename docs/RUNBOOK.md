@@ -192,7 +192,7 @@ is missing or damaged does the same by itself. The damaged file stays in
 
 "left out, the same book as …" names a folder that carries the identity of a book
 in another folder, usually a copy made in the Finder. It is not in the index, so
-`Find Orphaned Folders…` lists it too. Move the copy away if it is not wanted; to
+`Find Orphaned Folders…` lists it too, unticked and marked as a copy. Move the copy away if it is not wanted; to
 keep both as two books, take the copy out of the library and import its file.
 
 ---

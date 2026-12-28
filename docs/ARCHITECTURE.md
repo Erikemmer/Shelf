@@ -154,6 +154,12 @@ awaits goes through `session.result(of:)`, which returns nothing once another
 library is open. New code that awaits and then changes what the window shows has
 to do the same, or compare `self.index === index`.
 
+Rebuild, import, organise, merge, writing into a book file and orphaned folders
+exclude each other. `LibraryModel.occupancy` says which is open or going, and
+`LibraryOccupancy` (ShelfCore) holds the rule. A new command of this kind gets a
+`LibraryWork`, asks `mayOpen()` before it plans and `mayRun(_:)` at its button;
+disabling its menu item is not enough.
+
 1. `LibraryModel.open(url:)` takes security-scoped access through
    `RecentLibrariesStore`, then `Library.open` reads `library.json` and refuses
    a library written by a newer Shelf.
@@ -312,7 +318,9 @@ nothing; opening, switching or closing a library drops the model's steps. Redo
 exists only for a step registered while `UndoManager` is still undoing, so
 `UndoSteps.record` registers the opposite itself and only the write is a `Task`.
 The writes run one after another (`PendingWrites`), because each one reads
-`metadata.opf` before it writes it. Planning an organise, a merge or a write into
+`metadata.opf` before it writes it. The index step after a book or a file went to
+the Trash or came back is in that line too (`startIndexing`), so a rebuild that is
+reading the folders does not undo it. Planning an organise, a merge or a write into
 an EPUB waits for that line first. A command over many books is **one** write and
 one undo step (`beginBatch`): the index is asked and the window filtered once, at
 the end, not once per book. `MetadataEditor.apply` never makes a book's

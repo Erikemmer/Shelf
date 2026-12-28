@@ -36,6 +36,14 @@ public struct OrphanedFolder: Identifiable, Equatable, Sendable {
     /// no book in it is debris either way, but a folder *with* one is a book
     /// that fell out of the index, which is a different thing to tell someone.
     public var holdsABook: Bool
+    /// The folder of the book this one is a second copy of: the index has a
+    /// book with the same UUID there. What duplicating a folder in the Finder
+    /// makes.
+    public var copyOf: String?
+
+    /// Whether the sheet may tick it for the Trash without being asked. Not a
+    /// folder with a book in it: that may be the only copy there is.
+    public var startsTicked: Bool { !holdsABook }
 
     public init(
         path: String, bookID: UUID? = nil, title: String? = nil, files: [String] = [],
@@ -116,16 +124,31 @@ public enum OrphanedFolders {
 
     /// `find` for the sheet that offers what it finds to the Trash.
     ///
+    /// `knownBooks` is where the index has each book, and names the copies.
+    ///
     /// Refuses while the index is empty and there are books: that is a missing
     /// index, not a library full of debris, and the answer is a rebuild.
     public static func findForCleanup(
-        in library: Library, knownFolders: Set<String>
+        in library: Library, knownFolders: Set<String>, knownBooks: [UUID: String] = [:]
     ) throws -> [OrphanedFolder] {
-        let found = find(in: library, knownFolders: knownFolders)
+        var found = find(in: library, knownFolders: knownFolders)
         guard !knownFolders.isEmpty || !found.contains(where: \.holdsABook) else {
             throw Failure.indexIsEmpty
         }
+        for position in found.indices {
+            found[position].copyOf = found[position].bookID.flatMap { knownBooks[$0] }
+        }
         return found
+    }
+
+    /// The ones no book points at *now*. Asked again before anything moves,
+    /// because the list on screen is as old as the sheet.
+    public static func stillOrphaned(
+        _ orphans: [OrphanedFolder], knownFolders: Set<String>
+    ) -> [OrphanedFolder] {
+        // Without case, for the reason `find` gives.
+        let known = Set(knownFolders.map { $0.lowercased() })
+        return orphans.filter { !known.contains($0.path.lowercased()) }
     }
 
     /// Reads one folder without hashing anything: the names, the sizes, and

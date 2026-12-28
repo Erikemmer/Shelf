@@ -202,7 +202,7 @@ struct ContentView: View {
             }
             .labelStyle(.titleAndIcon)
             .help(Loc.string("Add books or a folder of books (⇧⌘I)"))
-            .disabled(model.library == nil || model.isRebuilding)
+            .disabled(model.library == nil || model.isChangingBooks)
         }
         ToolbarItem(placement: .primaryAction) {
             Toggle(

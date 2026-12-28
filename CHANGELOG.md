@@ -3,6 +3,26 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — commands and undo steps no longer get in each other's way · 28 December 2026
+
+- **⌘Z and ⇧⌘Z during a rebuild keep what they did.** A book or a file brought
+  back, or removed again, reaches the index after the rebuild and not before it.
+  A shelf changed back is no longer overwritten in `library.json`.
+- **Of rebuild, import, organise, merge, writing into a book file and orphaned
+  folders only one is open at a time** (`LibraryOccupancy`), by whatever way it is
+  asked for: menu, toolbar, context menu, banner, drop or a sheet's own button.
+  Find Orphaned Folders during an import listed the books just copied, ticked.
+- **A cover still loading can no longer land in the next library**, from the net or
+  out of a large book file. A library is not left while Fill Missing Fields is
+  being applied or a cover is being fetched; before, the rest of it was dropped
+  without a word.
+- **Find Orphaned Folders ticks no folder that has a book in it**, and says when
+  one is a copy of a book in another folder. What is ticked is checked against
+  the index again before anything moves to the Trash.
+
+The rules are tested in the core with synthetic libraries. Not checked: the window
+itself, where each command asks them.
+
 ## Fix — small points in the file formats · 28 December 2026
 
 - **Writing into an EPUB:** the file keeps its rights, its Finder tags and its
