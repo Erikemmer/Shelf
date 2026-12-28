@@ -421,7 +421,7 @@ struct ImportRunnerTests {
         let digest = try FileDigest.sha256(of: url, makeHasher: PortableSHA256Hasher.factory)
         return ImportCandidate(
             source: url, byteSize: Int64(epub.count), format: .epub, sha256: digest,
-            book: read.book, cover: read.cover, coverName: read.coverName, warnings: read.warnings)
+            book: read.book, cover: read.cover.map { _ in .bookFile }, warnings: read.warnings)
     }
 
     private func runner() -> ImportRunner {

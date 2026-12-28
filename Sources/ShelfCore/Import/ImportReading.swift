@@ -44,15 +44,22 @@ public struct ImportReading: Sendable {
 
         // Never throws: a file that will not parse is still a book named after
         // itself, and what went wrong is in the warnings and so in the report.
-        let read = readFile(facts.url, format)
+        var hasCover = false
+        // The cover is read along, because the warnings say when there is none,
+        // and let go again: the pool frees it before the next file.
+        let read = withAutoreleasePool {
+            var read = readFile(facts.url, format)
+            hasCover = read.cover != nil
+            read.cover = nil
+            return read
+        }
         let beside = record(beside: facts.url)
         let fromFile = Self.book(from: read, chosenAs: url, readFrom: facts.url)
         candidates.append(
             ImportCandidate(
                 source: facts.url, byteSize: facts.byteSize, format: format, sha256: digest,
                 book: beside.map { SidecarMetadata.merged($0.parsed, over: fromFile) } ?? fromFile,
-                cover: beside?.cover ?? read.cover,
-                coverName: beside?.cover.map(CoverFile.name(for:)) ?? read.coverName,
+                cover: beside?.cover.map(CoverSource.file) ?? (hasCover ? .bookFile : nil),
                 drm: read.drm, drmExamined: read.drmExamined, modifiedAt: facts.modifiedAt,
                 warnings: read.warnings))
     }
@@ -70,7 +77,7 @@ public struct ImportReading: Sendable {
     /// The cover only together with a believed OPF: that is where somebody who
     /// replaced a bad cover put the better one. A picture in a folder nobody
     /// described is just a picture.
-    private mutating func record(beside file: URL) -> (parsed: OPFDocument.Parsed, cover: Data?)? {
+    private mutating func record(beside file: URL) -> (parsed: OPFDocument.Parsed, cover: URL?)? {
         let folder = file.deletingLastPathComponent()
         guard let opf = SidecarMetadata.url(for: file, in: folder, siblings: bookFiles(in: folder)),
             let parsed = SidecarMetadata.read(at: opf)

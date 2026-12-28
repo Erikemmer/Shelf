@@ -3,6 +3,18 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — an import no longer keeps every cover in memory · 28 December 2026
+
+- **The plan holds where a cover is, not the cover.** Until now the pictures of
+  all books were in memory until the sheet was closed. The run reads each one
+  when it writes the book, out of the copy it has just verified.
+- **A cover that cannot be read by then is a warning in the report.** The book is
+  imported without it.
+
+The price is that a book with its cover inside is opened a second time. Checked
+with core tests, one of which counts the picture bytes a candidate holds. Not
+measured: the memory of a large import, and the time the second look costs.
+
 ## Fix — what the fixes did to one another · 28 December 2026
 
 The fixes below were made side by side. Read again as one, four did not fit:

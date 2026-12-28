@@ -269,7 +269,8 @@ dropping them runs `ImportModel.examine` on a detached task: each file's
 metadata, cover and SHA-256, nothing written. `ImportReading` in the core does
 that for the window and for `shelf-tool`; it also decides whether a
 `metadata.opf` beside the file speaks for it, and lists the files that could not
-be read. The plan is then computed by
+be read. A candidate holds where its cover is (`CoverSource`), never the picture;
+the runner reads it when it writes the book. The plan is then computed by
 `ImportPlanner` against a snapshot of what the library already knows (digests,
 ISBNs, title keys, formats per book) — one snapshot rather than three queries
 per file. `ImportMatcher` decides which book a file belongs to; "Add Format…"

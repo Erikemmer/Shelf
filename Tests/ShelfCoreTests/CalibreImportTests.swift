@@ -134,7 +134,12 @@ struct CalibreImportTests {
             let withCover = try #require(read.candidates.first { $0.cover != nil })
             // Calibre calls it `cover.jpg` whatever the bytes are; `CoverFile` names
             // it after what it actually holds, so a PNG arrives as `cover.png`.
-            #expect(withCover.coverName == "cover.png")
+            guard case .file(let url)? = withCover.cover else {
+                Issue.record("expected the file in Calibre's folder")
+                return
+            }
+            #expect(url.lastPathComponent == "cover.jpg")
+            #expect(try CoverFile.name(for: Data(contentsOf: url)) == "cover.png")
         }
     }
 
@@ -223,7 +228,7 @@ struct CalibreImportTests {
             changed.books[0].files[0].relativePath = "../elsewhere/book.epub"
 
             let source = CalibreImportSource(makeHasher: PortableSHA256Hasher.factory)
-            #expect(source.coverData(for: changed.books[0], in: folder) == nil)
+            #expect(source.coverFile(for: changed.books[0], in: folder) == nil)
             let read = source.read(changed)
             #expect(read.candidates.count == 1)
             #expect(read.missingFiles == ["../elsewhere/book.epub"])

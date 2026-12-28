@@ -35,7 +35,7 @@ struct AddFormatTests {
         return ImportCandidate(
             source: url, byteSize: Int64(data.count), format: format,
             sha256: try FileDigest.sha256(of: url, makeHasher: hasher()),
-            book: read.book, cover: read.cover, coverName: read.coverName, drm: read.drm)
+            book: read.book, cover: read.cover.map { _ in .bookFile }, drm: read.drm)
     }
 
     /// The knowledge an importer builds from the index before planning.
