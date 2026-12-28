@@ -115,7 +115,8 @@ extension EPUBFileReplacement {
     ) throws {
         let before = original.entries.filter { !mayDiffer.contains($0.path) }
         let after = written.entries.filter { !mayDiffer.contains($0.path) }
-        guard before.map(\.path) == after.map(\.path) else {
+        guard before.map(\.path) == after.map(\.path), before.map(\.nameBytes) == after.map(\.nameBytes)
+        else {
             throw Refusal.readBackFailed("the parts of the book are not the same ones")
         }
         for (old, new) in zip(before, after) {

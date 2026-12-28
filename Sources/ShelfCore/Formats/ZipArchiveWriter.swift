@@ -37,10 +37,11 @@ public struct ZipArchiveWriter: Sendable {
         /// CRC and modification stamp that describe them — read from the
         /// source archive's own central directory, never recomputed, so a
         /// deflated entry stays deflated rather than being decompressed and
-        /// stored again.
+        /// stored again. `nameBytes` is the stored name when it is not UTF-8.
         case passthrough(
             path: String, compressedData: Data, method: ZipReader.Method,
-            uncompressedSize: Int, crc32: UInt32, modTime: UInt16, modDate: UInt16)
+            uncompressedSize: Int, crc32: UInt32, modTime: UInt16, modDate: UInt16,
+            nameBytes: Data? = nil)
 
         public static func raw(path: String, text: String) -> Entry {
             .raw(path: path, data: Data(text.utf8))
@@ -49,8 +50,14 @@ public struct ZipArchiveWriter: Sendable {
         public var path: String {
             switch self {
             case .raw(let path, _): return path
-            case .passthrough(let path, _, _, _, _, _, _): return path
+            case .passthrough(let path, _, _, _, _, _, _, _): return path
             }
+        }
+
+        /// The name as it goes into the archive.
+        fileprivate var storedName: Data {
+            if case .passthrough(_, _, _, _, _, _, _, let nameBytes?) = self { return nameBytes }
+            return Data(path.utf8)
         }
 
         /// Whether this entry, as it stands, satisfies EPUB's one hard rule
@@ -61,14 +68,14 @@ public struct ZipArchiveWriter: Sendable {
         var isStored: Bool {
             switch self {
             case .raw: return true
-            case .passthrough(_, _, let method, _, _, _, _): return method == .stored
+            case .passthrough(_, _, let method, _, _, _, _, _): return method == .stored
             }
         }
 
         fileprivate var estimatedPayloadCount: Int {
             switch self {
             case .raw(_, let data): return data.count
-            case .passthrough(_, let compressedData, _, _, _, _, _): return compressedData.count
+            case .passthrough(_, let compressedData, _, _, _, _, _, _): return compressedData.count
             }
         }
     }
@@ -83,6 +90,8 @@ public struct ZipArchiveWriter: Sendable {
         /// A path that is absolute, or that climbs out of the archive with
         /// `..` – neither names somewhere inside it.
         case invalidPath(String)
+        /// A name longer than the 16-bit field that says how long it is.
+        case nameTooLong(String)
     }
 
     /// The largest count or 32-bit field value this writer will produce.
@@ -90,6 +99,7 @@ public struct ZipArchiveWriter: Sendable {
     /// field", so it is refused here rather than written as a real value.
     static let maximumFieldValue: UInt64 = 0xFFFF_FFFE
     static let maximumEntries = 65_535
+    static let maximumNameLength = 65_535
 
     /// A fixed, valid DOS date/time for a `.raw` entry, which has no source
     /// modification stamp to carry forward. `0` for the *time* field is a
@@ -117,7 +127,10 @@ public struct ZipArchiveWriter: Sendable {
 
         for entry in entries {
             guard Self.isValidPath(entry.path) else { throw Failure.invalidPath(entry.path) }
-            let name = Data(entry.path.utf8)
+            let name = entry.storedName
+            guard name.count <= Self.maximumNameLength else {
+                throw Failure.nameTooLong(String(entry.path.prefix(80)))
+            }
             let offset = UInt64(output.count)
             try Self.checkFits(offset, label: "the archive")
 
@@ -173,7 +186,8 @@ public struct ZipArchiveWriter: Sendable {
             return PackedEntry(
                 payload: data, method: 0, crc: ZipCRC32.of(data), uncompressedSize: data.count,
                 modTime: placeholderModTime, modDate: placeholderModDate)
-        case .passthrough(_, let compressedData, let method, let uncompressedSize, let crc32, let modTime, let modDate):
+        case .passthrough(
+            _, let compressedData, let method, let uncompressedSize, let crc32, let modTime, let modDate, _):
             try checkFits(UInt64(compressedData.count), label: entry.path)
             try checkFits(UInt64(uncompressedSize), label: entry.path)
             return PackedEntry(
@@ -184,14 +198,12 @@ public struct ZipArchiveWriter: Sendable {
 
     // MARK: Records
 
-    /// General-purpose flags this writer always writes: bit 11, "the name and
-    /// comment are UTF-8" (the *language encoding flag*, EFS). Every path
-    /// this writer is given is a Swift `String`, encoded as UTF-8 below, so
-    /// this is always true and never a per-entry decision — and declaring it
-    /// is what stops another tool from guessing CP437 and mangling a name
-    /// with an umlaut or a Cyrillic letter in it, the same way `ZipReader`'s
-    /// own name-decoding tries UTF-8 unconditionally rather than trusting
-    /// this bit either.
+    /// The general-purpose flags: bit 11, "the name and comment are UTF-8" (the
+    /// *language encoding flag*, EFS), whenever that is true. Declaring it is
+    /// what stops another tool from guessing CP437 and mangling a name with an
+    /// umlaut or a Cyrillic letter in it. It is false only for an entry carried
+    /// forward under a name from before UTF-8, and claiming it there would send
+    /// a reader looking for a name that is not in the archive.
     ///
     /// **Bit 3, the data-descriptor flag, is deliberately never set — and
     /// never copied from a source entry either.** A `.passthrough` entry's
@@ -201,13 +213,15 @@ public struct ZipArchiveWriter: Sendable {
     /// Building the flags fresh for every entry, rather than carrying a
     /// source entry's own flags forward, is what makes that automatic rather
     /// than a fact that has to stay true by not being touched.
-    private static let generalPurposeFlags: UInt16 = 0x0800
+    private static func generalPurposeFlags(for name: Data) -> UInt16 {
+        String(data: name, encoding: .utf8) == nil ? 0 : 0x0800
+    }
 
     private static func localHeader(name: Data, record: PackedEntry) -> Data {
         var header = Data()
         header.append(localHeaderSignature)
         header.append(uint16(20))  // version needed: 2.0
-        header.append(uint16(generalPurposeFlags))
+        header.append(uint16(generalPurposeFlags(for: name)))
         header.append(uint16(record.method))
         header.append(uint16(record.modTime))
         header.append(uint16(record.modDate))
@@ -225,7 +239,7 @@ public struct ZipArchiveWriter: Sendable {
         directoryRecord.append(directorySignature)
         directoryRecord.append(uint16(20))  // version made by
         directoryRecord.append(uint16(20))  // version needed
-        directoryRecord.append(uint16(generalPurposeFlags))
+        directoryRecord.append(uint16(generalPurposeFlags(for: name)))
         directoryRecord.append(uint16(record.method))
         directoryRecord.append(uint16(record.modTime))
         directoryRecord.append(uint16(record.modDate))
