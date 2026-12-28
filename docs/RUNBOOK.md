@@ -60,6 +60,7 @@ what has to be kept:
 |---|---|---|
 | `<Author>/<Title> (n)/` | **the truth** — the book files, the cover, `metadata.opf` | the books |
 | `.shelf/library.json` | **the truth** — the library's name, the shelf *shape*, the book counter, the view settings | the empty shelves and the counter; see below |
+| `.shelf/library.json.bak` | the previous version of it, for a repair | the way back from a damaged `library.json` |
 | `.shelf/library.sqlite*` | a cache — the index, FTS5, the facets | nothing; rebuilt from the folders |
 | `.shelf/covers/` | a cache — decoded covers | nothing; redrawn on demand |
 | `.shelf/Import-Report.txt` | a record — one block per import | the history of what was imported |
@@ -444,13 +445,14 @@ $ log stream --predicate 'subsystem == "de.erikemmer.shelf" && category == "libr
 
 ## 11. Shelf refuses to open a library
 
-Three refusals, all deliberate, all with the same shape: it says what happened
-and what to do.
+All deliberate, all with the same shape: it says what happened and what to do.
 
 | What it says | What it means | What to do |
 |---|---|---|
 | "…is not a Shelf library. Use New Library… to make one there." | the folder has no `.shelf/library.json` | open the right folder, or make a library there |
 | "it was written by a newer Shelf (format 99; this one reads 1)" | `schemaVersion` is higher than this build understands | update Shelf. **Do not** edit the number down: a newer Shelf may hold fields this one would drop on the next write |
+| "Repair “…”?" | `library.json` is damaged | *Repair Library*. The damaged file stays beside the new one as `library.json.damaged-<date>`; *Cancel* changes nothing |
+| "library.json in “…” could not be read" | the file is there, but the disk or its rights do not let Shelf read it | reconnect the disk, check the rights in the Finder |
 | "the index of “…” could not be opened (…). The books are safe – the index can be rebuilt from the folders." | `library.sqlite` is corrupt or locked | §4 above |
 
 ---

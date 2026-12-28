@@ -3,6 +3,19 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — a damaged library.json can be repaired · 28 December 2026
+
+- **A damaged `library.json` was a dead end:** opening said "not a library, make
+  one", making one said "there is one already". Shelf asks now whether to repair
+  it, and writes nothing before the answer. The damaged file is kept.
+- **The previous version is kept as `library.json.bak`** at every write, and the
+  repair uses it. Without one, shelves that hold books come back from the books.
+- **An unknown sort order or view from a newer version** no longer closes the
+  library; it shows the default.
+
+Not checked: the question on screen. The command-line tool reports the damage
+and does not repair it.
+
 ## Fix — umlauts sort with their letter, and saving stays fast · 28 December 2026
 
 - **Ärger stands between Apfel and Zorn**, in the grid, the table and the

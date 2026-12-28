@@ -5428,6 +5428,40 @@
         }
       }
     },
+    "library.json in “%@” could not be read. Is the disk connected, and may you open the file?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "library.json in „%@“ war nicht zu lesen. Ist das Laufwerk verbunden, und darfst du die Datei öffnen?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "library.json in “%@” could not be read. Is the disk connected, and may you open the file?"
+          }
+        }
+      }
+    },
+    "library.json in “%@” is damaged. Open the library again to repair it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "library.json in „%@“ ist beschädigt. Öffne die Bibliothek erneut, um sie zu reparieren."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "library.json in “%@” is damaged. Open the library again to repair it."
+          }
+        }
+      }
+    },
     "Left alone, because the file there is not what this export wrote:": {
       "extractionState": "manual",
       "localizations": {
@@ -5509,6 +5543,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Only the EPUB file is written to. PDF, MOBI and AZW3 stay exactly as they are. Each book's current EPUB file moves to the Trash — not gone for good, but ⌘Z will not bring it back. Anyone who needs it can get it back from the Trash themselves. On a drive without a Trash it stays in a hidden folder beside the book."
+          }
+        }
+      }
+    },
+    "Repair Library": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bibliothek reparieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repair Library"
+          }
+        }
+      }
+    },
+    "repair “%@”": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ zu reparieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "repair “%@”"
+          }
+        }
+      }
+    },
+    "Repair “%@”?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ reparieren?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repair “%@”?"
           }
         }
       }
@@ -9862,6 +9947,23 @@
         }
       }
     },
+    "The file library.json in this library is damaged. Your books are safe. Shelf keeps the damaged file and rebuilds the index from the book folders.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei library.json dieser Bibliothek ist beschädigt. Deine Bücher sind sicher. Shelf hebt die beschädigte Datei auf und baut den Index aus den Buchordnern neu auf."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file library.json in this library is damaged. Your books are safe. Shelf keeps the damaged file and rebuilds the index from the book folders."
+          }
+        }
+      }
+    },
     "the index is empty, so every book would look like an orphan. Use Library ▸ Rebuild Index from Folders first.": {
       "extractionState": "manual",
       "localizations": {
@@ -10202,6 +10304,23 @@
         }
       }
     },
+    "The settings and shelves come from the version before the last change.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einstellungen und Regale kommen aus der Fassung vor der letzten Änderung."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The settings and shelves come from the version before the last change."
+          }
+        }
+      }
+    },
     "The spelling to keep": {
       "extractionState": "manual",
       "localizations": {
@@ -10249,6 +10368,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "There is already a shelf called “%@”."
+          }
+        }
+      }
+    },
+    "There is no earlier version. Shelves that hold books come back from the books; empty shelves, the names of custom columns, corrected sort names and saved devices are lost.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine frühere Fassung gibt es nicht. Regale mit Büchern kommen aus den Büchern zurück; leere Regale, die Namen eigener Spalten, korrigierte Sortierformen und gespeicherte Geräte gehen verloren."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is no earlier version. Shelves that hold books come back from the books; empty shelves, the names of custom columns, corrected sort names and saved devices are lost."
           }
         }
       }

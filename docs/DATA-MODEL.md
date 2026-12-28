@@ -12,6 +12,7 @@ My Library/
     library.sqlite          the index (deletable, rebuildable)
     library.sqlite-wal      SQLite's write-ahead log
     library.json            name, schema version, shelves, next book number
+    library.json.bak        the same before its last write, for a repair
     covers/                 cover cache: <uuid>-<pixels>-<hash>.img
     Import-Report.txt       appended, one block per import
   Austen, Jane/                       ← AuthorSort.of(first author), sanitised
@@ -110,6 +111,16 @@ The whole `view` block may be **missing**: every `library.json` written before
 Sprint 2c lacks it. The descriptor is decoded by hand so that absent means "the
 default", because a new field that makes existing libraries unopenable would be
 a migration, and this is not worth one.
+
+Since 28 December 2026 a value in `view` that this version does not know gives
+the default too, instead of closing the library.
+
+**A damaged file.** Every write first keeps the previous version as
+`library.json.bak`, unless that version cannot be read itself. Opening a damaged
+library writes nothing and offers a repair (`LibraryRepair`): the damaged file
+stays as `library.json.damaged-<date>`, the `.bak` or else a fresh file takes its
+place, and the index is rebuilt. A file from a newer Shelf is not damage and is
+never repaired.
 
 `hiddenSidebarSections` lists the sidebar sections somebody chose to hide. A
 section that is not named is shown, so a new one is never hidden by accident.
