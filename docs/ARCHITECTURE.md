@@ -147,6 +147,13 @@ Full schema: [docs/DATA-MODEL.md](DATA-MODEL.md).
 
 ## Data flow: opening a library
 
+Leaving a library comes first. It is refused while its books are being worked on
+(`isWritingBooks`), waits for `PendingWrites`, and forgets everything about it
+(`forgetLibrary`). `LibrarySession` numbers the openings: whatever `reload()`
+awaits goes through `session.result(of:)`, which returns nothing once another
+library is open. New code that awaits and then changes what the window shows has
+to do the same, or compare `self.index === index`.
+
 1. `LibraryModel.open(url:)` takes security-scoped access through
    `RecentLibrariesStore`, then `Library.open` reads `library.json` and refuses
    a library written by a newer Shelf.

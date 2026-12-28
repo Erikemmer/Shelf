@@ -3,6 +3,22 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — changing the library no longer mixes two of them · 28 December 2026
+
+- **A library cannot be changed or closed while its books are being worked on**:
+  a rebuild, an import, organising, merging, writing into a book file. The menu
+  items are off, and a folder dropped on the Dock icon gets a sentence saying
+  why. A rebuild that finished in the next library wrote that one's shelves,
+  devices and columns into the first one's `library.json`.
+- **A late answer is dropped** (`LibrarySession`). Every opening has a number, and
+  books, counts and device matches read for an earlier one are not shown. Of two
+  libraries opened in quick succession the second one wins.
+- **The filter, the messages and the open sheets go with the library** they are
+  about, and edits still being written are finished before the next one opens.
+
+Not checked: changing libraries by hand in the running app. The rule is tested in
+the core with two synthetic libraries; the window's use of it is compiled only.
+
 ## Fix — Fill Missing Fields fills in only what belongs to the book · 28 December 2026
 
 - **An answer about another book is dropped.** A service that does not know an
