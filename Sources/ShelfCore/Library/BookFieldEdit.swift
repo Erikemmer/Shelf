@@ -100,7 +100,9 @@ public enum BookField: String, CaseIterable, Sendable {
         case .publisher: return book.publisher ?? ""
         case .published: return book.published.map(Self.day) ?? ""
         case .language: return book.language ?? ""
-        case .description: return book.description ?? ""
+        // Calibre keeps HTML here. It is shown as text and stays stored as it
+        // came, until somebody types a description of their own.
+        case .description: return HTMLToPlainParagraphs.readable(book.description ?? "")
         }
     }
 

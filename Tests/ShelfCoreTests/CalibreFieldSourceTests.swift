@@ -23,6 +23,21 @@ struct HTMLToPlainParagraphsTests {
     @Test("plain text with no markup at all is unchanged") func plainText() {
         #expect(HTMLToPlainParagraphs.reduce("Ein ganz gewöhnlicher Satz.") == "Ein ganz gewöhnlicher Satz.")
     }
+
+    /// Calibre keeps descriptions as HTML. Shelf shows them readable and keeps
+    /// what Calibre wrote, so the way back loses nothing.
+    @Test("the field shows text, and the book keeps what it was given") func shownButNotChanged() {
+        let html = "<div><p>Ein <b>Satz</b>.</p><p>Noch einer.</p></div>"
+        let book = Book(title: "T", description: html)
+        #expect(BookField.description.text(of: book) == "Ein Satz.\n\nNoch einer.")
+        #expect(BookField.description.apply("Ein Satz.\n\nNoch einer.", to: book) == .unchanged)
+        #expect(OPFDocument.render(book).contains("&lt;b&gt;Satz"))
+    }
+
+    @Test("a smaller-than sign is not markup") func notMarkup() {
+        let text = "Für alle < 12 und > 3 Jahre"
+        #expect(BookField.description.text(of: Book(title: "T", description: text)) == text)
+    }
 }
 
 @Suite("Calibre as a second source for Fill Missing Fields (Sprint 21, Teil B4)")

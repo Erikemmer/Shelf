@@ -3,6 +3,13 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Change — descriptions from Calibre are shown as text · 28 December 2026
+
+- Calibre keeps a description as HTML, and the inspector showed the tags. It
+  shows the text now. What is stored stays as Calibre wrote it until somebody
+  edits the field; then the typed text takes its place, and bold or italics are
+  gone.
+
 ## Change — a scrambled font is not protection · 28 December 2026
 
 - **An open book with scrambled fonts no longer wears the protection badge**, and
