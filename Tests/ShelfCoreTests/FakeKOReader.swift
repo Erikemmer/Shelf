@@ -26,6 +26,10 @@ final class FakeKOReader: WirelessTransport, @unchecked Sendable {
         case leavesAfter(books: Int)
         /// Claims this many books and lists none.
         case claimsBookCount(Int)
+        /// Lists this many books, each with this much around it.
+        case padsTheList(books: Int, bytes: Int)
+        /// Answers every question, and takes its time over each.
+        case takesItsTime(Duration)
     }
 
     private struct Incoming {
@@ -68,7 +72,8 @@ final class FakeKOReader: WirelessTransport, @unchecked Sendable {
     }
 
     func receive() async throws -> Data {
-        try await withCheckedThrowingContinuation { continuation in
+        for case .takesItsTime(let pause) in faults { try await Task.sleep(for: pause) }
+        return try await withCheckedThrowingContinuation { continuation in
             lock.withLock {
                 if !outbox.isEmpty {
                     continuation.resume(returning: outbox.removeFirst())
@@ -160,6 +165,14 @@ final class FakeKOReader: WirelessTransport, @unchecked Sendable {
     private func listBooks() {
         for case .claimsBookCount(let count) in faults {
             return reply(.ok, #"{"willStream":true,"willScan":true,"count":\#(count)}"#)
+        }
+        for case .padsTheList(let books, let bytes) in faults {
+            reply(.ok, #"{"willStream":true,"willScan":true,"count":\#(books)}"#)
+            let padding = String(repeating: "x", count: bytes)
+            for index in 0..<books {
+                reply(.ok, #"{"priKey":\#(index),"lpath":"\#(index).epub","padding":"\#(padding)"}"#)
+            }
+            return
         }
         reply(.ok, #"{"willStream":true,"willScan":true,"count":\#(storedFiles.count)}"#)
         for (index, path) in storedFiles.keys.sorted().enumerated() {

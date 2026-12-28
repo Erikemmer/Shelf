@@ -66,6 +66,21 @@ The conversation lives in the core (`WirelessConversation`), over a
   e-reader's keyboard and a place to keep it here. Worth its own decision.
 - **Comparing sizes only.** The size the device reports is Shelf's own number.
 
+## Addendum, 28 December 2026: limits that hold before anybody said yes
+
+- **The book list has a limit of its own** (32 MB) and so does a path (1 KB).
+  Before, only each message had one. A list that is longer ends the connection.
+- **The greeting has 60 seconds in all**, a check on the connected device as long
+  as it was given, not only per answer.
+- **A refusal is for the address**, whatever name comes next. After three
+  refusals nobody new is asked about and the sidebar says so; turning Wi-Fi off
+  and on starts afresh. The price: a device of one's own that was refused by
+  mistake needs that too.
+- **A yes is for the device in the question.** If another one waits by then, it
+  is sent away without an answer and can connect again.
+- Not done: asking for the list only after the yes. It would be better still, but
+  whether KOReader puts up with a silence there has to be tried on a real one.
+
 ## What is not proven
 
 - No real e-reader has been connected to this version. The stand-in was written

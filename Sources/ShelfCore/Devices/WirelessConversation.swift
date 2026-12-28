@@ -18,6 +18,13 @@ public enum WirelessLimits {
     public static let maxFrameBytes = 1 << 20
     public static let maxBooks = 100_000
     public static let maxDeviceNameLength = 80
+    /// One character can carry any number of combining marks.
+    static let maxDeviceNameBytes = 4 * maxDeviceNameLength
+    /// The whole book list, which comes before anybody has said yes. A real one
+    /// needs a few hundred bytes per book.
+    static let maxListBytes = 32 << 20
+    /// macOS and Linux stop at 1024 and 4096.
+    static let maxPathBytes = 1024
     /// More than any book; a device that claims more is not sending a book.
     static let maxFileBytes: Int64 = 4 << 30
 }
@@ -30,6 +37,7 @@ public enum WirelessFailure: Error, Equatable {
     case timedOut
     case unexpectedReply
     case implausibleBookCount(Int)
+    case listTooLong
 }
 
 /// Why one book was not sent. Raw values are the sentences the window shows.
@@ -91,8 +99,11 @@ public actor WirelessConversation {
     /// Everything KOReader wants to hear before it calls itself connected. It
     /// allows one second between the first two messages, so nothing here may
     /// wait for a person.
-    public func handshake() async throws -> Greeting {
-        try await exclusively {
+    ///
+    /// - Parameter limit: for all of it together. Each answer has a limit of its
+    ///   own, but nobody else can connect until the last one is there.
+    public func handshake(within limit: Duration = .seconds(60)) async throws -> Greeting {
+        try await exclusively(within: limit) {
             let hello = try await ask(
                 .getInitializationInfo,
                 WirelessPayloads.InitRequest(libraryName: "Shelf", libraryUUID: "shelf-library"))
@@ -109,7 +120,7 @@ public actor WirelessConversation {
     /// Whether the device is still there. With a `limit`, a device that has
     /// not answered by then is given up on.
     public func ping(within limit: Duration? = nil) async throws {
-        try await exclusively {
+        try await exclusively(within: limit ?? timeout) {
             let usual = timeout
             defer { timeout = usual }
             timeout = limit ?? usual
@@ -288,9 +299,15 @@ public actor WirelessConversation {
         }
         let dates = ISO8601DateFormatter()
         var records: [WirelessBookRecord] = []
+        var bytes = 0
         for _ in 0..<count {
             let frame = try await nextFrame()
-            guard let book = try? decode(WirelessPayloads.BookIDResponse.self, from: frame) else { continue }
+            // Each message has its own limit; without this one the sum had none.
+            bytes += frame.payloadData.count
+            guard bytes <= WirelessLimits.maxListBytes else { throw WirelessFailure.listTooLong }
+            guard let book = try? decode(WirelessPayloads.BookIDResponse.self, from: frame),
+                book.lpath.utf8.count <= WirelessLimits.maxPathBytes
+            else { continue }
             records.append(
                 WirelessBookRecord(
                     priKey: book.priKey, lpath: book.lpath, uuid: book.uuid.flatMap(UUID.init(uuidString:)),
@@ -365,15 +382,30 @@ public actor WirelessConversation {
 
     private static func reason(in frame: Frame) -> String? {
         let object = try? JSONSerialization.jsonObject(with: frame.payloadData) as? [String: Any]
-        return (object?["message"] as? String).map { String($0.prefix(300)) }
+        return (object?["message"] as? String).map { clipped(String($0.prefix(300)), toBytes: 1200) }
     }
 
     /// The name goes into the sidebar: one line, not too long.
     private static func tamed(_ name: String?) -> String {
         let line = (name ?? "").split(whereSeparator: \.isNewline).joined(separator: " ")
             .trimmingCharacters(in: .whitespaces)
-        return line.isEmpty
-            ? WirelessPayloads.fallbackDeviceName : String(line.prefix(WirelessLimits.maxDeviceNameLength))
+        let short = clipped(
+            String(line.prefix(WirelessLimits.maxDeviceNameLength)), toBytes: WirelessLimits.maxDeviceNameBytes)
+        return short.isEmpty ? WirelessPayloads.fallbackDeviceName : short
+    }
+
+    /// By scalar rather than by character, because one character may be the
+    /// whole of what is too long.
+    private static func clipped(_ text: String, toBytes limit: Int) -> String {
+        guard text.utf8.count > limit else { return text }
+        var result = String.UnicodeScalarView()
+        var bytes = 0
+        for scalar in text.unicodeScalars {
+            bytes += UTF8.width(scalar)
+            if bytes > limit { break }
+            result.append(scalar)
+        }
+        return String(result)
     }
 
     // MARK: Bytes and turns
@@ -404,8 +436,11 @@ public actor WirelessConversation {
         }
     }
 
-    /// Runs one exchange with the stream to itself, in the order asked.
-    private func exclusively<T: Sendable>(_ exchange: () async throws -> T) async throws -> T {
+    /// Runs one exchange with the stream to itself, in the order asked. With a
+    /// `limit`, the whole of it has to be over by then, not only each answer.
+    private func exclusively<T: Sendable>(
+        within limit: Duration? = nil, _ exchange: () async throws -> T
+    ) async throws -> T {
         if isBusy {
             await withCheckedContinuation { queue.append($0) }
         } else {
@@ -417,10 +452,19 @@ public actor WirelessConversation {
             if queue.isEmpty { isBusy = false } else { queue.removeFirst().resume() }
         }
         guard !isClosed else { throw WirelessFailure.closed }
+        let end = limit.map { ContinuousClock.now + $0 }
+        let watchdog = limit.map { limit in
+            Task { [transport] in
+                try await Task.sleep(for: limit)
+                transport.close()
+            }
+        }
+        defer { watchdog?.cancel() }
         do {
             return try await exchange()
         } catch {
             close()
+            if let end, ContinuousClock.now >= end { throw WirelessFailure.timedOut }
             throw error
         }
     }

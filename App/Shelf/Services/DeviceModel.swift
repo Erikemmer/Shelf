@@ -57,6 +57,8 @@ final class DeviceModel {
     /// What the delete confirmation will say, built in the core.
     private(set) var deleteConfirmation: DeviceDeletion.Confirmation?
     private(set) var deleteOutcome: DeviceDeletion.Outcome?
+    /// Over Wi-Fi this takes a moment, and the sheet has to say so.
+    private(set) var isDeleting = false
 
     /// Volumes the user vouched for by hand: path → profile id. Kept for the
     /// life of the session only — a card that is not a reader this time may be
@@ -69,8 +71,11 @@ final class DeviceModel {
     private(set) var wirelessAddressHint: String?
     /// The port could not be opened — Calibre listens on the same one.
     private(set) var isWirelessPortTaken = false
-    /// The name of a device that asks to be let in.
-    private(set) var waitingWirelessDevice: String?
+    /// The device that asks to be let in. The whole of it and not only its
+    /// name, so that the answer is about the one that was shown.
+    private(set) var waitingWirelessDevice: WirelessAdmission.Guest?
+    /// Several were refused, and nobody new is asked about any more.
+    private(set) var hasStoppedAskingWireless = false
 
     private static let wirelessEnabledKey = "wirelessServerEnabled"
     /// Whether Shelf listens for KOReader on the local network (TCP 9090 + UDP discovery).
@@ -114,15 +119,23 @@ final class DeviceModel {
 
     private func readWirelessState() {
         isWirelessPortTaken = wirelessServer.state == .failed
-        waitingWirelessDevice = wirelessServer.waitingGuest?.name
+        waitingWirelessDevice = wirelessServer.waitingGuest
+        hasStoppedAskingWireless = wirelessServer.hasStoppedAsking
         wirelessAddressHint =
             wirelessServer.state == .listening
             ? WirelessDeviceServer.localIPv4Address().map { "\($0):\(WirelessDiscovery.defaultTCPPort)" }
             : nil
     }
 
-    func allowWaitingWirelessDevice() { wirelessServer.allowGuest() }
-    func refuseWaitingWirelessDevice() { wirelessServer.refuseGuest() }
+    func allowWirelessDevice(_ guest: WirelessAdmission.Guest) { wirelessServer.allowGuest(guest) }
+    func refuseWirelessDevice(_ guest: WirelessAdmission.Guest) { wirelessServer.refuseGuest(guest) }
+
+    /// After the port could not be opened. Nothing tries again by itself.
+    func retryWireless() {
+        guard isWirelessEnabled else { return }
+        wirelessServer.start()
+        readWirelessState()
+    }
 
     func stop() {
         watcher.stop()
@@ -463,7 +476,9 @@ final class DeviceModel {
         if device.isWireless {
             let lpaths = confirmation.files.map(\.path)
             deleteConfirmation = nil
+            isDeleting = true
             Task {
+                defer { self.isDeleting = false }
                 do {
                     self.deleteOutcome = try await self.wirelessServer.deleteBooks(lpaths)
                 } catch {

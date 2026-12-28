@@ -39,7 +39,15 @@ public struct WirelessAdmission: Sendable {
         case unknown
     }
 
-    private var answers: [Guest: Standing] = [:]
+    /// Refusals are kept by address: a name costs nothing to make up, and a
+    /// new one used to bring the same question back at once.
+    private var allowed: Set<Guest> = []
+    private var refusedAddresses: Set<String> = []
+    private var refusals = 0
+
+    /// After this many, somebody is trying addresses too, and a window that
+    /// keeps asking cannot be used for anything else.
+    static let maxRefusals = 3
 
     public init() {}
 
@@ -52,7 +60,34 @@ public struct WirelessAdmission: Sendable {
         return isConnected ? .checkCurrentFirst : .greet
     }
 
-    public func standing(of guest: Guest) -> Standing { answers[guest] ?? .unknown }
-    public mutating func allow(_ guest: Guest) { answers[guest] = .allowed }
-    public mutating func refuse(_ guest: Guest) { answers[guest] = .refused }
+    /// Nobody new is asked about until Wi-Fi is turned off and on again.
+    public var hasStoppedAsking: Bool { refusals >= Self.maxRefusals }
+
+    /// Whether a connection from there is worth a greeting. Its name is not
+    /// known yet, so an address with an allowed device on it is let through.
+    public func mayKnock(from address: String) -> Bool {
+        if allowed.contains(where: { $0.address == address }) { return true }
+        return !hasStoppedAsking && !refusedAddresses.contains(address)
+    }
+
+    public func standing(of guest: Guest) -> Standing {
+        if allowed.contains(guest) { return .allowed }
+        return hasStoppedAsking || refusedAddresses.contains(guest.address) ? .refused : .unknown
+    }
+
+    public mutating func allow(_ guest: Guest) { allowed.insert(guest) }
+
+    /// A yes to the question on the screen. `false`, and nobody allowed, when
+    /// another device has taken that one's place in the meantime.
+    public mutating func allow(_ asked: Guest, waiting: Guest?) -> Bool {
+        guard asked == waiting else { return false }
+        allow(asked)
+        return true
+    }
+
+    public mutating func refuse(_ guest: Guest) {
+        allowed.remove(guest)
+        refusedAddresses.insert(guest.address)
+        refusals += 1
+    }
 }

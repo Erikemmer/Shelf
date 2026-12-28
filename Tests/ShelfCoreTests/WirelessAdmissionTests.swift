@@ -42,6 +42,54 @@ struct WirelessAdmissionTests {
         admission.refuse(stranger)
         #expect(admission.standing(of: stranger) == .refused)
     }
+
+    @Test("another name does not bring a refused device back")
+    func refusedByAddress() {
+        var admission = WirelessAdmission()
+        let mine = WirelessAdmission.Guest(name: "Mine", address: "10.0.0.9")
+        admission.allow(mine)
+        admission.refuse(.init(name: "Kindle", address: "10.0.0.9"))
+        #expect(admission.standing(of: .init(name: "KOReader", address: "10.0.0.9")) == .refused)
+        #expect(admission.standing(of: mine) == .allowed, "one that was allowed stays allowed")
+        #expect(admission.standing(of: .init(name: "Kindle", address: "10.0.0.5")) == .unknown)
+    }
+
+    @Test("a refused address is not even greeted, unless a device there was allowed")
+    func knocking() {
+        var admission = WirelessAdmission()
+        admission.refuse(.init(name: "Kindle", address: "10.0.0.9"))
+        #expect(!admission.mayKnock(from: "10.0.0.9"))
+        #expect(admission.mayKnock(from: "10.0.0.5"))
+        admission.allow(.init(name: "Mine", address: "10.0.0.9"))
+        #expect(admission.mayKnock(from: "10.0.0.9"))
+    }
+
+    @Test("after three refusals nobody new is asked about, and that is said")
+    func stopsAsking() {
+        var admission = WirelessAdmission()
+        let mine = WirelessAdmission.Guest(name: "Mine", address: "10.0.0.2")
+        admission.allow(mine)
+        for last in 11...13 {
+            #expect(!admission.hasStoppedAsking)
+            admission.refuse(.init(name: "Kindle", address: "10.0.0.\(last)"))
+        }
+        #expect(admission.hasStoppedAsking)
+        #expect(admission.standing(of: .init(name: "Kindle", address: "10.0.0.99")) == .refused)
+        #expect(admission.standing(of: mine) == .allowed)
+    }
+
+    @Test("a yes for the device in the question does not let in the one that waits now")
+    func answerIsForTheQuestion() {
+        var admission = WirelessAdmission()
+        let asked = WirelessAdmission.Guest(name: "Kindle", address: "10.0.0.5")
+        let waiting = WirelessAdmission.Guest(name: "Kindle", address: "10.0.0.9")
+        let late = admission.allow(asked, waiting: waiting)
+        #expect(!late)
+        #expect(admission.standing(of: waiting) == .unknown)
+        let inTime = admission.allow(waiting, waiting: waiting)
+        #expect(inTime)
+        #expect(admission.standing(of: waiting) == .allowed)
+    }
 }
 
 @Suite("What a sync says it did")

@@ -22,6 +22,20 @@ struct DevicesSection: View {
                     .font(.caption2)
                     .foregroundStyle(Slate.textSecondary)
                     .padding(.horizontal, 12)
+                Button(Loc.string("Try Again")) { model.devices.retryWireless() }
+                    .buttonStyle(.link)
+                    .font(.caption2)
+                    .padding(.horizontal, 12)
+            }
+            if model.devices.hasStoppedAskingWireless {
+                Text(
+                    Loc.string(
+                        "Several devices were refused, so Shelf no longer asks about new ones. "
+                            + "Turn WLAN off and on again to change that.")
+                )
+                .font(.caption2)
+                .foregroundStyle(Slate.textSecondary)
+                .padding(.horizontal, 12)
             }
             ForEach(model.savedDevices) { saved in
                 savedDeviceRow(for: saved)

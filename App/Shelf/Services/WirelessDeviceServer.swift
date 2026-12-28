@@ -221,7 +221,11 @@ final class WirelessDeviceServer {
 
     // MARK: - Admission
 
+    /// Nobody new is asked about any more, see `WirelessAdmission`.
+    var hasStoppedAsking: Bool { admission.hasStoppedAsking }
+
     private func admit(_ connection: NWConnection) async {
+        guard admission.mayKnock(from: Self.address(of: connection)) else { return connection.cancel() }
         let answer = WirelessAdmission.answer(
             isConnected: conversation != nil, isTransferring: isTransferring, isGreetingAnother: isGreeting)
         guard answer != .refuse else { return connection.cancel() }
@@ -263,18 +267,23 @@ final class WirelessDeviceServer {
         onStateChanged?()
     }
 
-    func allowGuest() {
-        guard let guest = waitingGuest, let client = waitingClient else { return }
-        admission.allow(guest)
+    /// - Parameter guest: the one the question on the screen named.
+    func allowGuest(_ guest: WirelessAdmission.Guest) {
+        guard let client = waitingClient, admission.allow(guest, waiting: waitingGuest) else {
+            // Somebody else waits by now. Neither let in nor refused: it can
+            // connect again and will be asked about by its own name.
+            if waitingGuest != nil { disconnect() }
+            return
+        }
         connectedClient = client
         waitingGuest = nil
         waitingClient = nil
         onStateChanged?()
     }
 
-    func refuseGuest() {
-        if let guest = waitingGuest { admission.refuse(guest) }
-        disconnect()
+    func refuseGuest(_ guest: WirelessAdmission.Guest) {
+        admission.refuse(guest)
+        if waitingGuest != nil { disconnect() } else { onStateChanged?() }
     }
 
     /// Hangs up, on a waiting device and a connected one alike.

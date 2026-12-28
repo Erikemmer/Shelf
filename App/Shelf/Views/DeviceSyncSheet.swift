@@ -20,6 +20,7 @@ struct DeviceSyncSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             header
+            WirelessGuestQuestion()
             if let saved = savedDevice {
                 removeToggle(for: saved)
                 Divider()
