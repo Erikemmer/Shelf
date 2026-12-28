@@ -3,6 +3,18 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — `shelf-tool calibre-import` keeps a book's other formats · 28 December 2026
+
+- **Adding a file to a book that was already in the library took its other files
+  out of the index**, until the next rebuild. The files themselves were never
+  touched. `shelf-tool import` and the window already asked the index first; now
+  both commands of the tool use the same question.
+- **When the index cannot answer it, the window says so and imports nothing.** It
+  went on without a word and lost the other files from the index in the same way.
+
+Checked with a core test of that question. Not checked: a run over a real
+Calibre library.
+
 ## Fix — an import no longer keeps every cover in memory · 28 December 2026
 
 - **The plan holds where a cover is, not the cover.** Until now the pictures of

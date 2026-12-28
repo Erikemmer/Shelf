@@ -155,6 +155,7 @@ extension Commands {
         descriptor = try await ShelfRegistration.register(
             plan.shelfPaths, in: library, descriptor: descriptor, index: index)
 
+        let knownEntries = try await index.entriesGrown(by: plan)
         let runner = ImportRunner(makeHasher: PortableSHA256Hasher.factory)
         let copyStarted = Date()
         // The index is written *while* the run goes on, so a run that is cut off
@@ -168,7 +169,8 @@ extension Commands {
                     print("  copied \(progress.filesDone) / \(progress.filesTotal)")
                 }
             },
-            saveBatch: { try await index.save($0) })
+            saveBatch: { try await index.save($0) },
+            existingEntry: { knownEntries[$0] })
         print("copied and verified in \(ImportReport.duration(Date().timeIntervalSince(copyStarted)))")
         descriptor.nextBookNumber = outcome.nextBookNumber
         try library.write(descriptor)
