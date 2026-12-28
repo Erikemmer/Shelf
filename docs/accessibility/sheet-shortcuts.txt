@@ -1,6 +1,6 @@
 AXWindow [AXStandardWindow] title="library — Shelf"
   AXGroup [AXHostingView]
-    AXStaticText value="library" help="/Users/erikemmer/Library/Caches/Shelf/measure-library-7b/library"
+    AXStaticText value="library" help="~/Library/Caches/Shelf/measure-library-7b/library"
     AXRadioGroup desc="Show as" help="Covers (⌘1) or a table (⌘2)"
       AXRadioButton [AXSegment] value="1" desc="Grid"
       AXRadioButton [AXSegment] value="0" desc="Table"
@@ -206,7 +206,7 @@ AXWindow [AXStandardWindow] title="library — Shelf"
       AXButton desc="Close"
 AXWindow [AXStandardWindow] title="library — Shelf"
   AXGroup [AXHostingView]
-    AXStaticText value="library" help="/Users/erikemmer/Library/Caches/Shelf/measure-library-7b/library"
+    AXStaticText value="library" help="~/Library/Caches/Shelf/measure-library-7b/library"
     AXRadioGroup desc="Show as" help="Covers (⌘1) or a table (⌘2)"
       AXRadioButton [AXSegment] value="1" desc="Grid"
       AXRadioButton [AXSegment] value="0" desc="Table"

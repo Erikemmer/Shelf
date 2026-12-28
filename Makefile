@@ -66,6 +66,7 @@ lint-scripts: ## The part of lint that needs no swift-format: the script guards 
 	Scripts/test-current-shelf-app.sh
 	Scripts/check-screen-awake-guard.sh
 	Scripts/check-array-guard.sh
+	Scripts/check-private-paths.sh
 	Scripts/check-own-folder-guard.sh
 	Scripts/test-own-folder.sh
 	python3 Scripts/test_release_scripts.py

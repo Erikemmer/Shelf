@@ -32,9 +32,14 @@ func attribute(_ element: AXUIElement, _ name: String) -> Any? {
     return value
 }
 
+/// A dump is committed to a public repository, so whose Mac it was stays out.
+func withoutHome(_ text: String) -> String {
+    text.replacingOccurrences(of: FileManager.default.homeDirectoryForCurrentUser.path, with: "~")
+}
+
 func text(_ element: AXUIElement, _ name: String) -> String? {
     guard let value = attribute(element, name) else { return nil }
-    if let string = value as? String { return string.isEmpty ? nil : string }
+    if let string = value as? String { return string.isEmpty ? nil : withoutHome(string) }
     if let number = value as? NSNumber { return number.stringValue }
     return nil
 }

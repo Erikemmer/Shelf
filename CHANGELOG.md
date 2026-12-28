@@ -3,6 +3,12 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Docs — shorter notes, and `~` in the dumps · 28 December 2026
+
+The accessibility dumps say `~` for the home folder, and `ax-dump.swift` writes
+them that way from now on. `make lint` fails on a home folder in a tracked file.
+Some notes are shorter.
+
 ## Change — descriptions from Calibre are shown as text · 28 December 2026
 
 - Calibre keeps a description as HTML, and the inspector showed the tags. It
@@ -1340,7 +1346,7 @@ reasoning: ADR 0021's own addendum.
 
 ## Sprint 23, Teil C — a trial run against 20 real books, then the real library: planned, not written · 25 September 2026
 
-Trial library, 20 real book folders copied from `~/Bücher` (byte-verified,
+Trial library, 20 real book folders copied from the real library (byte-verified,
 source untouched): real clicks through the real app selected all 20,
 "Write into the Book File…" read 16 to write / 4 already the same / 0
 cannot be written, and writing for real — ticked, clicked, waited —
@@ -1383,9 +1389,9 @@ hit," and it shows none. The identical evidence answers Teil B3: no sign
 anywhere that the original import ever dropped a field a file actually
 carried, so B3 needs no fix either.
 
-**Found on the way: 15 files are DRM-protected, not the 1 believed** — 7
-AZW3 and 7 MOBI (Kindle EXTH 209), 1 EPUB (Adobe ADEPT,
-`META-INF/encryption.xml`). All 15 skipped and counted, never opened, the
+**Found on the way: more files are DRM-protected than believed** (Kindle
+EXTH 209, and Adobe ADEPT in `META-INF/encryption.xml`). All of them skipped
+and counted, never opened, the
 same as every DRM-protected file always is (CLAUDE.md); 268 KFX files
 skipped separately and unconditionally, per ADR 0011.
 

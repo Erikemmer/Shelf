@@ -19,7 +19,8 @@ Good to know before working on it:
 
 Open:
 
-1. **The pull requests marked as waiting for a decision** at the end of the stack.
+1. **Merging the stack.** Erik accepted the six proposals at its end, 65 to 70, on
+   28 December 2026. When it goes into `main` is his word too.
 2. **USB sync cannot replace a changed book**, as below.
 3. **Bringing a large file back from the Trash** still computes its checksum on
    the main thread.
@@ -196,7 +197,7 @@ files, and "Write into the Book File" now halts on the first failure,
 keeps a manifest, and can be stopped mid-run.
 
 **Teil C1–C3, a trial library of 20 real book folders copied from
-`~/Bücher`** (byte-verified against the source both ways, source
+the real library** (byte-verified against the source both ways, source
 untouched throughout): the real app, real clicks (`Scripts/click-at.swift`,
 never `AXPress`) selected all 20, opened "Write into the Book File…", and
 the sheet read exactly **16 books to write · 4 already the same · 0 cannot
@@ -220,14 +221,14 @@ before anything was ticked.** The backup is proven per `docs/RUNBOOK.md`
 §2: the index through SQLite's own `.backup`, `PRAGMA integrity_check` =
 `ok` at 366 books; all 366 `metadata.opf` copied; a 1 450-line manifest —
 matching Sprint 20–22's own file count exactly, so nothing about the
-library's shape has moved since. The real app opened `~/Bücher`, selected
+library's shape has moved since. The real app opened the real library, selected
 all 366 through the real Library menu (proven on the trial library first
 to survive the right-click that follows — an earlier attempt using a
 posted ⌘A keystroke did not, and silently planned only 1 book instead of
 the whole selection, caught before it mattered), and the plan came back:
 **292 books to write · 57 already the same · 17 cannot be written**. The
 17 refusals are all sound and none is a surprise: 10 have no EPUB at all,
-1 is DRM-protected (matching Teil A's own count), 3 fail `EPUBFileReplacement`'s
+some are DRM-protected (matching Teil A's own count), others fail `EPUBFileReplacement`'s
 own ZIP preflight (`mimetypeMustBeFirst` — a source file whose own
 structure is not valid to begin with, refused rather than risked), 2 name
 a `dc:creator` whose role is not "author" (an editor or a translator,
@@ -249,7 +250,7 @@ to become permanent in four real files. Per this session's own
 instruction for exactly this situation, the run stopped here: the sheet
 was cancelled, the app quit the human way, and a fresh manifest afterward
 matches the backup's own, byte for byte, 1 450 lines — nothing under
-`~/Bücher` was touched. Numbers, not titles, per `CLAUDE.md`; the report
+the real library was touched. Numbers, not titles, per `CLAUDE.md`; the report
 to Erik names the four books.
 
 **Not done this session:** the real write itself, and therefore Teil C5's
@@ -271,10 +272,9 @@ against their `metadata.opf`, found **0** fields anywhere a file carries a
 value Shelf's own sidecar lacks — description, tags, publisher, language,
 date, series alike. Teil B2 (the book file as a source) is not built, per
 the task's own gate; the same evidence answers B3 — no sign the original
-import ever dropped a field a file actually had. **Found on the way: 15
-files are DRM-protected, not the 1 previously believed** — 7 AZW3 + 7 MOBI
-(Kindle), 1 EPUB (Adobe ADEPT), all skipped and never opened, same as
-always.
+import ever dropped a field a file actually had. **Found on the way: more
+files are DRM-protected than previously believed**, all skipped and never
+opened, same as always.
 
 **A1**, both real Calibre libraries Sprint 16 ever imported from — one a
 plain local folder (read directly), one reachable only through the app's
@@ -296,14 +296,14 @@ before/`: index copy `PRAGMA integrity_check` = ok at 366 books, 366
 on disk — the state had moved past `sprint21-fillmissing-2026-09-25`'s own
 backup, so a new one was required, not reused). The current build
 (`ShelfBuildCommit` verified against `git rev-parse HEAD`) opened
-`~/Bücher`, chose the same cloud Calibre library through the app's own
+the real library, chose the same cloud Calibre library through the app's own
 Open panel — "Calibre library chosen — 311 book(s)" — and searched: the
 preview came back **genuinely empty**, "Nothing came back that the library
 did not already have," Google Books answering 429 again as it has every
 session since Sprint 6. **Teil C is closed here: the preview was empty, so
 an Apply would have changed nothing — no click of Erik's own was needed.**
 The sheet was cancelled, the app quit the human way, nothing under
-`~/Bücher` touched — a fresh manifest right after still matches
+the real library touched — a fresh manifest right after still matches
 `before/manifest.tsv`, 1450 lines, byte for byte.
 
 **Teil D (releasing 1.3.0) does not happen now, by Erik's own decision:
@@ -313,7 +313,7 @@ Sprint 19 through 22 — in one step. `make test && make app && make lint &&
 make smoke` are all green at this commit (969 tests; smoke: 5 windows,
 1 real, 0.0 % CPU after 5 s, 97 MB) — the welcome screen only, since smoke
 was run after the app this session launched had already quit, not against
-`~/Bücher` itself.
+the real library itself.
 
 ## Sprint 21 — Teil B1–B4 built, and Teil C run for real: 17 books gained a field · 25 September 2026
 
@@ -384,7 +384,7 @@ in RUNBOOK §2 name.
 
 **Checked before doing any of that, not assumed: the real library has not
 moved since Sprint 19's own pre-run backup.** A fresh, from-scratch SHA-256
-manifest of the live `~/Bücher` (same exclusions, computed independently
+manifest of the real library, live (same exclusions, computed independently
 rather than trusting either of Sprint 19's own manifests) diffs to nothing,
 sorted, against `sprint19-fillmissing-2026-09-25/manifest.tsv` — 1 450 lines,
 identical. The 366 OPFs in that same Sprint 19 folder are separately
@@ -407,7 +407,7 @@ than by trust.
 
 ## Sprint 20, Teil A — why 0, broken down by condition, and one real bug found · 25 September 2026
 
-**Erik's own `/Applications/Shelf.app` had `~/Bücher` open for this whole
+**Erik's own `/Applications/Shelf.app` had the real library open for this whole
 session** (`lsof`: `library.sqlite`/`-wal`/`-shm` held by pid 59239, started
 12:52:26, `1.2.0 (5)`). Per instruction, only Teil A and Teil C1 were
 attempted; Teil B (building the two new sources) and Teil C2–C4 (running
@@ -534,7 +534,7 @@ download of the published zip, byte-identical to the one signed.
 `/Applications/Shelf.app` was then updated the human way — its own
 Sparkle "Nach Updates suchen …", "Installieren", "Installieren und App
 neu starten" — and reads back `1.2.0 (5)`, `ShelfBuildCommit` matching
-the tagged commit exactly; `~/Bücher` opens from it with no prompt, 366
+the tagged commit exactly; the real library opens from it with no prompt, 366
 books, matching the index. Both the Dock and the About panel already
 show the new icon — the LaunchServices staleness Sprint 18 hit after a
 plain rebuild did not recur through a real Sparkle install. No Gatekeeper
@@ -630,10 +630,8 @@ count above: nothing moved from empty to filled, in either direction.
 **Not mounted under `/Volumes`** (checked once: only `music` and `home`
 SMB shares from the NAS are there). **The exact path Sprint 16's own
 import used is reachable by name but not by content**: `Import-
-Report.txt` names `~/Library/CloudStorage/SynologyDrive-Bedarfs-
-synchronisierung/Dokumente/09_Medien/Calibre - Backup/Calibre Library
-eBooks/metadata.db` as that import's real source, and the file is there
-(`ls -l`: 1 998 848 bytes) — but every attempt to read it, or anything
+Report.txt` names a cloud-synced folder as that import's real source, and the
+`metadata.db` is there — but every attempt to read it, or anything
 else under that folder, answered "Operation not permitted" (`cp`, `dd`,
 even `mdls`), consistent with a cloud-sync placeholder outside this
 session's TCC grant rather than a permissions problem `chmod` would fix.
@@ -641,9 +639,8 @@ Checked once, not retried, nothing mounted and no credentials asked for
 (`CLAUDE.md`). **Skip branch taken, as instructed.**
 
 Counted instead: `Import-Report.txt` records three batches — 40 new
-books from "Calibre library Digital Book Collection", 267 from "Calibre-
-Bibliothek Calibre Library eBooks" (this same NAS library), 65 from a
-plain folder, `/Users/erikemmer/eBook Bibliothek`, not Calibre at all —
+books from one Calibre library, 267 from a second (this same cloud
+library), 65 from a plain folder, not Calibre at all —
 40 + 267 + 65 = 372, matching the pre-Sprint-18 book count exactly. So
 **307 of the library's original 372 books came from a Calibre import.**
 No field records that origin on the book itself, and Sprint 18's merges
@@ -1073,7 +1070,7 @@ Datenmodell in `docs/DATA-MODEL.md`, die Entscheidungen in `docs/adr/`.
   Bestätigung, verifiziertem Umschreiben und dem Original im Papierkorb). Jede
   andere Änderung geht nur in `metadata.opf` und den Index. Calibre wird nur
   gelesen; DRM nie angefasst; auf Geräten nur nach Bestätigung mit Namensliste
-  gelöscht. Die echte Bibliothek `~/Bücher` nur anfassen, wenn die Aufgabe es
+  gelöscht. Die echte Bibliothek nur anfassen, wenn die Aufgabe es
   ausdrücklich sagt, und vorher mit Backup (`docs/RUNBOOK.md` §2).
 - **SlateKit gehört seit dem 22.09.2026 allein Shelf.** Änderungen direkt in
   `~/Documents/SlateKit`, Tag setzen, dann `exactVersion` in `project.yml`
