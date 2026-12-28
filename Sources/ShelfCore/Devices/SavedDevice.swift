@@ -93,7 +93,6 @@ public struct DeviceSyncPlan: Equatable, Sendable {
 
     public var newUploads: [Upload] { uploads.filter { !$0.isUpdate } }
     public var updateUploads: [Upload] { uploads.filter(\.isUpdate) }
-    public var totalUploadBytes: Int64 { uploads.reduce(0) { $0 + $1.operation.byteSize } }
     public var hasNothingToDo: Bool { uploads.isEmpty && removals.isEmpty }
     public var isUpToDate: Bool { hasNothingToDo && unchecked.isEmpty }
 

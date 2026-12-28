@@ -39,16 +39,3 @@ public struct InteractionWindow: Equatable, Sendable {
         return min(Self.quietPeriod, Self.quietPeriod - elapsed)
     }
 }
-
-/// What counts as working the window. Listed so the call sites can be found and
-/// so nobody has to guess whether a new gesture belongs in here.
-public enum InteractionSource: String, CaseIterable, Sendable {
-    /// Scrolling the cover grid or the table.
-    case scroll
-    /// Stepping through books, in particular a held arrow key.
-    case selection
-    /// Dragging the cover-size slider, or ⌘± .
-    case resize
-    /// Typing in the search field, which re-queries the index on every keystroke.
-    case search
-}

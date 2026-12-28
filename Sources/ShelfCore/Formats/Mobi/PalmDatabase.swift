@@ -33,7 +33,6 @@ struct PalmDatabase {
 
     enum Failure: Error, Equatable {
         case tooShort
-        case notAPalmDatabase
         /// The record table points outside the file. A truncated download,
         /// usually.
         case damaged(String)

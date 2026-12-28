@@ -32,17 +32,6 @@ public enum NameKind: String, CaseIterable, Sendable, Codable {
         }
     }
 
-    /// Whether a book can carry several of these at once. That is the whole
-    /// difference between the two halves of `replacing`: an author or a tag is
-    /// one of a list and can collide with a sibling after the replacement; a
-    /// series or a publisher is a single value and cannot.
-    public var isMultiValued: Bool {
-        switch self {
-        case .author, .tag: return true
-        case .series, .publisher: return false
-        }
-    }
-
     /// Every spelling of this kind a book carries.
     public func names(of book: Book) -> [String] {
         switch self {

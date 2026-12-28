@@ -133,12 +133,6 @@ struct LoadingTests {
         #expect(remaining <= InteractionWindow.quietPeriod)
     }
 
-    @Test("what counts as working the window is listed, not guessed at")
-    func interactionSources() {
-        #expect(InteractionSource.allCases.count == 4)
-        #expect(InteractionSource.allCases.map(\.rawValue).allSatisfy { !$0.isEmpty })
-    }
-
     // MARK: DecodeGate
 
     @Test("the gate never runs more than its limit at once")

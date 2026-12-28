@@ -281,12 +281,6 @@ final class DeviceModel {
 
     // MARK: Treating a volume as a device by hand
 
-    /// Volumes that are mounted and are not recognised as readers.
-    var unrecognisedVolumes: [MountedVolume] {
-        let known = Set(devices.map(\.id))
-        return DeviceWatcher.mountedVolumes().filter { !known.contains($0.url.path) }
-    }
-
     /// "Treat this volume as device…" — the way in when no marker matches
     /// (CONCEPT §8.1). It is remembered for this session and no longer.
     ///

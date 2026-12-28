@@ -80,10 +80,9 @@ final class LibArchive: @unchecked Sendable {
     private let readFree: ReadFree
     private let errorString: ErrorString?
 
-    /// libarchive's own return codes. Only the three that matter here.
+    /// The one of libarchive's own return codes that is asked for here.
     private enum Status {
         static let ok: Int32 = 0
-        static let endOfFile: Int32 = 1
     }
 
     /// How much of one entry will ever be read into memory.
@@ -145,7 +144,6 @@ final class LibArchive: @unchecked Sendable {
 
     enum Failure: Error {
         case cannotOpen(String)
-        case noRARSupport
     }
 
     /// The names of every entry in an archive, in the order it stores them.
