@@ -231,3 +231,12 @@ A field that is empty in Shelf and set in the file stays as the file has it. The
 sheet says "stays as it is", and it does not count as a change. Until now it was
 announced as one and never written, so every run moved another original to the
 Trash. Removing a value from a book's own file stays out of scope.
+
+## Addendum – 28 December 2026: only what changed is written
+
+1. **A field the file already has the same value for is not written at all.** It
+   used to be written again in Shelf's own form, so a new title also turned the
+   date `1813` into a full timestamp that nobody had been shown.
+2. **A changed author takes the sort form along.** `file-as` stayed as it was
+   until now, and some readers filed the book under the old name. The new one is
+   Shelf's rule (`AuthorSort`); a file without a sort form does not get one.

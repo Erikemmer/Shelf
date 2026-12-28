@@ -188,10 +188,11 @@ public enum EPUBWrite {
             let before = beforeRead.book
             let after = entry.book
 
-            let fields = EPUBOPFPatch.Fields(
+            var fields = EPUBOPFPatch.Fields(
                 title: after.title, authors: after.authors.isEmpty ? nil : after.authors,
                 language: after.language, publisher: after.publisher, published: after.published,
                 description: after.description)
+            Self.leaveOut(&fields, sameAs: before)
 
             // The cover Shelf would offer: `cover.<ext>` beside the book,
             // the same file `CoverFile` already treats as this book's
@@ -223,6 +224,22 @@ public enum EPUBWrite {
             return .failure(.coverIsNotAnImage)
         } catch {
             return .failure(.cannotPrepare(String(describing: error)))
+        }
+    }
+
+    /// Takes out every field the file already says, so that it keeps the file's
+    /// own spelling: "1813" is not to become a full date because the title was
+    /// changed. A date is the same when its day is, which is all the sheet shows.
+    private static func leaveOut(_ fields: inout EPUBOPFPatch.Fields, sameAs before: Book) {
+        if fields.title == before.title { fields.title = nil }
+        if fields.authors == before.authors { fields.authors = nil }
+        if fields.language == before.language { fields.language = nil }
+        if fields.publisher == before.publisher { fields.publisher = nil }
+        if fields.description == before.description { fields.description = nil }
+        if let new = fields.published, let old = before.published,
+            dateFormatter.string(from: new) == dateFormatter.string(from: old)
+        {
+            fields.published = nil
         }
     }
 

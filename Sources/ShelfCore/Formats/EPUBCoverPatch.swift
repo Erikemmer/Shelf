@@ -325,7 +325,7 @@ public enum EPUBCoverPatch {
     /// .attributes(inOpeningTag:)`'s own scan, kept as ranges instead of
     /// decoded strings, because this caller has to splice one value back in
     /// rather than only read it.
-    private static func attributeValueRanges(
+    static func attributeValueRanges(
         inTagSpanning span: Range<String.Index>, in text: String
     ) -> [String: Range<String.Index>] {
         var result: [String: Range<String.Index>] = [:]
