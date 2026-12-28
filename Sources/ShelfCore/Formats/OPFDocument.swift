@@ -243,28 +243,40 @@ public enum OPFDocument {
     /// merely looks like a cover. The last one is a guess, and it is the one
     /// that finds the cover in most books written before 2015.
     ///
-    /// Public since Sprint 11: `EPUBCoverPatch` asks this exact question
-    /// before writing, so a write replaces exactly what a read would have
-    /// shown as the cover, rather than a second opinion the two could
-    /// disagree on.
+    /// Only an image counts. Some books name the *page* that shows the cover,
+    /// and taking that at its word would save HTML as `cover.jpg`; the search
+    /// goes on instead.
     public static func coverPath(_ root: XMLTree.Element) -> String? {
-        let items = root.descendants(named: "item")
-
-        if let item = items.first(where: { ($0.attribute("properties") ?? "").contains("cover-image") }) {
-            return item.attribute("href")
-        }
-        if let id = root.descendants(named: "meta").first(where: { $0.attribute("name") == "cover" })?
-            .attribute("content"),
-            let item = items.first(where: { $0.attribute("id") == id })
-        {
-            return item.attribute("href")
-        }
-        return items.first { item in
+        if let declared = declaredCoverPath(root) { return declared }
+        return root.descendants(named: "item").first { item in
             let id = (item.attribute("id") ?? "").lowercased()
             let href = (item.attribute("href") ?? "").lowercased()
-            let isImage = (item.attribute("media-type") ?? "").hasPrefix("image/")
-            return isImage && (id.contains("cover") || href.contains("cover"))
+            return isImage(item) && (id.contains("cover") || href.contains("cover"))
         }?.attribute("href")
+    }
+
+    /// The first two of those ways: a cover the book itself names, never a
+    /// guess. This is the one a write may replace (`EPUBCoverPatch`) — a wrong
+    /// guess costs a reader a wrong picture, and a writer the picture itself.
+    public static func declaredCoverPath(_ root: XMLTree.Element) -> String? {
+        let images = root.descendants(named: "item").filter(isImage)
+        if let item = images.first(where: { ($0.attribute("properties") ?? "").contains("cover-image") }) {
+            return item.attribute("href")
+        }
+        for meta in root.descendants(named: "meta") where meta.attribute("name") == "cover" {
+            if let item = images.first(where: { $0.attribute("id") == meta.attribute("content") }) {
+                return item.attribute("href")
+            }
+        }
+        return nil
+    }
+
+    /// By the declared type; by the name only where a type is missing.
+    private static func isImage(_ item: XMLTree.Element) -> Bool {
+        let type = (item.attribute("media-type") ?? "").lowercased()
+        guard type.isEmpty else { return type.hasPrefix("image/") }
+        let name = (item.attribute("href") ?? "") as NSString
+        return EPUBMetadata.imageExtensions.contains(name.pathExtension.lowercased())
     }
 
     /// A value with no scheme is still often an ISBN – Calibre writes bare

@@ -149,13 +149,12 @@ public struct ZipReader: Sendable {
         Data(bytes[try payloadRange(of: entry)])
     }
 
-    /// Text of one entry, decoded as UTF-8 and – for the handful of older EPUBs
-    /// that are not – as Latin-1, which cannot fail. An OPF that reads as
-    /// mojibake still yields a title; one that fails to read yields nothing.
+    /// Text of one entry, for a caller that is going to write it again: in the
+    /// encoding it declares or not at all, and with a declaration that says
+    /// UTF-8 (`XMLText`). Reading alone goes through `data(at:)`, where the XML
+    /// parser sees to the encoding itself.
     public func text(at path: String) throws -> String {
-        let data = try data(at: path)
-        if let utf8 = String(data: data, encoding: .utf8) { return utf8 }
-        return String(decoding: data, as: UTF8.self)
+        try XMLText.decode(try data(at: path))
     }
 
     /// Where an entry's compressed bytes sit, read from its *local* header –

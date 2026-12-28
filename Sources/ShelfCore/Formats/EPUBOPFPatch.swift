@@ -63,7 +63,7 @@ public enum EPUBOPFPatch {
 
     /// What Shelf may change, and nothing more. `nil` means "leave this
     /// field exactly as the file has it".
-    public struct Fields: Sendable {
+    public struct Fields: Equatable, Sendable {
         public var title: String?
         /// Replaces existing author `dc:creator` elements' text, one for
         /// one, in document order. `nil` leaves authors untouched.

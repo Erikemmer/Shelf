@@ -89,6 +89,8 @@ public enum EPUBWrite {
         /// The hash of the file these bytes were built from. `run` writes only
         /// while the file still has it.
         let sourceSHA256: String
+        /// What `newContent` has to read back as before it replaces anything.
+        let expectation: EPUBFileReplacement.Expectation
 
         /// Whether writing this plan would actually change anything in the
         /// file. `false` when every field is either already the same as
@@ -119,6 +121,11 @@ public enum EPUBWrite {
         /// (`EPUBOPFPatch.Failure.authorCountMismatch`) — refused rather
         /// than guessed.
         case authorCountMismatch(existing: Int, new: Int)
+        /// The book's own description is in an encoding Shelf cannot be sure
+        /// of, and writing it back would garble what nobody touched.
+        case uncertainEncoding
+        /// What the file declares as its cover image is not an image.
+        case coverIsNotAnImage
         case cannotPrepare(String)
     }
 
@@ -211,10 +218,16 @@ public enum EPUBWrite {
                 changes: Self.changes(before: before, after: after, unwritten: opfPatched.unwritten),
                 unwritten: opfPatched.unwritten,
                 cover: CoverPlan(beforeBytes: beforeRead.cover, afterBytes: afterCoverBytes, changed: coverChanged),
-                newContent: newContent, sourceSHA256: FileDigest.sha256(of: data, makeHasher: makeHasher))
+                newContent: newContent, sourceSHA256: FileDigest.sha256(of: data, makeHasher: makeHasher),
+                expectation: EPUBFileReplacement.Expectation(
+                    fields: fields, unwritten: opfPatched.unwritten, cover: coverChanged ? afterCoverBytes : nil))
             return .success(plan)
         } catch EPUBOPFPatch.Failure.authorCountMismatch(let existing, let new) {
             return .failure(.authorCountMismatch(existing: existing, new: new))
+        } catch is XMLText.Failure {
+            return .failure(.uncertainEncoding)
+        } catch EPUBCoverPatch.Failure.coverIsNotAnImage {
+            return .failure(.coverIsNotAnImage)
         } catch {
             return .failure(.cannotPrepare(String(describing: error)))
         }
@@ -430,7 +443,8 @@ public enum EPUBWrite {
             do {
                 let commit = try await EPUBFileReplacement.commit(
                     plan.newContent, to: entry, fileName: plan.fileName, plannedFrom: plan.sourceSHA256,
-                    library: library, index: index, disposal: disposal, makeHasher: makeHasher)
+                    expecting: plan.expectation, library: library, index: index, disposal: disposal,
+                    makeHasher: makeHasher)
                 switch commit {
                 case .wrote(_, let beforeSHA256, let result):
                     let outcome = BookOutcome(

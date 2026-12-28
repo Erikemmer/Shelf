@@ -3,6 +3,26 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — writing into an EPUB changes only what was planned · 28 December 2026
+
+"Write into the Book File", ADR 0021, second addendum of today.
+
+- **The finished file is compared with the plan** before the original moves:
+  every field, the cover, and every other part unchanged. Before, a title, an
+  author and a cover of any kind were enough.
+- **Books not written in UTF-8 kept their umlauts only on reading.** Writing
+  damaged them. The package file is now read in the encoding it declares and
+  written as UTF-8; one Shelf cannot be sure of is refused.
+- **A page named as the cover is not taken for an image**, neither on import nor
+  on writing.
+- **A picture that only has "cover" in its name is no longer replaced.** The new
+  cover is added beside it. A book whose cover was found by name gets a second
+  picture this way, and a cover page of its own keeps showing the old one.
+
+Not checked: real books in older encodings; the tests build their own. Books
+already written before today are not looked at again; their originals went to the
+Trash.
+
 ## Fix — the original of an EPUB is never lost · 28 December 2026
 
 "Write into the Book File", ADR 0021 addendum of today.

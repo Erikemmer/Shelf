@@ -6,7 +6,8 @@ import Foundation
 ///
 /// Two cases, and the manifest itself decides which one applies:
 ///
-/// - **The manifest already names a cover.** Only that entry's *bytes* are
+/// - **The manifest already names a cover** (`OPFDocument.declaredCoverPath`,
+///   never the reader's guess by name). Only that entry's *bytes* are
 ///   replaced, at the path it already has. The href never moves — an EPUB 2
 ///   cover page is often its own XHTML file that embeds the image by that
 ///   exact href, and renaming the file out from under it would point that
@@ -26,6 +27,9 @@ public enum EPUBCoverPatch {
         case notAnOPF(String)
         case drmProtected
         case manifestNotFound
+        /// What the book declares as its cover image does not hold an image.
+        /// Overwriting it would destroy whatever it is.
+        case coverIsNotAnImage(String)
     }
 
     /// What `entries(patchingCover:in:)` did, beside the entries themselves —
@@ -39,13 +43,12 @@ public enum EPUBCoverPatch {
         /// own format differs from what the manifest declared — the one
         /// case where the manifest text changes on top of the image itself.
         public var mediaTypeCorrected: (from: String, to: String)?
-        /// `false` only in case a, when `coverData` is already, byte for
-        /// byte, what the manifest's own cover entry holds — nothing was
+        /// `false` only when `coverData` is already, byte for byte, the
+        /// cover a reader finds in this book, declared or not — nothing was
         /// touched, `entries` is `archive`'s own entries carried forward
         /// unchanged, and a caller must not call
         /// `EPUBArchiveWriter.archive(_:)` and write the result out
-        /// expecting anything to differ. Always `true` in case b: adding a
-        /// cover where none existed is always a change. This is the
+        /// expecting anything to differ. This is the
         /// foundation for "Nothing to write" in the window
         /// (`EPUBWrite.CoverPlan`, Sprint 11) — a cover write that would
         /// change nothing must never move a book's file to the Trash for
@@ -73,7 +76,18 @@ public enum EPUBCoverPatch {
 
         var entries = try EPUBArchiveWriter.entries(rewriting: archive)
 
-        guard let existingHref = OPFDocument.coverPath(root) else {
+        // Bit-identical to what the book already shows: nothing to touch,
+        // nothing to correct — `entries` is handed back exactly as
+        // `EPUBArchiveWriter.entries(rewriting:)` produced it, so a caller
+        // that skips writing when `changed` is `false` truly writes nothing.
+        let declared = OPFDocument.declaredCoverPath(root)
+        let shown = EPUBMetadata.readCoverImage(archive, opfPath: opfPath, coverPath: OPFDocument.coverPath(root)).0
+        if shown == coverData {
+            return Result(
+                entries: entries, replacedExisting: declared != nil, mediaTypeCorrected: nil, changed: false)
+        }
+
+        guard let existingHref = declared else {
             return try Self.addNewCover(coverData, root: root, opfPath: opfPath, opfText: opfText, entries: entries)
         }
 
@@ -82,17 +96,10 @@ public enum EPUBCoverPatch {
             throw Failure.notAnOPF("the manifest's own cover \(resolved) is not among the archive's entries")
         }
 
-        // Bit-identical to what is already there: nothing to touch, nothing
-        // to correct — `entries` is handed back exactly as
-        // `EPUBArchiveWriter.entries(rewriting:)` produced it, so a caller
-        // that skips writing when `changed` is `false` truly writes
-        // nothing. Unreadable existing bytes fall through to the ordinary
-        // replacement below rather than being treated as "unchanged" —
-        // silence here would be a write that silently never happens.
-        if let existingEntry = archive.entry(at: resolved), let existingBytes = try? archive.data(for: existingEntry),
-            existingBytes == coverData
-        {
-            return Result(entries: entries, replacedExisting: true, mediaTypeCorrected: nil, changed: false)
+        // The type is only what the manifest says. An empty entry holds nothing
+        // that could be lost.
+        if let existing = try? archive.data(at: resolved), !existing.isEmpty, !Self.looksLikeAnImage(existing) {
+            throw Failure.coverIsNotAnImage(resolved)
         }
         entries[coverIndex] = .raw(path: resolved, data: coverData)
 
@@ -154,10 +161,7 @@ public enum EPUBCoverPatch {
         newOPFText.insert(contentsOf: itemXML, at: manifestBody.upperBound)
 
         if form == .epub2 || form == .both {
-            guard let metadataBody = EPUBOPFPatch.rawOccurrences(of: "metadata", in: newOPFText).first?.bodyRange
-            else { throw Failure.manifestNotFound }
-            let metaXML = "    <meta name=\"cover\" content=\"\(OPFDocument.escapedAttribute(id))\"/>\n  "
-            newOPFText.insert(contentsOf: metaXML, at: metadataBody.upperBound)
+            try Self.nameCover(id, in: &newOPFText)
         }
 
         guard let opfIndex = entries.firstIndex(where: { $0.path == opfPath }) else {
@@ -168,6 +172,39 @@ public enum EPUBCoverPatch {
         newEntries.append(.raw(path: newPath, data: coverData))
 
         return Result(entries: newEntries, replacedExisting: false, mediaTypeCorrected: nil, changed: true)
+    }
+
+    /// Points the file's own `<meta name="cover">` at `id`, or adds one. An
+    /// existing one that led nowhere, or to a page, is changed rather than
+    /// joined by a second: a reader takes the first it finds.
+    private static func nameCover(_ id: String, in opfText: inout String) throws {
+        let value = OPFDocument.escapedAttribute(id)
+        if let content = Self.coverMetaContent(in: opfText) {
+            opfText.replaceSubrange(content, with: value)
+            return
+        }
+        guard let metadataBody = EPUBOPFPatch.rawOccurrences(of: "metadata", in: opfText).first?.bodyRange
+        else { throw Failure.manifestNotFound }
+        opfText.insert(contentsOf: "    <meta name=\"cover\" content=\"\(value)\"/>\n  ", at: metadataBody.upperBound)
+    }
+
+    private static func coverMetaContent(in text: String) -> Range<String.Index>? {
+        var cursor = text.startIndex
+        while let tagStart = EPUBOPFPatch.nextTagStart(named: "meta", in: text, from: cursor) {
+            guard let (tagEnd, _) = EPUBOPFPatch.endOfOpeningTag(startingAt: tagStart, in: text) else { break }
+            let ranges = Self.attributeValueRanges(inTagSpanning: tagStart..<tagEnd, in: text)
+            if let name = ranges["name"], text[name] == "cover", let content = ranges["content"] { return content }
+            cursor = tagEnd
+        }
+        return nil
+    }
+
+    /// A format `CoverFile` knows, or an SVG, which is text and has no
+    /// signature: its root element, and no page around it.
+    private static func looksLikeAnImage(_ data: Data) -> Bool {
+        if CoverFile.fileExtension(for: data) != nil { return true }
+        let head = String(decoding: data.prefix(2048), as: UTF8.self).lowercased()
+        return head.contains("<svg") && !head.contains("<html")
     }
 
     /// Every `id` attribute anywhere in the document — checked globally, not
