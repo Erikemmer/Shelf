@@ -3,6 +3,22 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — small points in the file formats · 28 December 2026
+
+- **Writing into an EPUB:** the file keeps its rights, its Finder tags and its
+  comments. A book that names a cover file it does not contain gets that file;
+  until now its title could not be written either. A signed book says before
+  writing that the signature will no longer hold.
+- **A PDF's protection is found on a rebuild** when the entry stands at the start
+  of the file and not at its end.
+- **A cover picture of more than 105 million pixels** is not decoded; the book
+  shows the placeholder.
+- **A cover that cannot be put back** after a failed replacement stays in its
+  hidden folder. It was deleted with it.
+
+Not checked: a real signed book, and the last point, which no test can bring
+about.
+
 ## Fix — different books are no longer taken for duplicates · 28 December 2026
 
 - **Two files with different valid ISBNs are two books**, also under one title.

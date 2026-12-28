@@ -92,6 +92,9 @@ public enum EPUBWrite {
         let sourceSHA256: String
         /// What the finished file has to read back as before it replaces anything.
         let expectation: EPUBFileReplacement.Expectation
+        /// The book carries a signature of its contents, which no longer holds
+        /// once anything in it is written. Said before, not found out later.
+        public let isSigned: Bool
 
         /// Whether writing this plan would actually change anything in the
         /// file. `false` when every field is either already the same as
@@ -205,8 +208,8 @@ public enum EPUBWrite {
                     beforeBytes: beforeRead.cover, afterBytes: afterCoverBytes, changed: prepared.coverChanged),
                 preparedAt: now, sourceSHA256: FileDigest.sha256(of: data, makeHasher: makeHasher),
                 expectation: EPUBFileReplacement.Expectation(
-                    fields: fields, unwritten: prepared.unwritten, cover: prepared.coverChanged ? afterCoverBytes : nil)
-            )
+                    fields: fields, unwritten: prepared.unwritten, cover: prepared.coverChanged ? afterCoverBytes : nil),
+                isSigned: archive.entry(at: "META-INF/signatures.xml") != nil)
             return .success(plan)
         } catch EPUBOPFPatch.Failure.authorCountMismatch(let existing, let new) {
             return .failure(.authorCountMismatch(existing: existing, new: new))

@@ -66,6 +66,18 @@ public enum CoverImageRule {
     /// photograph seen at a distance, which is what a cover in a grid is.
     public static let jpegQuality = 0.85
 
+    /// The most pixels a picture may have to be drawn as a cover at all. Three
+    /// times an A4 page scanned at 600 dpi; beyond it a small file can take
+    /// seconds and gigabytes to decode, for a picture a few hundred pixels wide.
+    public static let maxPixels = 105_000_000
+
+    /// Whether a picture of this size is decoded. A size nobody could read is
+    /// left to the decoder, which then has nothing to draw either.
+    public static func mayDraw(width: Int, height: Int) -> Bool {
+        guard width > 0, height > 0 else { return true }
+        return width <= maxPixels / height
+    }
+
     /// Whether these bytes may go beside the book as they are.
     public static func preparation(for facts: CoverImageFacts) -> CoverPreparation {
         // A size ImageIO could not read. Whatever the picture is, what lands

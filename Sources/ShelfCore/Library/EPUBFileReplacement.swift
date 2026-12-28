@@ -138,6 +138,18 @@ public enum EPUBFileReplacement {
         }
     }
 
+    /// The file's rights, and on a Mac its Finder tags, comments and access
+    /// list: they belong to the book and not to its bytes. As far as the volume
+    /// takes them — a book without its tag is no reason not to write it.
+    private static func carryAttributes(from original: URL, to new: URL) {
+        #if canImport(Darwin)
+            _ = copyfile(original.path, new.path, nil, copyfile_flags_t(COPYFILE_ACL | COPYFILE_XATTR))
+        #endif
+        let manager = FileManager.default
+        guard let rights = try? manager.attributesOfItem(atPath: original.path)[.posixPermissions] else { return }
+        try? manager.setAttributes([.posixPermissions: rights], ofItemAtPath: new.path)
+    }
+
     /// The volume's own display name, for the refusal to name — `folder`
     /// itself when the name cannot be read, which still says something
     /// rather than nothing.
@@ -207,6 +219,7 @@ public enum EPUBFileReplacement {
             try? FileManager.default.removeItem(at: part)
             throw Refusal.cannotWrite(error.localizedDescription)
         }
+        carryAttributes(from: url, to: part)
 
         do {
             try Self.verify(try ZipReader(url: part), against: original, expecting: expecting)

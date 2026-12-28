@@ -66,7 +66,9 @@ belongs.
   code: an encrypted PDF names `/Encrypt` in its trailer, and a cross-reference
   stream can hide that from a tail read. It errs towards "not protected", which
   is the smaller wrong — a missing badge beats a badge on a file that reads
-  perfectly well.
+  perfectly well. (Since 28 December 2026 it also reads the section `startxref`
+  points to, which is where a PDF prepared for the web or one with a
+  cross-reference stream keeps the entry.)
 * **No genuinely protected file has been read.** The fixtures announce
   protection; they are not encrypted. Whether a real ADEPT EPUB or a real Kindle
   purchase is detected has not been measured, and cannot be until Erik points at

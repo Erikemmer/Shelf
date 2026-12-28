@@ -40,6 +40,13 @@ enum CoverDecoder {
     /// needs, which is what makes 8 000 covers possible at all.
     static func decode(url: URL, pixels: Int) -> DecodedCover? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        // Read from the header, before a pixel is decoded.
+        let facts = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        guard
+            CoverImageRule.mayDraw(
+                width: facts?[kCGImagePropertyPixelWidth] as? Int ?? 0,
+                height: facts?[kCGImagePropertyPixelHeight] as? Int ?? 0)
+        else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceThumbnailMaxPixelSize: pixels,
