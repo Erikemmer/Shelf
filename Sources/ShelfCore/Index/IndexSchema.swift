@@ -74,6 +74,14 @@ enum IndexSchema {
             try database.execute(sql: "DELETE FROM search")
             try refillSearchTable(in: database)
         }
+
+        // A search row used to have a number of its own, so replacing one meant
+        // reading the table to find it. It has the book's number now
+        // (`LibraryIndex.writeSearchRow`), which only a refill can give it.
+        migrator.registerMigration("v6-search-row-is-the-book-number") { database in
+            try database.execute(sql: "DELETE FROM search")
+            try refillSearchTable(in: database)
+        }
         return migrator
     }()
 
@@ -279,8 +287,9 @@ enum IndexSchema {
     private static func refillSearchTable(in database: Database) throws {
         try database.execute(
             sql: """
-                INSERT INTO search (title, authors, series, tags, description, isbn, book_id)
-                SELECT replace(replace(b.title, 'ß', 'ss'), 'ẞ', 'SS'),
+                INSERT INTO search (rowid, title, authors, series, tags, description, isbn, book_id)
+                SELECT b.number,
+                       replace(replace(b.title, 'ß', 'ss'), 'ẞ', 'SS'),
                        COALESCE((SELECT group_concat(replace(replace(a.name, 'ß', 'ss'), 'ẞ', 'SS'), ' ') FROM book_authors ba
                                   JOIN authors a ON a.id = ba.author_id
                                  WHERE ba.book_id = b.id), ''),

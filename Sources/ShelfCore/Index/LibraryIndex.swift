@@ -98,12 +98,10 @@ public final class LibraryIndex: Sendable {
         url = library.indexURL
         do {
             try FileManager.default.createDirectory(at: library.privateFolder, withIntermediateDirectories: true)
-            var configuration = Configuration()
             // WAL is the default for a pool, and it is what makes a crash cost
             // nothing here: readers never block the writer, and a torn write
             // rolls back. The index being rebuildable is the second net.
-            configuration.foreignKeysEnabled = true
-            let onDisk = try DatabasePool(path: library.indexURL.path, configuration: configuration)
+            let onDisk = try DatabasePool(path: library.indexURL.path, configuration: Self.configuration())
             try Self.refuseDamage(in: onDisk)
             try IndexSchema.migrator.migrate(onDisk)
             pool = onDisk
@@ -114,6 +112,13 @@ public final class LibraryIndex: Sendable {
         } catch {
             throw Failure.cannotOpen(library.name, reason: "\(error)")
         }
+    }
+
+    private static func configuration() -> Configuration {
+        var configuration = Configuration()
+        configuration.foreignKeysEnabled = true
+        configuration.prepareDatabase { $0.add(function: SortKey.function) }
+        return configuration
     }
 
     /// Looks through the whole file once. SQLite opens a database whose first
@@ -133,9 +138,7 @@ public final class LibraryIndex: Sendable {
     public init(inMemory name: String = UUID().uuidString) throws {
         url = URL(fileURLWithPath: "/dev/null")
         do {
-            var configuration = Configuration()
-            configuration.foreignKeysEnabled = true
-            let queue = try DatabaseQueue(named: name, configuration: configuration)
+            let queue = try DatabaseQueue(named: name, configuration: Self.configuration())
             try IndexSchema.migrator.migrate(queue)
             pool = queue
         } catch {
@@ -184,7 +187,7 @@ public final class LibraryIndex: Sendable {
     public func delete(id: UUID) async throws {
         try await pool.write { database in
             let idString = id.uuidString
-            try database.execute(sql: "DELETE FROM search WHERE book_id = ?", arguments: [idString])
+            try Self.deleteSearchRow(of: idString, in: database)
             try database.execute(sql: "DELETE FROM books WHERE id = ?", arguments: [idString])
         }
     }
@@ -222,6 +225,8 @@ public final class LibraryIndex: Sendable {
 
         let seriesID = try book.series.map { try upsertSeries($0.name, in: database) }
         let number = try freeNumber(entry.number, for: id, in: database)
+        // Before the row is written: it is found by the number the book has now.
+        try deleteSearchRow(of: id, in: database)
         try database.execute(
             sql: """
                 INSERT INTO books
@@ -322,7 +327,7 @@ public final class LibraryIndex: Sendable {
                 arguments: [id, shelfID, position])
         }
 
-        try writeSearchRow(entry, in: database)
+        try writeSearchRow(entry, number: number, in: database)
     }
 
     /// `Fiction/Sci-Fi` → the id of the shelf at the end of it, walking the
@@ -357,23 +362,34 @@ public final class LibraryIndex: Sendable {
     /// Deleted and reinserted rather than updated: FTS5 has no useful UPDATE,
     /// and a stale search row is the kind of bug that only shows up as "I
     /// renamed it and search still finds the old name".
-    private static func writeSearchRow(_ entry: LibraryEntry, in database: Database) throws {
-        let id = entry.book.id.uuidString
-        try database.execute(sql: "DELETE FROM search WHERE book_id = ?", arguments: [id])
+    ///
+    /// Its row number is the book's number. A row found by `book_id` is found by
+    /// reading the whole table, once per book saved, and an import got slower
+    /// with every book. The number and not `books.rowid`, which SQLite is free
+    /// to hand out anew when it compacts the file.
+    private static func writeSearchRow(_ entry: LibraryEntry, number: Int, in database: Database) throws {
         try database.execute(
             sql: """
-                INSERT INTO search (title, authors, series, tags, description, isbn, book_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO search (rowid, title, authors, series, tags, description, isbn, book_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
             arguments: [
+                number,
                 IndexText.searchable(entry.book.title),
                 IndexText.searchable(entry.book.authors.joined(separator: " ")),
                 IndexText.searchable(entry.book.series?.name ?? ""),
                 IndexText.searchable(entry.book.tags.joined(separator: " ")),
                 IndexText.searchable(entry.book.description ?? ""),
                 Self.searchableISBNs(of: entry.book),
-                id,
+                entry.book.id.uuidString,
             ])
+    }
+
+    static let searchRowDeletion =
+        "DELETE FROM search WHERE rowid = (SELECT number FROM books WHERE id = ?)"
+
+    private static func deleteSearchRow(of id: String, in database: Database) throws {
+        try database.execute(sql: searchRowDeletion, arguments: [id])
     }
 
     /// The ISBN as the file spells it *and* normalised, so a search finds the
@@ -719,7 +735,7 @@ public final class LibraryIndex: Sendable {
             sql: """
                 SELECT t.name AS name, COUNT(*) AS count FROM book_tags bt
                 JOIN tags t ON t.id = bt.tag_id
-                GROUP BY t.id ORDER BY t.name COLLATE NOCASE
+                GROUP BY t.id ORDER BY sort_key(t.name)
                 """)
     }
 
@@ -728,7 +744,7 @@ public final class LibraryIndex: Sendable {
             sql: """
                 SELECT a.name AS name, COUNT(*) AS count FROM book_authors ba
                 JOIN authors a ON a.id = ba.author_id
-                GROUP BY a.id ORDER BY a.name_sort COLLATE NOCASE
+                GROUP BY a.id ORDER BY sort_key(a.name_sort)
                 """)
     }
 
@@ -737,7 +753,7 @@ public final class LibraryIndex: Sendable {
             sql: """
                 SELECT s.name AS name, COUNT(*) AS count FROM books b
                 JOIN series s ON s.id = b.series_id
-                GROUP BY s.id ORDER BY s.name_sort COLLATE NOCASE
+                GROUP BY s.id ORDER BY sort_key(s.name_sort)
                 """)
     }
 
@@ -753,7 +769,7 @@ public final class LibraryIndex: Sendable {
             sql: """
                 SELECT publisher AS name, COUNT(*) AS count FROM books
                 WHERE publisher IS NOT NULL AND TRIM(publisher) <> ''
-                GROUP BY publisher ORDER BY publisher COLLATE NOCASE
+                GROUP BY publisher ORDER BY sort_key(publisher)
                 """)
     }
 
@@ -1269,38 +1285,39 @@ public enum BookSort: String, CaseIterable, Sendable, Codable {
         }
     }
 
-    /// `COLLATE NOCASE` everywhere a person's eye reads the column: a library
-    /// that puts "Zola" before "adams" is a library nobody can scan.
+    /// `sort_key` (`SortKey`) everywhere a person's eye reads the column: a
+    /// library that puts "Zola" before "adams" or "Özdamar" is a library nobody
+    /// can scan.
     ///
     /// Every order ends in the title, so two books that tie are in a fixed
     /// order rather than in whatever order SQLite happened to read them — a
     /// grid that reshuffles its ties on every reload looks broken.
     func sqlOrder(ascending: Bool) -> String {
         let direction = ascending ? "ASC" : "DESC"
-        let byTitle = "b.title_sort COLLATE NOCASE \(direction)"
+        let byTitle = "sort_key(b.title_sort) \(direction)"
         switch self {
         case .title:
             return byTitle
         case .author:
             return """
-                (SELECT a.name_sort FROM book_authors ba JOIN authors a ON a.id = ba.author_id
-                 WHERE ba.book_id = b.id ORDER BY ba.position LIMIT 1) COLLATE NOCASE \(direction),
-                b.title_sort COLLATE NOCASE
+                sort_key((SELECT a.name_sort FROM book_authors ba JOIN authors a ON a.id = ba.author_id
+                 WHERE ba.book_id = b.id ORDER BY ba.position LIMIT 1)) \(direction),
+                sort_key(b.title_sort)
                 """
         case .series:
             // Books without a series go last whichever way round it is sorted.
             // A NULL sorts before everything in SQLite, so ascending would bury
             // every series behind the books that have none.
             return """
-                s.name_sort IS NULL, s.name_sort COLLATE NOCASE \(direction),
-                b.series_index \(direction), b.title_sort COLLATE NOCASE
+                s.name_sort IS NULL, sort_key(s.name_sort) \(direction),
+                b.series_index \(direction), sort_key(b.title_sort)
                 """
         case .rating:
-            return "b.rating \(direction), b.title_sort COLLATE NOCASE"
+            return "b.rating \(direction), sort_key(b.title_sort)"
         case .added:
-            return "b.added_at \(direction), b.title_sort COLLATE NOCASE"
+            return "b.added_at \(direction), sort_key(b.title_sort)"
         case .modified:
-            return "b.modified_at \(direction), b.title_sort COLLATE NOCASE"
+            return "b.modified_at \(direction), sort_key(b.title_sort)"
         case .tags:
             // The same string the table's Tags column draws: the tag names,
             // alphabetically, comma-separated. Alphabetically because that is
@@ -1315,10 +1332,10 @@ public enum BookSort: String, CaseIterable, Sendable, Codable {
                 (SELECT GROUP_CONCAT(name, ', ') FROM
                     (SELECT t.name AS name FROM book_tags bt JOIN tags t ON t.id = bt.tag_id
                      WHERE bt.book_id = b.id ORDER BY t.name)) IS NULL,
-                (SELECT GROUP_CONCAT(name, ', ') FROM
+                sort_key((SELECT GROUP_CONCAT(name, ', ') FROM
                     (SELECT t.name AS name FROM book_tags bt JOIN tags t ON t.id = bt.tag_id
-                     WHERE bt.book_id = b.id ORDER BY t.name)) COLLATE NOCASE \(direction),
-                b.title_sort COLLATE NOCASE
+                     WHERE bt.book_id = b.id ORDER BY t.name))) \(direction),
+                sort_key(b.title_sort)
                 """
         case .format:
             // "AZW3 · EPUB", the same string the Format column draws. The raw
@@ -1329,17 +1346,17 @@ public enum BookSort: String, CaseIterable, Sendable, Codable {
                 (SELECT GROUP_CONCAT(format, ' · ') FROM
                     (SELECT DISTINCT f.format AS format FROM formats f
                      WHERE f.book_id = b.id ORDER BY f.format)) COLLATE NOCASE \(direction),
-                b.title_sort COLLATE NOCASE
+                sort_key(b.title_sort)
                 """
         case .read:
-            return "b.is_read \(direction), b.title_sort COLLATE NOCASE"
+            return "b.is_read \(direction), sort_key(b.title_sort)"
         case .size:
             // Every file of the book together, which is what the Size column
             // shows. `COALESCE`, because a book whose files have all gone
             // missing has no rows to sum and would otherwise sort as NULL.
             return """
                 (SELECT COALESCE(SUM(f.byte_size), 0) FROM formats f WHERE f.book_id = b.id) \(direction),
-                b.title_sort COLLATE NOCASE
+                sort_key(b.title_sort)
                 """
         }
     }
