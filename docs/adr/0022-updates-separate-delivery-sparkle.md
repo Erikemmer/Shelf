@@ -27,7 +27,7 @@ Hardened-Runtime fix. What differs is called out below, each time it does.
 builds and the two appcast feeds — never source.** Shelf's own repository
 is unaffected: it was already public and stays exactly as public as before.
 Sparkle 2 is the update framework, added as an SPM dependency
-(`https://github.com/sparkle-project/Sparkle`, `from: 2.10.0`), in the app
+(`https://github.com/sparkle-project/Sparkle`, `exactVersion: 2.11.1`, at first `from: 2.10.0`), in the app
 target only — never in `ShelfCore`, which the Linux CI job already guards
 against anything AppKit- or platform-specific.
 

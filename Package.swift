@@ -17,7 +17,11 @@ let package = Package(
         // The only external dependency in the core (CONCEPT §5.2). Swift-6
         // ready, actively maintained, and it builds on Linux, which the
         // core-on-Linux CI job depends on.
-        .package(url: "https://github.com/groue/GRDB.swift", from: "7.0.0")
+        //
+        // One version, not "7 or later": `Package.resolved` is not in the
+        // repository, so a range let the CI, this Mac and a release each take
+        // whatever was newest that day. Raising it is a commit.
+        .package(url: "https://github.com/groue/GRDB.swift", exact: "7.12.0")
     ],
     targets: [
         .target(
@@ -53,7 +57,7 @@ let package = Package(
         ),
         // Command-line proof that the library, the EPUB reader and the importer
         // agree with the file system on real files, before there is any window
-        // to click. `make synthetic` and `make import-dry` use it.
+        // to click. `make synthetic` and `make proof` use it.
         .executableTarget(
             name: "shelf-tool",
             dependencies: ["ShelfCore", "ShelfFixtures"],

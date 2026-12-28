@@ -49,6 +49,10 @@ pin_app_language en
 . "$HERE/current-shelf-app.sh"
 require_awake_screen "$@"
 
+# This rearranges the shelves of the library it is given and there is no way back.
+. "$HERE/own-folder.sh"
+is_under_shelf_cache "$LIBRARY" || fail "'$LIBRARY' is not under ~/Library/Caches/Shelf – this script changes the library, so it only takes one made for it"
+
 PROBE=$(mktemp -t shelf-shot).png
 if ! screencapture -x "$PROBE" 2>/dev/null || [ ! -s "$PROBE" ]; then
     rm -f "$PROBE"

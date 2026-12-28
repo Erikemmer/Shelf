@@ -46,6 +46,10 @@ say() { echo "shelf-proof: $1"; }
 . "$HERE/current-shelf-app.sh"
 require_awake_screen "$@"
 
+# This makes shelves in the library it is given and there is no way back.
+. "$HERE/own-folder.sh"
+is_under_shelf_cache "$LIBRARY" || fail "'$LIBRARY' is not under ~/Library/Caches/Shelf – this script changes the library, so it only takes one made for it"
+
 [ -f "$INDEX" ] || fail "'$LIBRARY' holds no index – import a library there first"
 
 APP="${SHOT_APP:-}"

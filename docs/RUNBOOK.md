@@ -474,11 +474,14 @@ $ shelf-tool names <library> author
   14	Marek Voss
   13	Voss, Marek
   13	M. Voss
-$ shelf-tool merge <library> author "Marek Voss" "Voss, Marek" "M. Voss"
+$ shelf-tool merge <library> author "Marek Voss" "Voss, Marek" "M. Voss" --really
 plan: 26 books · 2 spellings · → “Marek Voss”
 Merge Authors: 26 books · 0 s
 no folder was moved — that is `organize`
 ```
+
+`--really` is asked for because the tool has no ⌘Z: without it, `shelf-tool`
+changes the metadata of a library only under `~/Library/Caches/Shelf`.
 
 **Shelf proposes nothing.** There is no "we found 12 probable duplicates":
 which spellings are one person is a decision, and
