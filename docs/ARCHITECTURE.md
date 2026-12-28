@@ -289,9 +289,20 @@ a key press (EditingKeyMonitor) or a finished field in the inspector
 ```
 
 Undo is registered *before* the write because once the file is written nobody
-can ask it what it used to say. Registering the inverse from inside the undo
-block is what gives redo for nothing: `UndoManager` records whatever is
-registered while undoing as the redo action. Measured from the key press to the
+can ask it what it used to say.
+
+**A step is bound to its library and looks the book up when it is used.** It
+keeps the change and the book's id, never the folder or the formats of that day
+(`UndoScope`, in the core). With another library open, or the book gone, it does
+nothing; opening, switching or closing a library drops the model's steps. Redo
+exists only for a step registered while `UndoManager` is still undoing, so
+`UndoSteps.record` registers the opposite itself and only the write is a `Task`.
+The writes run one after another (`PendingWrites`), because each one reads
+`metadata.opf` before it writes it. `MetadataEditor.apply` never makes a book's
+folder: a folder that is not there is an error. A sheet has no undo manager in
+its environment; it is handed the window's.
+
+Measured from the key press to the
 written file: 8 ms for a rating, 5 ms for a read status; and over 200 books
 changing title, tags and description at once, 2.2 ms median and 13.6 ms at
 worst, the search index included.

@@ -41,6 +41,14 @@ public enum FormatDisposal {
         /// The file's path relative to the library root, before it moved —
         /// where `restore` puts it back.
         public var relativePath: String
+
+        /// The same removal for a book whose folder has moved since, so an
+        /// undo after an organise puts the file beside the others.
+        public func movedAlong(to folder: String) -> Result {
+            var moved = self
+            moved.relativePath = "\(folder)/\(format.fileName)"
+            return moved
+        }
     }
 
     public enum Refusal: Error, Equatable, Sendable {

@@ -202,7 +202,9 @@ struct MetadataEditorTests {
 
     @Test("the index follows the file: rating, read status and search")
     func indexFollows() async throws {
-        let (_, entry, editor) = try libraryWithOneBook()
+        let (temporary, entry, editor) = try libraryWithOneBook()
+        // The folder goes when its owner does, and an edit needs it to be there.
+        defer { withExtendedLifetime(temporary) {} }
         let index = try LibraryIndex(inMemory: #function)
         try await index.save(entry)
 
@@ -278,21 +280,24 @@ struct MetadataEditorTests {
         let folderURL = temporary.url.appendingPathComponent(entry.folder)
         let before = try Data(contentsOf: folderURL.appendingPathComponent(OPFDocument.fileName))
 
-        // A file where the book's folder should be: the write cannot create the
-        // directory and cannot create its temporary file either. Simulated this
-        // way rather than with permissions, because a test that runs as root –
-        // as a CI container does – would sail straight through a chmod.
+        // A folder where the file should be: the last step, the rename, cannot
+        // happen. Simulated this way rather than with permissions, because a
+        // test that runs as root – as a CI container does – would sail straight
+        // through a chmod.
         let blocked = LibraryEntry(book: entry.book, number: 2, folder: "blocked")
-        try Data("in the way".utf8).write(to: temporary.url.appendingPathComponent("blocked"))
+        try FileManager.default.createDirectory(
+            at: temporary.url.appendingPathComponent("blocked/\(OPFDocument.fileName)"),
+            withIntermediateDirectories: true)
 
         let change = MetadataChange.make(from: entry.book) { $0.stars = 3 }
         await #expect(throws: OPFDocument.Failure.self) {
             try await editor.apply(change, to: blocked, in: index)
         }
 
-        // Nothing left in the library root but the two folders and the file
-        // that was put in the way – no `.part`, no temporary name.
+        // Nothing left but what was there and what was put in the way – no
+        // `.part`, no temporary name.
         #expect(temporary.names(in: "") == ["Le Guin, Ursula K.", "blocked"])
+        #expect(temporary.names(in: "blocked") == [OPFDocument.fileName])
         #expect(temporary.names(in: entry.folder) == [OPFDocument.fileName])
         #expect(try Data(contentsOf: folderURL.appendingPathComponent(OPFDocument.fileName)) == before)
     }

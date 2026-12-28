@@ -180,11 +180,29 @@ public struct MetadataEditor: Sendable {
         self.root = library.root
     }
 
+    /// Why a change could not be written.
+    public enum Failure: Error, Equatable, Sendable {
+        /// The book's folder is not where the entry says, named relative to the
+        /// library.
+        case folderMissing(String)
+    }
+
     /// Writes the change and updates the index. Returns the entry as it now is.
+    ///
+    /// **It never makes the folder.** A book's folder is there or the entry is
+    /// out of date – moved by an organise, on a disk that is gone, of another
+    /// library. A folder made here would hold a `metadata.opf` and no book, and
+    /// the index would point at it instead of at the book.
     @discardableResult
     public func apply(
         _ change: MetadataChange, to entry: LibraryEntry, in index: LibraryIndex
     ) async throws -> LibraryEntry {
+        var isFolder: ObjCBool = false
+        guard
+            FileManager.default.fileExists(atPath: folderURL(entry.folder).path, isDirectory: &isFolder),
+            isFolder.boolValue
+        else { throw Failure.folderMissing(entry.folder) }
+
         let merged = merged(change, in: entry.folder)
         try OPFDocument.write(
             merged.book, to: folderURL(entry.folder), unmappedMetas: merged.unmappedMetas)
