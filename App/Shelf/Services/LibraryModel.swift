@@ -1124,7 +1124,7 @@ final class LibraryModel {
         }
         let result = removed.movedAlong(to: entry.folder)
         do {
-            try FormatDisposal.restore(result, library: library, makeHasher: PortableSHA256Hasher.factory)
+            try FormatDisposal.restore(result, library: library, makeHasher: SHA256Hasher.factory)
         } catch let failure as FormatDisposal.RestoreFailure {
             formatDisposalMessage = (Loc.core(failure.message), failure.detail)
             return
@@ -1229,7 +1229,7 @@ final class LibraryModel {
         guard let library else { return }
         errorMessage = nil
         do {
-            try BookDisposal.restore(result, library: library, makeHasher: PortableSHA256Hasher.factory)
+            try BookDisposal.restore(result, library: library, makeHasher: SHA256Hasher.factory)
         } catch let failure as BookDisposal.RestoreFailure {
             errorMessage = [Loc.core(failure.message), failure.detail].compactMap { $0 }.joined(separator: " ")
             return
@@ -1349,23 +1349,24 @@ final class LibraryModel {
     /// survivors' metadata through `BookMergeMetadata`, group by group, so
     /// that a run cut off halfway leaves whole groups behind it.
     func runMerge(_ plan: BookMergePlan) {
-        guard let library, let index else { return }
+        guard let library, let index, !bookRun.isRunning else { return }
         mergePhase = .running(BookMergeRunner.Progress(done: 0, total: plan.groups.count, currentTitle: ""))
         let manifest = BookMergeManifest.read(in: library)
         let entriesByID = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
-        Task {
+        let metadata = BookMergeMetadata(library: library, index: index)
+        bookRun.start { report in
+            try await BookMergeRunner(makeHasher: SHA256Hasher.factory)
+                .run(
+                    .init(library: library, plan: plan, entries: entriesByID, manifest: manifest),
+                    progress: report,
+                    finished: { try await metadata.apply($0, entries: entriesByID) })
+        } progress: { [weak self] in
+            self?.mergePhase = .running($0)
+        } finish: { [weak self] result in
+            guard let self else { return }
+            endBookRun()
             do {
-                let onProgress: @Sendable (BookMergeRunner.Progress) -> Void = { [weak self] progress in
-                    Task { @MainActor in self?.mergePhase = .running(progress) }
-                }
-                let metadata = BookMergeMetadata(library: library, index: index)
-                let outcome = try await Task.detached(priority: .userInitiated) {
-                    try await BookMergeRunner(makeHasher: SHA256Hasher.factory)
-                        .run(
-                            .init(library: library, plan: plan, entries: entriesByID, manifest: manifest),
-                            progress: onProgress,
-                            finished: { try await metadata.apply($0, entries: entriesByID) })
-                }.value
+                let outcome = try result.get()
                 canUndoMerge = !outcome.manifest.isEmpty
                 let bookCount = outcome.groups.reduce(0) { $0 + 1 + $1.absorbedIDs.count }
                 mergePhase = .done(
@@ -1382,19 +1383,23 @@ final class LibraryModel {
     /// entry, every moved or discarded file, and out of the survivor's
     /// metadata what the merge brought. A group that fails stays undoable.
     func undoMerge() {
-        guard let library, let index else { return }
+        guard let library, let index, !bookRun.isRunning else { return }
         mergePhase = .running(BookMergeRunner.Progress(done: 0, total: 0, currentTitle: ""))
         let manifest = BookMergeManifest.read(in: library)
         let folders = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0.folder) })
-        Task {
+        let metadata = BookMergeMetadata(library: library, index: index)
+        bookRun.start { report in
+            try await BookMergeRunner(makeHasher: SHA256Hasher.factory)
+                .undo(
+                    manifest, in: library, folders: folders, progress: report,
+                    restored: { try await metadata.takeBack($0) })
+        } progress: { [weak self] in
+            self?.mergePhase = .running($0)
+        } finish: { [weak self] result in
+            guard let self else { return }
+            endBookRun()
             do {
-                let metadata = BookMergeMetadata(library: library, index: index)
-                let outcome = try await Task.detached(priority: .userInitiated) {
-                    try await BookMergeRunner(makeHasher: SHA256Hasher.factory)
-                        .undo(
-                            manifest, in: library, folders: folders,
-                            restored: { try await metadata.takeBack($0) })
-                }.value
+                let outcome = try result.get()
                 canUndoMerge = !outcome.manifest.isEmpty
                 mergePhase = nil
                 await reload()
@@ -2878,19 +2883,19 @@ final class LibraryModel {
 
     /// Moves the folders the preview named — and only those.
     func runOrganize(_ plan: OrganizePlan) {
-        guard let library else { return }
+        guard let library, !bookRun.isRunning else { return }
         organizePhase = .running(OrganizeRunner.Progress(done: 0, total: plan.moves.count, currentTitle: ""))
         let manifest = OrganizeManifest.read(in: library)
-        Task {
+        bookRun.start { report in
+            try await OrganizeRunner(makeHasher: SHA256Hasher.factory)
+                .run(.init(library: library, plan: plan, manifest: manifest), progress: report)
+        } progress: { [weak self] in
+            self?.organizePhase = .running($0)
+        } finish: { [weak self] result in
+            guard let self else { return }
+            endBookRun()
             do {
-                let onProgress: @Sendable (OrganizeRunner.Progress) -> Void = { [weak self] progress in
-                    Task { @MainActor in self?.organizePhase = .running(progress) }
-                }
-                let outcome = try await Task.detached(priority: .userInitiated) {
-                    try await OrganizeRunner(makeHasher: SHA256Hasher.factory)
-                        .run(.init(library: library, plan: plan, manifest: manifest), progress: onProgress)
-                }.value
-
+                let outcome = try result.get()
                 // The folder first, the index second — always.
                 await writeFolders(outcome.moved)
                 try? outcome.report.append(in: library)
@@ -2906,15 +2911,18 @@ final class LibraryModel {
 
     /// Puts every folder the manifest names back where it came from.
     func undoOrganize() {
-        guard let library else { return }
+        guard let library, !bookRun.isRunning else { return }
         organizePhase = .running(OrganizeRunner.Progress(done: 0, total: 0, currentTitle: ""))
         let manifest = OrganizeManifest.read(in: library)
-        Task {
+        bookRun.start { report in
+            try await OrganizeRunner(makeHasher: SHA256Hasher.factory).undo(manifest, in: library, progress: report)
+        } progress: { [weak self] in
+            self?.organizePhase = .running($0)
+        } finish: { [weak self] result in
+            guard let self else { return }
+            endBookRun()
             do {
-                let outcome = try await Task.detached(priority: .userInitiated) {
-                    try await OrganizeRunner(makeHasher: SHA256Hasher.factory)
-                        .undo(manifest, in: library)
-                }.value
+                let outcome = try result.get()
                 await writeFolders(outcome.moved)
                 try? outcome.report.append(in: library)
                 canUndoOrganize = !outcome.manifest.isEmpty
@@ -2998,23 +3006,24 @@ final class LibraryModel {
     }
 
     func runExport(_ plan: ExportPlan) {
-        guard let library, let destination = exportDestination else { return }
+        guard let library, let destination = exportDestination, !bookRun.isRunning else { return }
         exportPhase = .running(
             ExportRunner.Progress(
                 filesDone: 0, filesTotal: plan.toWrite.count, bytesDone: 0,
                 bytesTotal: plan.bytesToWrite, currentTitle: ""))
         let name = library.name
-        Task {
-            let onProgress: @Sendable (ExportRunner.Progress) -> Void = { [weak self] progress in
-                Task { @MainActor in self?.exportPhase = .running(progress) }
-            }
+        bookRun.start { report in
+            try await ExportRunner(makeHasher: SHA256Hasher.factory)
+                .run(
+                    .init(destination: destination, plan: plan, libraryName: name),
+                    manifest: ExportManifest.read(at: destination), progress: report)
+        } progress: { [weak self] in
+            self?.exportPhase = .running($0)
+        } finish: { [weak self] result in
+            guard let self else { return }
+            endBookRun()
             do {
-                let outcome = try await Task.detached(priority: .userInitiated) {
-                    try await ExportRunner(makeHasher: SHA256Hasher.factory)
-                        .run(
-                            .init(destination: destination, plan: plan, libraryName: name),
-                            manifest: ExportManifest.read(at: destination), progress: onProgress)
-                }.value
+                let outcome = try result.get()
                 exportPhase = .done(outcome.report)
             } catch ExportRunner.Failure.unsuitableDestination(let refusal) {
                 exportPhase = .refused(refusal)
@@ -3023,6 +3032,25 @@ final class LibraryModel {
                 show(error, doing: Loc.string("export the library"))
             }
         }
+    }
+
+    // MARK: Stopping a run between two books
+
+    /// The merge, organise, export or EPUB run in progress.
+    @ObservationIgnored let bookRun = BookRun()
+    /// "Stop" has been pressed and the book in hand is being finished.
+    private(set) var isStoppingBookRun = false
+    /// The run whose result is on screen was stopped, so the result says so.
+    private(set) var wasBookRunStopped = false
+
+    func stopBookRun() {
+        bookRun.stop()
+        isStoppingBookRun = bookRun.isStopping
+    }
+
+    private func endBookRun() {
+        wasBookRunStopped = bookRun.isStopping
+        isStoppingBookRun = false
     }
 
     // MARK: Writing into a book's own file (Sprint 10, Schritt E2)
@@ -3042,13 +3070,6 @@ final class LibraryModel {
     /// left over from an earlier run can never disable the button before
     /// it has anything to cancel.
     private(set) var epubWriteStopRequested = false
-    /// The detached task actually doing the writing — `EPUBWrite.run`'s
-    /// own default `isCancelled` reads `Task.isCancelled` on exactly this
-    /// task, so cancelling it here is what "Stop After This Book" means.
-    /// Never the outer `Task { … }` that awaits it: that one only reads
-    /// the result back onto the main actor and has nothing to stop.
-    private var epubWriteRunTask: Task<EPUBWrite.Report, Never>?
-
     /// Opens the sheet on a fresh plan for `entry` — the whole selection if
     /// `entry` is part of it and there is more than one book selected,
     /// otherwise just `entry` alone, the same "book or selection" rule
@@ -3075,23 +3096,20 @@ final class LibraryModel {
     /// own rule, never a `TaskGroup` here either. The plan handed in is the
     /// exact plan `beginEPUBWrite` showed; nothing is replanned first.
     func runEPUBWrite(_ plan: EPUBWrite.Plan) {
-        guard let library, let index else { return }
+        guard let library, let index, !bookRun.isRunning else { return }
         epubWritePhase = .running(EPUBWrite.Progress(done: 0, total: plan.books.count, currentTitle: ""))
         epubWriteStopRequested = false
         let ids = Set(plan.books.map(\.entryID))
         let entriesByID = Dictionary(uniqueKeysWithValues: entries.filter { ids.contains($0.id) }.map { ($0.id, $0) })
-        let onProgress: @Sendable (EPUBWrite.Progress) -> Void = { [weak self] progress in
-            Task { @MainActor in self?.epubWritePhase = .running(progress) }
-        }
-        let runTask = Task.detached(priority: .userInitiated) {
+        bookRun.start { report in
             await EPUBWrite.run(
                 plan.books, entries: entriesByID, library: library, index: index,
-                makeHasher: SHA256Hasher.factory, progress: onProgress)
-        }
-        epubWriteRunTask = runTask
-        Task {
-            let report = await runTask.value
-            epubWriteRunTask = nil
+                makeHasher: SHA256Hasher.factory, progress: report)
+        } progress: { [weak self] in
+            self?.epubWritePhase = .running($0)
+        } finish: { [weak self] result in
+            guard let self, let report = try? result.get() else { return }
+            endBookRun()
             epubWritePhase = .done(report)
             await reload()
         }
@@ -3102,7 +3120,7 @@ final class LibraryModel {
     /// book after it is left exactly as it was, reported as not attempted
     /// rather than silently missing.
     func stopEPUBWrite() {
-        epubWriteRunTask?.cancel()
+        stopBookRun()
         epubWriteStopRequested = true
     }
 

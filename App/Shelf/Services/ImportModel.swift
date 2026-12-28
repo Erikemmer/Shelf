@@ -87,6 +87,7 @@ final class ImportModel {
 
         let destination = library.root
         let cache = Self.calibreCacheDirectory
+        let onProgress = examiningProgress()
         // Detached: reading the database and hashing every file is the slow
         // part of a large library, and none of it belongs on the main actor.
         let outcome = await CancellableDetached.run {
@@ -94,7 +95,7 @@ final class ImportModel {
             do {
                 let calibre = try CalibreReader().read(folder: folder, cacheDirectory: cache)
                 let census = CalibreCensusTaker().take(of: calibre, destination: destination)
-                let read = CalibreImportSource(makeHasher: SHA256Hasher.factory).read(calibre)
+                let read = CalibreImportSource(makeHasher: SHA256Hasher.factory).read(calibre, progress: onProgress)
                 return .success((calibre, census, read.candidates))
             } catch {
                 return .failure(error)
@@ -151,7 +152,11 @@ final class ImportModel {
 
     private func performExamine(_ urls: [URL]) async {
         reset()
-        let files = Self.books(in: urls)
+        phase = .examining(done: 0, total: 0)
+        // Off the main actor: a folder can hold thousands of files, or lie on a
+        // drive that takes its time.
+        let files = await CancellableDetached.run { Self.books(in: urls) }
+        guard !Task.isCancelled else { return }
         sourceDescription = Self.describe(urls, fileCount: files.count)
 
         guard !files.isEmpty else {
@@ -165,13 +170,15 @@ final class ImportModel {
         }
 
         phase = .examining(done: 0, total: files.count)
+        let onProgress = examiningProgress()
         // Detached so reading several thousand files does not block the window.
         // `ImportCandidate` is `Sendable`, so the result crosses back cleanly.
         let read = await CancellableDetached.run { () -> [ImportCandidate] in
             var result: [ImportCandidate] = []
             result.reserveCapacity(files.count)
-            for url in files {
+            for (index, url) in files.enumerated() {
                 if Task.isCancelled { return result }
+                onProgress(index, files.count)
                 if let candidate = Self.candidate(for: url) { result.append(candidate) }
             }
             return result
@@ -181,6 +188,30 @@ final class ImportModel {
         candidates = read
         await buildPlan()
     }
+
+    /// Counts the files being read into the sheet, at most thirty times a second:
+    /// one task per file would keep the main actor busy with nothing else.
+    private func examiningProgress() -> @Sendable (Int, Int) -> Void {
+        let number = examinationNumber
+        let last = OSAllocatedUnfairLock(initialState: Date.distantPast)
+        return { [weak self] done, total in
+            let isDue = last.withLock { last -> Bool in
+                let now = Date()
+                guard now.timeIntervalSince(last) > 1.0 / 30 else { return false }
+                last = now
+                return true
+            }
+            guard isDue else { return }
+            Task { @MainActor in
+                guard let self, self.examinationNumber == number, case .examining = self.phase else { return }
+                self.phase = .examining(done: done, total: total)
+            }
+        }
+    }
+
+    /// Which reading the sheet is showing. Every `reset` starts a new one, so a
+    /// late count from a cancelled reading has nowhere to go.
+    @ObservationIgnored private var examinationNumber = 0
 
     /// Folders the last, killed run left behind that this one took back, and
     /// the ones it could not — both go into the report.
@@ -436,6 +467,7 @@ final class ImportModel {
     }
 
     func reset() {
+        examinationNumber += 1
         phase = .idle
         plan = .empty
         candidates = []
@@ -496,7 +528,7 @@ final class ImportModel {
 
     /// Every book file in what was chosen: the files themselves, and the
     /// contents of any folder, recursively.
-    private static func books(in urls: [URL]) -> [URL] {
+    nonisolated private static func books(in urls: [URL]) -> [URL] {
         var found: [URL] = []
         for url in urls {
             if url.hasDirectoryPath {

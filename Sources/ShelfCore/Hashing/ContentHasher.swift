@@ -57,7 +57,12 @@ public enum FileDigest {
         return hasher.finish()
     }
 
-    public static func sha256(of url: URL, makeHasher: HasherFactory) throws -> String {
+    /// - Parameter stopsWhenCancelled: false for a check in the middle of one
+    ///   book. "Stop" means after this book, and a digest that was broken off
+    ///   would read as a file that is not what it should be.
+    public static func sha256(
+        of url: URL, makeHasher: HasherFactory, stopsWhenCancelled: Bool = true
+    ) throws -> String {
         guard let handle = FileHandle(forReadingAtPath: url.path) else {
             throw Failure.cannotRead(url.lastPathComponent)
         }
@@ -65,7 +70,7 @@ public enum FileDigest {
         let hasher = makeHasher()
         var reachedEnd = false
         while !reachedEnd {
-            if Task.isCancelled { throw CancellationError() }
+            if stopsWhenCancelled, Task.isCancelled { throw CancellationError() }
             try withAutoreleasePool {
                 let chunk = try handle.read(upToCount: chunkSize) ?? Data()
                 if chunk.isEmpty {

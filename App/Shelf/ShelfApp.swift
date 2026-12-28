@@ -501,11 +501,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ///    method, entered fresh from `requestTermination()`'s own `Task`,
     ///    which has already returned — there is nothing left on the main
     ///    queue for this suspension to be queued behind.
-    /// 3. Finish the inspector field being typed in and wait for the edits that
+    /// 3. Stop a merge, organise, export or EPUB run after the book in hand and
+    ///    wait until that book is in the index, 30 s at most.
+    /// 4. Finish the inspector field being typed in and wait for the edits that
     ///    are still being written: milliseconds as a rule, and given up only
     ///    when no write has got anywhere for 15 s. After the import, because
     ///    the window can be typed in while that is waited for.
-    /// 4. Dismiss the sheet and ask `NSApp` to terminate, `.async` rather
+    /// 5. Dismiss the sheet and ask `NSApp` to terminate, `.async` rather
     ///    than directly: calling it synchronously and reentrantly, from a
     ///    block already running on `DispatchQueue.main` (this one), was
     ///    measurably what kept `applicationShouldTerminate(_:)` from being
@@ -537,6 +539,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             await model.waitForImportRunToFinishOrForceQuit()
             model.isWaitingToQuitForImport = false
             Self.terminationLogger.notice("the wait for the import's copy is over, quitting")
+        }
+        if await !model.bookRun.stopAndWait(atMost: .seconds(30)) {
+            Self.terminationLogger.error("a run did not end within 30 s, quitting without it")
         }
         if await !model.writeOutEdits() {
             Self.terminationLogger.error("an edit could not be written within 15 s, quitting without it")
@@ -588,7 +593,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         // Edits are written on the main actor, so this callback cannot wait for
         // them itself. It says no and starts the way out that can.
-        if !isTerminating, model?.hasUnwrittenEdits == true {
+        if !isTerminating, model?.hasUnwrittenEdits == true || model?.bookRun.isRunning == true {
             requestTermination()
             return .terminateCancel
         }

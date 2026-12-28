@@ -228,6 +228,29 @@ struct CalibreImportTests {
         }
     }
 
+    /// Closing the sheet has to end the reading as well: hashing a large library
+    /// in the background keeps a disk busy for nobody.
+    @Test("a cancelled reading stops after the file in hand")
+    func readingStops() async throws {
+        let root = try TemporaryFolder()
+        let folder = root.url.appending(path: "Calibre Library")
+        try SyntheticCalibreLibrary.write(to: folder, options: .init(count: 5, includeQuirks: false))
+        let fixture = try CalibreReader().read(folder: folder, cacheDirectory: try root.folder("cache"))
+        let total = fixture.books.reduce(0) { $0 + $1.files.count }
+        let source = CalibreImportSource(makeHasher: PortableSHA256Hasher.factory)
+
+        let read = await Task.detached {
+            source.read(fixture) { done, _ in
+                if done == 1 { withUnsafeCurrentTask { $0?.cancel() } }
+            }
+        }.value
+
+        #expect(total > 2)
+        #expect(read.candidates.count <= 1)
+        // The rest has not been looked at. It is not missing.
+        #expect(read.missingFiles.count <= 1)
+    }
+
     private func column(_ number: Int, _ label: String, _ name: String) -> CalibreCustomColumn {
         CalibreCustomColumn(number: number, label: label, name: name, kind: .text)
     }

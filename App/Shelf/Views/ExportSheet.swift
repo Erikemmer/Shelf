@@ -34,6 +34,7 @@ struct ExportSheet: View {
             case .running(let progress):
                 running(progress)
             case .done(let report):
+                StoppedRunNote()
                 finished(report)
             }
 
@@ -393,11 +394,15 @@ struct ExportSheet: View {
                 }
             }
             Spacer()
-            Button(isFinished ? Loc.string("Done") : Loc.string("Cancel")) {
-                model.exportPhase = nil
-                dismiss()
+            if case .running = model.exportPhase {
+                StopRunButton()
+            } else {
+                Button(isFinished ? Loc.string("Done") : Loc.string("Cancel")) {
+                    model.exportPhase = nil
+                    dismiss()
+                }
+                .keyboardShortcut(.cancelAction)
             }
-            .keyboardShortcut(.cancelAction)
             if case .ready(let plan) = model.exportPhase {
                 Button(Loc.string("Export")) { model.runExport(plan) }
                     .keyboardShortcut(.defaultAction)

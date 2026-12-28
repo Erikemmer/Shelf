@@ -352,7 +352,7 @@ public struct OrganizeRunner: Sendable {
             guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder),
                 !isFolder.boolValue
             else { continue }
-            result[name] = try FileDigest.sha256(of: url, makeHasher: makeHasher)
+            result[name] = try FileDigest.sha256(of: url, makeHasher: makeHasher, stopsWhenCancelled: false)
         }
         return result
     }

@@ -3,6 +3,23 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — "Cancel" stops the work, and reading shows how far it is · 28 December 2026
+
+- **Merging, organising and exporting can be stopped.** "Cancel" used to close
+  the dialogue while the work went on, and the dialogue came back with the next
+  update. "Stop" now ends the run after the book in hand and shows what is done.
+- **Quitting waits for that book**, 30 seconds at most.
+- **A stop no longer leaves a row behind the file**: the index is written for the
+  book in hand even when the run has just been stopped. This also concerned
+  "Stop After This Book" when writing into EPUBs.
+- **Reading files for an import counts along**, Calibre included, and cancelling
+  ends the reading. Folders are searched in the background.
+- Bringing a large file back from the Trash checks it with the system's fast
+  hash. It still happens on the main thread.
+
+Checked with core tests. Not checked: the dialogues by hand, and quitting during
+a run in the app.
+
 ## Fix — small things when asking the online services · 28 December 2026
 
 - **An answer that is not one is not kept.** A sign-in page used to stay the

@@ -51,8 +51,11 @@ public struct CalibreImportSource: Sendable {
         var done = 0
 
         for entry in library.books {
+            if Task.isCancelled { return result }
             let cover = coverData(for: entry, in: library.folder)
             for file in entry.files {
+                // Whoever closed the sheet no longer wants the answer.
+                if Task.isCancelled { return result }
                 done += 1
                 progress(done, total)
                 guard let format = file.format else {

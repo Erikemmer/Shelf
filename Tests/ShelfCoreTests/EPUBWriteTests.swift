@@ -444,6 +444,37 @@ struct EPUBWriteTests {
         #expect(bin.taken.count == 2)
     }
 
+    /// The book in hand is finished, and that includes its row: a digest in the
+    /// index that is not the file's makes the next look call it damaged.
+    @Test("a stop while a book is being written still writes its row")
+    func stopWhileWriting() async throws {
+        let folder = try TemporaryFolder()
+        let library = Library(root: try folder.folder("library"))
+        _ = try folder.write("library/A/One (1)/book.epub", data: Self.book(title: "Old", author: "Author"))
+        let index = try LibraryIndex(inMemory: "epub-write-stop-test")
+        let id = UUID()
+        let entry = LibraryEntry(
+            book: Book(id: id, title: "New", authors: ["Author"]), number: 1, folder: "A/One (1)",
+            formats: [BookFormat(bookID: id, format: .epub, fileName: "book.epub", byteSize: 1, sha256: "old")])
+        try await index.save(entry)
+        guard case .success(let plan) = EPUBWrite.plan(for: entry, library: library) else {
+            Issue.record("expected a plan")
+            return
+        }
+        let disposal = try Bin(in: folder.url).disposal
+
+        // Told to stop before the first byte is written: every checksum after
+        // that is read by a cancelled task.
+        let report = await Task.detached {
+            await EPUBWrite.run(
+                [plan], entries: [id: entry], library: library, index: index, disposal: disposal,
+                progress: { _ in withUnsafeCurrentTask { $0?.cancel() } })
+        }.value
+
+        #expect(report.succeeded == 1)
+        #expect(try await index.entry(id: id)?.formats.first?.sha256 != "old")
+    }
+
     @Test("run never touches a book with no real change — no Trash, no index update")
     func runLeavesANoChangeBookAlone() async throws {
         let folder = try TemporaryFolder()

@@ -9539,6 +9539,23 @@
         }
       }
     },
+    "Stopped. What is listed here is done, the rest is as it was.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Angehalten. Was hier steht, ist erledigt; der Rest ist unverändert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped. What is listed here is done, the rest is as it was."
+          }
+        }
+      }
+    },
     "Stop Treating This as a Device": {
       "extractionState": "manual",
       "localizations": {

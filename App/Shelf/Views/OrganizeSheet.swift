@@ -31,6 +31,7 @@ struct OrganizeSheet: View {
             case .running(let progress):
                 running(progress)
             case .done(let report):
+                StoppedRunNote()
                 finished(report)
             }
 
@@ -188,11 +189,15 @@ struct OrganizeSheet: View {
                 Button(Loc.string("Undo Organize")) { model.undoOrganize() }
             }
             Spacer()
-            Button(isFinished ? Loc.string("Done") : Loc.string("Cancel")) {
-                model.organizePhase = nil
-                dismiss()
+            if case .running = model.organizePhase {
+                StopRunButton()
+            } else {
+                Button(isFinished ? Loc.string("Done") : Loc.string("Cancel")) {
+                    model.organizePhase = nil
+                    dismiss()
+                }
+                .keyboardShortcut(.cancelAction)
             }
-            .keyboardShortcut(.cancelAction)
             if case .ready(let plan) = model.organizePhase, !plan.moves.isEmpty {
                 Button(Loc.count("Move %lld Folders", plan.moves.count)) {
                     model.runOrganize(plan)
