@@ -117,7 +117,9 @@ the default too, instead of closing the library.
 
 **More than one writer.** An import registers shelves and columns while the window
 is open. The window therefore changes its own part of the file as it is on the
-disk (`Library.update`), and does not write back the copy it holds.
+disk (`Library.update`), and does not write back the copy it holds. A step on the
+shelves, ⌘Z included, is made in the tree as the file has it (`ShelfEdit.carry`).
+A file that a newer Shelf has written meanwhile is left alone and reported.
 
 **A damaged file.** Every write first keeps the previous version as
 `library.json.bak`, unless that version cannot be read itself. Opening a damaged

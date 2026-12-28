@@ -81,7 +81,8 @@ extension IndexRebuilder {
     /// `library.json` is read again before it is written, because the window
     /// may have saved something in it — a device, a shelf changed back with ⌘Z —
     /// while the folders were being read. `descriptor` is how it was when the
-    /// walk began, and stands in when the file cannot be read.
+    /// walk began, and stands in when the file cannot be read. One from a newer
+    /// Shelf is an error.
     ///
     /// **On the caller's actor**, so that nothing of the caller's runs between
     /// that reading and that writing.
@@ -104,13 +105,13 @@ extension IndexRebuilder {
             return tree.shelves
         }
 
-        let before = (try? library.readDescriptor()) ?? descriptor
+        let before = try library.descriptor(orKnown: descriptor)
         var shelves = withLost(before.shelves)
         try await index.replaceAll(
             with: result.entries, shelves: shelves, customColumns: before.customColumns,
             authorSortOverrides: before.authorSortOverrides)
 
-        var stored = (try? library.readDescriptor()) ?? before
+        var stored = try library.descriptor(orKnown: before)
         // Changed once more while the index was being written.
         if stored.shelves != before.shelves { shelves = withLost(stored.shelves) }
         stored.shelves = shelves

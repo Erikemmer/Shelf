@@ -3,6 +3,24 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — what changes during an import or a rebuild · 28 December 2026
+
+- **⌘Z on a shelf no longer takes away the shelves an import has made since.**
+  Making, renaming, moving or deleting a shelf, and undoing it, changes only the
+  shelves it is about. When a deleted shelf comes back and the import has made
+  one of the same name, the two become one.
+- **A rebuild no longer fails because one file went away while it was reading.**
+  The file or folder is left out and named. A library that is gone as a whole, a
+  disk pulled out, is an error, and the index stays as it was; it could lose its
+  books before.
+- **A `library.json` from a newer Shelf is not written over.** With one library
+  on two Macs, an older Shelf that had it open could replace the newer file by
+  saving a sort order, or with a rebuild. It now says that Shelf needs an update.
+
+Red first with core tests. **Not checked:** the window's part, in the running
+app. **Known:** books imported onto a shelf that is then renamed back with ⌘Z
+keep the later name in their own file, so a rebuild makes that shelf again.
+
 ## Fix — `shelf-tool calibre-import` keeps a book's other formats · 28 December 2026
 
 - **Adding a file to a book that was already in the library took its other files

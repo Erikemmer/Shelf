@@ -341,6 +341,23 @@
         }
       }
     },
+    "%1$lld file(s) or folder(s) went away while the library was being read, and were left out: %2$@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld Datei(en) oder Ordner sind verschwunden, während die Bibliothek gelesen wurde, und wurden ausgelassen: %2$@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld file(s) or folder(s) went away while the library was being read, and were left out: %2$@."
+          }
+        }
+      }
+    },
     "%1$lld folder(s) are copies of a book that is in another folder, and are not shown: %2$@. Nothing was changed.": {
       "extractionState": "manual",
       "localizations": {

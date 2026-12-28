@@ -126,6 +126,7 @@ extension Commands {
         print("  folders with no readable book: \(result.unreadableFolders.count)")
         print("  books whose metadata came from the file rather than an OPF: \(result.withoutOPF.count)")
         for folder in result.unreadableFolders.prefix(10) { print("    \(folder)") }
+        for path in result.vanished { print("  gone while it was being read: \(path)") }
         for double in result.duplicateFolders {
             print("  left out, the same book as \(double.kept): \(double.folder)")
         }

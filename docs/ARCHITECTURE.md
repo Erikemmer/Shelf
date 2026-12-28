@@ -417,6 +417,8 @@ whose size and modification date are unchanged, so a rebuild is not a re-hash of
 the whole library. Folders that hold no readable book are *reported*, never
 removed, and so are folders with the UUID of a book that is in another folder:
 the folder the index already had stays the book's.
+A file or folder that goes away during the walk is left out and named; a library
+that is gone as a whole, a disk pulled out, is an error.
 This is the proof behind [ADR 0001](adr/0001-folder-is-the-truth.md) and
 it is what makes the index safe to treat as a cache.
 

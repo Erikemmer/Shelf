@@ -109,6 +109,66 @@ public enum ShelfEdit {
         return ShelfTree(tree.shelves.filter { !doomed.contains($0.id) })
     }
 
+    /// The step from `before` to `after`, made in the tree as it is `now`.
+    ///
+    /// `now` is what `library.json` says at this moment, and an import may have
+    /// put shelves there that neither side of the step has heard of: writing
+    /// `after` as it is, for ⌘Z or anything else, would take them away. Only the
+    /// shelves the step is about change. One it takes away stays while a shelf
+    /// it knows nothing of stands in it.
+    public static func carry(
+        from before: ShelfTree, to after: ShelfTree, into now: ShelfTree
+    ) -> ShelfTree {
+        let changed = after.shelves.filter { before.shelf($0.id) != $0 }
+        var shelves = now.shelves
+        for shelf in changed {
+            if let position = shelves.firstIndex(where: { $0.id == shelf.id }) {
+                shelves[position] = shelf
+            } else if before.shelf(shelf.id) == nil {
+                shelves.append(shelf)
+            }
+        }
+        let removed = Set(before.shelves.map(\.id)).subtracting(after.shelves.map(\.id))
+        let needed = parents(of: shelves.filter { !removed.contains($0.id) }, in: ShelfTree(shelves))
+        shelves.removeAll { removed.contains($0.id) && !needed.contains($0.id) }
+        return joiningTwins(of: Set(changed.map(\.id)), in: ShelfTree(shelves))
+    }
+
+    /// Every shelf that one of these stands in, at any depth.
+    private static func parents(of shelves: [Shelf], in tree: ShelfTree) -> Set<UUID> {
+        var found: Set<UUID> = []
+        for shelf in shelves {
+            var parent = shelf.parentID
+            while let id = parent, found.insert(id).inserted { parent = tree.shelf(id)?.parentID }
+        }
+        return found
+    }
+
+    /// Makes one shelf of two sisters with the same name, when a step has put
+    /// one of `ids` next to the other. A book stores its shelf as a path, and a
+    /// path that means two shelves finds only the first.
+    private static func joiningTwins(of ids: Set<UUID>, in tree: ShelfTree) -> ShelfTree {
+        var shelves = tree.shelves
+        var toCheck = Array(ids)
+        while let id = toCheck.popLast() {
+            guard let shelf = shelves.first(where: { $0.id == id }) else { continue }
+            let twins = shelves.filter {
+                $0.id != id && $0.parentID == shelf.parentID
+                    && $0.name.localizedCaseInsensitiveCompare(shelf.name) == .orderedSame
+            }
+            for twin in twins {
+                // Its shelves move over, and may have twins there in turn. The
+                // ones already there are looked at, so that they are what stays.
+                toCheck += shelves.filter { $0.parentID == id }.map(\.id)
+                for position in shelves.indices where shelves[position].parentID == twin.id {
+                    shelves[position].parentID = id
+                }
+                shelves.removeAll { $0.id == twin.id }
+            }
+        }
+        return ShelfTree(shelves)
+    }
+
     /// What a book's shelf paths become once `id` and its children are gone.
     ///
     /// Prefix-matched on whole segments, so removing `Fiction` takes

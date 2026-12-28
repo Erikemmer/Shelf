@@ -38,6 +38,10 @@ public struct IndexRebuilder: Sendable {
         /// `entries`: the index holds one row per UUID, so two would silently
         /// become whichever was written last.
         public var duplicateFolders: [DuplicateFolder] = []
+        /// Files, and whole folders, that were listed and gone when it was their
+        /// turn, moved to the Trash meanwhile. Left out rather than an error: a
+        /// rebuild of thousands of books must not fail over one of them.
+        public var vanished: [String] = []
 
         /// A folder left out, and the one that stands for the book.
         public struct DuplicateFolder: Equatable, Sendable {
@@ -114,14 +118,23 @@ public struct IndexRebuilder: Sendable {
                 progress(scanned, relative)
 
                 guard let found = try readFolder(bookFolder, relative: relative, knownDigests: knownDigests) else {
-                    result.unreadableFolders.append(relative)
+                    if manager.fileExists(atPath: bookFolder.path) {
+                        result.unreadableFolders.append(relative)
+                    } else {
+                        result.vanished.append(relative)
+                    }
                     continue
                 }
+                result.vanished += found.vanished
                 result.entries.append(found.entry)
                 if !found.hadOPF { result.withoutOPF.append(relative) }
                 result.shelfPathsSeen.formUnion(found.entry.book.shelves)
                 result.highestNumber = max(result.highestNumber, found.entry.number)
             }
+        }
+        // A disk that was pulled out is not a library whose books are gone.
+        guard manager.fileExists(atPath: library.root.path) else {
+            throw Library.Failure.cannotRead(library.name)
         }
         Self.settleDuplicates(in: &result, knownFolders: knownFolders)
         return result
@@ -155,7 +168,7 @@ public struct IndexRebuilder: Sendable {
     /// make of it, or the two would disagree about the same folder.
     public func readFolder(
         _ folder: URL, relative: String, knownDigests: [String: String] = [:]
-    ) throws -> (entry: LibraryEntry, hadOPF: Bool)? {
+    ) throws -> (entry: LibraryEntry, hadOPF: Bool, vanished: [String])? {
         let manager = FileManager.default
         // Before anything is concluded from what is here: a book whose EPUB is
         // missing because a write was cut off has it back, or a rebuild would
@@ -209,18 +222,28 @@ public struct IndexRebuilder: Sendable {
         }
 
         var formats: [BookFormat] = []
+        var vanished: [String] = []
         for (name, format) in bookFiles.sorted(by: { $0.0 < $1.0 }) {
             let url = folder.appendingPathComponent(name)
             guard let attributes = try? manager.attributesOfItem(atPath: url.path),
                 let byteSize = attributes[.size] as? Int64,
                 let modified = attributes[.modificationDate] as? Date
-            else { continue }
+            else {
+                if !manager.fileExists(atPath: url.path) { vanished.append("\(relative)/\(name)") }
+                continue
+            }
 
             // The digest is reused when the file has not changed. The key
             // carries size and date for exactly that reason: a file replaced
             // under the same name misses and is hashed again.
             let cacheKey = "\(relative)/\(name)|\(byteSize)|\(Int64(modified.timeIntervalSince1970))"
-            let digest = try knownDigests[cacheKey] ?? FileDigest.sha256(of: url, makeHasher: makeHasher)
+            let digest: String
+            do {
+                digest = try knownDigests[cacheKey] ?? FileDigest.sha256(of: url, makeHasher: makeHasher)
+            } catch is FileDigest.Failure where !manager.fileExists(atPath: url.path) {
+                vanished.append("\(relative)/\(name)")
+                continue
+            }
 
             formats.append(
                 BookFormat(
@@ -243,7 +266,7 @@ public struct IndexRebuilder: Sendable {
 
         return (
             LibraryEntry(book: book, number: number, folder: relative, formats: formats),
-            hadOPF
+            hadOPF, vanished
         )
     }
 
