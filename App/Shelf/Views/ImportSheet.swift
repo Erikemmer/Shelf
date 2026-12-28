@@ -138,8 +138,8 @@ struct ImportSheet: View {
                     SlateValueRow(
                         name: format.rawValue.uppercased(), value: "\(plan.count(of: format))")
                 }
-                SlateValueRow(name: Loc.string("To copy"), value: ByteCount.format(plan.totalBytes))
-                SlateValueRow(name: Loc.string("Room needed"), value: ByteCount.format(plan.requiredBytes))
+                SlateValueRow(name: Loc.string("To copy"), value: Loc.size(plan.totalBytes))
+                SlateValueRow(name: Loc.string("Room needed"), value: Loc.size(plan.requiredBytes))
             }
 
             if let census = importModel.calibreCensus { calibre(census) }
@@ -235,7 +235,7 @@ struct ImportSheet: View {
             Text(Summaries.line(for: report))
                 .font(.headline)
                 .foregroundStyle(report.everythingVerified ? Slate.affirm : Slate.deny)
-            SlateValueRow(name: Loc.string("Copied"), value: ByteCount.format(report.copiedBytes))
+            SlateValueRow(name: Loc.string("Copied"), value: Loc.size(report.copiedBytes))
             if !report.warnings.isEmpty {
                 SlateValueRow(name: Loc.string("Imported with something missing"), value: "\(report.warnings.count)")
             }

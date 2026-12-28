@@ -96,7 +96,7 @@ struct DeviceContentsSheet: View {
     /// says which one this is — a file matched by its name is a guess, and the
     /// delete confirmation shows the same word.
     private func detail(for file: DeviceFile, device: ConnectedDevice) -> String {
-        var parts = [ByteCount.format(file.byteSize)]
+        var parts = [Loc.size(file.byteSize)]
         if let match = file.matchedBy { parts.append(Loc.core(match.label)) }
         if device.profile.readBack == .kobo,
             let reading = model.devices.readingByDevice[device.id]?.book(at: file.path)

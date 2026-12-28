@@ -102,7 +102,7 @@ struct BookTableView: View {
             .customizationID(Column.read.rawValue)
 
             TableColumn(Loc.string("Size"), value: \.totalBytes) { entry in
-                Text(ByteCount.format(entry.totalBytes))
+                Text(Loc.size(entry.totalBytes))
                     .foregroundStyle(Slate.textSecondary)
                     .monospacedDigit()
             }

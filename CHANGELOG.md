@@ -3,6 +3,17 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — the question before deleting on a device is in German too · 28 December 2026
+
+- The question, the sentence below it and the result were English in a German
+  window.
+- File sizes in the inspector, the table, the import and the device's list follow
+  the language as well: "134,5 kB" and not "134.5 kB".
+
+A test now fails when the window draws one of these finished English texts.
+**Still English:** what Open Library and Google Books answered. The dialogues were
+not looked at by hand.
+
 ## Fix — a library that was open in 1.2.0 in between can still take new books · 28 December 2026
 
 - Shelf 1.2.0 opens an index from this version and gives its search rows numbers

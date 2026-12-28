@@ -43,10 +43,10 @@ struct DeleteFromDeviceSheet: View {
 
     @ViewBuilder
     private func asking(_ confirmation: DeviceDeletion.Confirmation) -> some View {
-        Text(confirmation.question)
+        Text(Summaries.question(for: confirmation))
             .font(.title3)
             .foregroundStyle(Slate.textPrimary)
-        Text(confirmation.explanation)
+        Text(Summaries.explanation(for: confirmation))
             .font(.caption)
             .foregroundStyle(Slate.textSecondary)
 
@@ -85,7 +85,7 @@ struct DeleteFromDeviceSheet: View {
     @ViewBuilder
     private func done(_ outcome: DeviceDeletion.Outcome) -> some View {
         Text(Loc.string("Deleted")).font(.title3).foregroundStyle(Slate.textPrimary)
-        Text(outcome.summary).font(.caption).foregroundStyle(Slate.textSecondary)
+        Text(Summaries.line(for: outcome)).font(.caption).foregroundStyle(Slate.textSecondary)
         if !outcome.failed.isEmpty {
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {

@@ -312,6 +312,20 @@ struct LocalisationTests {
         #expect(stray.isEmpty, "drawn without Loc: \(stray.joined(separator: " | "))")
     }
 
+    /// The core builds these whole, in English, for reports and `shelf-tool`.
+    /// A window that draws one is English there — the question before a
+    /// deletion was. `Summaries` and `Loc.size` are the window's own.
+    @Test("the window draws no sentence and no size the core has already put together")
+    func noFinishedEnglish() throws {
+        let finished = ["ByteCount.format(", "confirmation.question", "confirmation.explanation", "outcome.summary"]
+        var drawn: [String] = []
+        for file in try Self.swiftSources() {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            for call in finished where text.contains(call) { drawn.append("\(file.lastPathComponent): \(call)") }
+        }
+        #expect(drawn.isEmpty, "\(drawn.sorted())")
+    }
+
     /// Files that hold no window text at all: the log, the readers' own
     /// diagnostics (which go into `Import-Report.txt`, and reports are English
     /// on purpose), the caches and the small services that draw nothing.

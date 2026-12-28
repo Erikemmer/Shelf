@@ -4317,6 +4317,91 @@
         }
       }
     },
+    "Delete %1$@ from “%2$@”?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ von „%2$@“ löschen?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete %1$@ from “%2$@”?"
+          }
+        }
+      }
+    },
+    "Your library is not touched — the books stay in it, and can be sent again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre Bibliothek bleibt unberührt – die Bücher bleiben darin und können wieder gesendet werden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your library is not touched — the books stay in it, and can be sent again."
+          }
+        }
+      }
+    },
+    "%@ will be removed from the device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ werden vom Gerät entfernt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ will be removed from the device."
+          }
+        }
+      }
+    },
+    "Deleted from the device: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vom Gerät gelöscht: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted from the device: %@"
+          }
+        }
+      }
+    },
+    "Could not be removed: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht entfernt: %lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not be removed: %lld"
+          }
+        }
+      }
+    },
     "Description": {
       "extractionState": "manual",
       "localizations": {
@@ -14690,7 +14775,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mehrere Geräte wurden abgelehnt, deshalb fragt Shelf bei neuen nicht mehr nach. Schalte WLAN aus und wieder ein, um das zu ändern."
+            "value": "Mehrere Geräte wurden abgelehnt, deshalb fragt Shelf bei neuen nicht mehr nach. Schalten Sie WLAN aus und wieder ein, um das zu ändern."
           }
         },
         "en": {

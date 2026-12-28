@@ -77,6 +77,28 @@ enum Summaries {
         return joined(parts)
     }
 
+    // MARK: Deleting on a device
+
+    static func question(for confirmation: DeviceDeletion.Confirmation) -> String {
+        Loc.string(
+            "Delete %1$@ from “%2$@”?", Loc.count("%lld files", confirmation.files.count), confirmation.deviceName)
+    }
+
+    /// Over Wi-Fi no size is known, and "Zero KB" would be a wrong one.
+    static func explanation(for confirmation: DeviceDeletion.Confirmation) -> String {
+        let safe = Loc.string("Your library is not touched — the books stay in it, and can be sent again.")
+        guard confirmation.totalBytes > 0 else { return safe }
+        return Loc.string("%@ will be removed from the device.", Loc.size(confirmation.totalBytes)) + " " + safe
+    }
+
+    static func line(for outcome: DeviceDeletion.Outcome) -> String {
+        var parts = [Loc.string("Deleted from the device: %@", Loc.count("%lld files", outcome.deleted.count))]
+        if !outcome.failed.isEmpty {
+            parts.append(Loc.string("Could not be removed: %lld", outcome.failed.count))
+        }
+        return joined(parts)
+    }
+
     // MARK: Sending to a device
 
     static func line(for plan: TransferPlan) -> String {
