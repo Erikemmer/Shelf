@@ -374,6 +374,10 @@ Notes:
   than five triggers that have to stay in step. A book's search row is deleted
   and reinserted on every save, because FTS5 has no useful `UPDATE` and a stale
   search row shows up as "I renamed it and search still finds the old name".
+* **`formats.drm_examined`** says whether anybody looked for DRM in the file at
+  all, so "not looked at" is not shown as "free". Migration 4,
+  **`v4-drm-examined`**, adds it as true, and corrects it to false for KFX,
+  which was never examined.
 * **The device tables exist from migration 1** although Sprint 5 fills them, so
   a library already in use does not need migrating then.
 * **`last_seen_at`** records when the folder was last found as expected. A

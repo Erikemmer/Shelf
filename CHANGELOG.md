@@ -3,6 +3,16 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Docs — the README says what is true again · 28 December 2026
+
+- **Book files:** an EPUB can be changed, on command only (ADR 0021). The README
+  still said "never".
+- **Network:** besides ⌘E there are Fill Missing Fields, the update check and the
+  Wi-Fi listener, which is off until it is turned on. The README still said ⌘E was
+  the only one.
+- ADR 0004 says that sharing SlateKit ended, the data model has migration 4, and
+  the architecture and release pages were brought up to date.
+
 ## Chore — the proof tool asks first, and the CI checks more · 28 December 2026
 
 - **`shelf-tool` no longer changes just any library.** The proof commands that

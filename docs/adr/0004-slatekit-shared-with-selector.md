@@ -1,6 +1,11 @@
 # ADR 0004 – SlateKit is shared with Selector, through a tag
 
-Date: 2026-09-16 · Status: accepted
+Date: 2026-09-16 · Status: accepted; sharing ended on 22 September 2026
+
+**Addendum, 22 September 2026.** Selector has its own copy now, and SlateKit
+belongs to Shelf alone. The tag stays, and so does decision 1. Decision 2's "both
+apps" and the caution about the other app's look no longer apply
+(`CLAUDE.md`, "Working on SlateKit").
 
 ## Context
 

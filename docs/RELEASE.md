@@ -128,12 +128,13 @@ release: ── 5/7  zip ──
 release: Shelf-1.0.0.zip (5696 KB)
 ```
 
-The five entitlements above, read back out of this build, are unchanged.
+The entitlements read back out of this build were the first five above;
+`network.server` came with 1.3.0.
 **Universal** (`lipo -info`: `x86_64 arm64`), app bundle **13 MB** on disk,
 zip **5 832 984 bytes**. Steps 6 and 7 (notarise, staple) skipped and said so
 — no Developer ID certificate on this Mac (`docs/HANDOFF.md` §1).
 
-And with no certificate in the keychain, a real run stops at step 2 and says so:
+With no certificate in the keychain, a real run stops at step 2 and says so:
 
 ```
 release: ── 2/7  the signing identity ──

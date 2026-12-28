@@ -5,7 +5,7 @@
 ```
 ┌───────────────────────────────────────────────────────────────┐
 │  SlateKit (Swift package, separate repo, pinned to a tag)     │
-│  The look, shared with Selector: palette · sidebar rows ·     │
+│  The look, Shelf's own by now: palette · sidebar rows ·       │
 │  inspector blocks · grid cell · status bar · banner ·         │
 │  shortcut sheet · welcome scaffold. Knows nothing of books.   │
 ├───────────────────────────────────────────────────────────────┤
@@ -587,8 +587,9 @@ Sparkle owns every step after `SUFeedURL` — `UpdaterModel` only starts the
 controller, remembers the version a background check found
 (`didFindValidUpdate`), and answers `feedURLString(for:)`, `#if DEBUG` only.
 Nothing here ever touches the network directly the way `URLSessionTransport`
-does for online metadata; this is the one other place in the whole app a
-socket opens, and it is Sparkle's own, not Shelf's.
+does for online metadata; this socket is Sparkle's own, not Shelf's. The third
+and last place is the listener for a wireless reader, off until it is turned on
+(“Over Wi-Fi” above).
 
 **Ad hoc still installs, and Gatekeeper still says no.** Sparkle trusts its
 own EdDSA check, not Gatekeeper's quarantine mechanism — proved live in
