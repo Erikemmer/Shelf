@@ -26,6 +26,16 @@ struct EPUBWriteSafetyTests {
         </package>
         """
 
+    /// Foundation on Linux has no Windows code pages. A book in one is refused
+    /// there, which is safe; Shelf itself only ever runs on a Mac.
+    private static let olderEncodings: [(String, String.Encoding)] = {
+        var known: [(String, String.Encoding)] = [("ISO-8859-1", .isoLatin1), ("UTF-16", .utf16)]
+        #if canImport(Darwin)
+            known.append(("windows-1252", .windowsCP1252))
+        #endif
+        return known
+    }()
+
     private static func epub(opf: Data) throws -> Data {
         try EPUBArchiveWriter.archive([
             .raw(path: "mimetype", text: "application/epub+zip"),
@@ -37,10 +47,7 @@ struct EPUBWriteSafetyTests {
 
     @Test(
         "an older encoding is read as what it is, and written as UTF-8 that says so",
-        arguments: [
-            ("ISO-8859-1", String.Encoding.isoLatin1), ("windows-1252", String.Encoding.windowsCP1252),
-            ("UTF-16", String.Encoding.utf16),
-        ])
+        arguments: Self.olderEncodings)
     func olderEncodingSurvives(_ name: String, _ encoding: String.Encoding) throws {
         let opf = try #require(Self.umlauts.replacingOccurrences(of: "ENCODING", with: name).data(using: encoding))
         let archive = try ZipReader(data: try Self.epub(opf: opf))
