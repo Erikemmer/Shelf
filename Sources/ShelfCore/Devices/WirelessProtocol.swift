@@ -165,7 +165,9 @@ public enum WirelessDeviceMatching {
 
         return records.compactMap { record in
             let url = URL(fileURLWithPath: record.lpath)
-            let format = BookFileFormat.of(url) ?? .epub
+            // Not a book Shelf knows, exactly as in a listing over USB. Calling
+            // it an EPUB made it a target for one.
+            guard let format = BookFileFormat.of(url) else { return nil }
             var matchedBookID: UUID?
             var matchedBy: DeviceFile.Match?
 

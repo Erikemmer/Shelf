@@ -33,6 +33,9 @@ struct DeviceContentsSheet: View {
         .padding(20)
         .frame(width: 640)
         .background(Slate.windowBackground)
+        // Ticks belong to the device they were made on. File names are the same
+        // on every device, so they would fit the next one too.
+        .onChange(of: model.devices.selectedDevice?.identity) { chosen = [] }
     }
 
     @ViewBuilder

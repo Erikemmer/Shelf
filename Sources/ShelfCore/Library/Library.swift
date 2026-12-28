@@ -55,6 +55,13 @@ public struct Library: Equatable, Sendable {
         return FileManager.default.fileExists(atPath: candidate.descriptorURL.path)
     }
 
+    /// Whether this folder is somebody's library, Shelf's or Calibre's.
+    static func holdsBooks(_ url: URL) -> Bool {
+        isLibrary(url)
+            || FileManager.default.fileExists(
+                atPath: url.appendingPathComponent(CalibreReader.databaseName).path)
+    }
+
     /// Creates a library in an existing, ideally empty folder.
     ///
     /// Refuses a folder that already holds one: overwriting `library.json`

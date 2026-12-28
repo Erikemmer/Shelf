@@ -20,10 +20,13 @@ public struct MountedVolume: Equatable, Sendable {
     /// file of 4 GB, which is a thing to say *before* a transfer rather than
     /// after it fails.
     public var fileSystem: String?
+    /// The volume's own identifier, when the file system has one. Two cards of
+    /// one kind are mounted at the same path one after the other.
+    public var volumeID: String?
 
     public init(
         url: URL, name: String, freeBytes: Int64? = nil, totalBytes: Int64? = nil,
-        isRemovable: Bool = true, fileSystem: String? = nil
+        isRemovable: Bool = true, fileSystem: String? = nil, volumeID: String? = nil
     ) {
         self.url = url
         self.name = name
@@ -31,6 +34,7 @@ public struct MountedVolume: Equatable, Sendable {
         self.totalBytes = totalBytes
         self.isRemovable = isRemovable
         self.fileSystem = fileSystem
+        self.volumeID = volumeID
     }
 
     /// Whether files on this volume are limited to just under 4 GB.
@@ -68,6 +72,31 @@ public struct ConnectedDevice: Equatable, Sendable, Identifiable {
         self.volume = volume
         self.profile = profile
         self.wasChosenByHand = wasChosenByHand
+    }
+}
+
+/// Which device a question was asked about.
+///
+/// Carried by a finished plan and by the deletion question, because a device
+/// can go while the sheet is open and another one then takes its place in the
+/// list — or at its path. File names are the same on every device, so nothing
+/// further down would notice.
+public struct DeviceIdentity: Equatable, Sendable {
+    public let id: String
+    public let name: String
+    let volumeID: String?
+    /// Tells two cards apart where the file system has no identifier.
+    let totalBytes: Int64?
+
+    /// Exactly this device, or nothing. Never "the next best one".
+    public func device(among devices: [ConnectedDevice]) -> ConnectedDevice? {
+        devices.first { $0.identity == self }
+    }
+}
+
+extension ConnectedDevice {
+    public var identity: DeviceIdentity {
+        DeviceIdentity(id: id, name: name, volumeID: volume.volumeID, totalBytes: volume.totalBytes)
     }
 }
 
@@ -117,6 +146,13 @@ public enum DeviceDetection {
         ) { relative in
             existsExactly(relative, under: url)
         }
+    }
+
+    /// Whether a volume must not be called a reader by hand, because the open
+    /// library is on it or it is a library itself.
+    public static func isLibraryDisk(_ volume: URL, openLibrary: URL?) -> Bool {
+        if let openLibrary, ExportDestination.refusal(for: volume, libraryRoot: openLibrary) != nil { return true }
+        return ExportDestination.ancestors(of: volume).contains(where: Library.holdsBooks)
     }
 
     /// Whether a path exists on this volume **spelt exactly this way**.

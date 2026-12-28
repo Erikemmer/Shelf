@@ -48,6 +48,9 @@ final class DeviceModel {
     /// Which books the pending transfer is for. Kept because the sheet is
     /// opened before the plan exists.
     private(set) var pendingTitles: [String] = []
+    /// The device the send sheet is about. Not the selected one: that changes
+    /// by itself when a device goes.
+    private(set) var transferTarget: ConnectedDevice?
 
     var isSendSheetPresented = false
     var isDeleteSheetPresented = false
@@ -172,7 +175,6 @@ final class DeviceModel {
                         guard let bookID = file.bookID,
                             let entry = entriesByID[bookID],
                             let fmt = entry.formats.first(where: { $0.format == file.format })
-                                ?? entry.formats.first
                         else { continue }
                         manifest.record(
                             DeviceManifest.Entry(
@@ -221,6 +223,19 @@ final class DeviceModel {
 
     func device(id: String) -> ConnectedDevice? { devices.first { $0.id == id } }
 
+    /// Exactly the device something was asked about, looked at again now — or
+    /// nothing, and then nothing is written or deleted anywhere.
+    private func stillConnected(_ identity: DeviceIdentity?) -> ConnectedDevice? {
+        guard let device = identity?.device(among: devices) else { return nil }
+        if device.isWireless { return wirelessServer.connectedClient?.device.id == device.id ? device : nil }
+        let now = ConnectedDevice(volume: DeviceWatcher.volume(at: device.volume.url), profile: device.profile)
+        return now.identity == identity ? device : nil
+    }
+
+    private static func goneMessage(_ identity: DeviceIdentity?) -> String {
+        Loc.string("“%@” is no longer connected. Nothing was changed on any device.", identity?.name ?? "")
+    }
+
     func files(on device: ConnectedDevice) -> [DeviceFile] { filesByDevice[device.id] ?? [] }
 
     /// How a device describes itself in the sidebar: "12 books · 4.2 GB free".
@@ -253,10 +268,19 @@ final class DeviceModel {
 
     /// "Treat this volume as device…" — the way in when no marker matches
     /// (CONCEPT §8.1). It is remembered for this session and no longer.
-    func treat(_ volume: MountedVolume, as profileID: String, entries: [LibraryEntry]) {
+    ///
+    /// Not the disk a library is on: its books would be listed as the reader's,
+    /// and a sync would offer to delete them. Returns why not, for the window.
+    func treat(
+        _ volume: MountedVolume, as profileID: String, entries: [LibraryEntry], libraryRoot: URL?
+    ) -> String? {
+        if DeviceDetection.isLibraryDisk(volume.url, openLibrary: libraryRoot) {
+            return Loc.string("“%@” holds a library, so Shelf does not treat it as a device.", volume.name)
+        }
         manualAssignments[volume.url.path] = profileID
         selectedDeviceID = volume.url.path
         Task { await refresh(entries: entries) }
+        return nil
     }
 
     func forgetManualAssignment(for device: ConnectedDevice) {
@@ -272,6 +296,7 @@ final class DeviceModel {
         errorMessage = nil
         pendingTitles = entries.map(\.book.title)
         phase = .planning
+        transferTarget = device
         isSendSheetPresented = true
 
         let manifest: DeviceManifest
@@ -301,9 +326,14 @@ final class DeviceModel {
         phase = .ready(plan)
     }
 
-    /// Copies what the plan names, verifying every file on the device.
-    func runTransfer(to device: ConnectedDevice, entries: [LibraryEntry]) {
+    /// Copies what the plan names, onto the device it was made for, verifying
+    /// every file there.
+    func runTransfer(entries: [LibraryEntry]) {
         guard case .ready(let plan) = phase, !plan.isEmpty else { return }
+        guard let device = stillConnected(plan.device) else {
+            errorMessage = Self.goneMessage(plan.device)
+            return
+        }
         guard plan.fits(freeBytes: device.volume.freeBytes) else {
             errorMessage =
                 Loc.string(
@@ -402,13 +432,18 @@ final class DeviceModel {
         for entry in entries { titles[entry.id] = entry.book.title }
         deleteOutcome = nil
         deleteConfirmation = DeviceDeletion.Confirmation(
-            deviceName: device.name, files: files, titles: titles)
+            deviceName: device.name, files: files, titles: titles, device: device.identity)
         isDeleteSheetPresented = true
     }
 
     /// Only ever reached from the confirmation's own button.
-    func confirmDelete(on device: ConnectedDevice, entries: [LibraryEntry]) {
+    func confirmDelete(entries: [LibraryEntry]) {
         guard let confirmation = deleteConfirmation else { return }
+        guard let device = stillConnected(confirmation.device) else {
+            deleteOutcome = DeviceDeletion.Outcome(refusing: confirmation.files, because: .deviceGone)
+            deleteConfirmation = nil
+            return
+        }
         if device.isWireless {
             let lpaths = confirmation.files.map(\.path)
             deleteConfirmation = nil
@@ -507,11 +542,14 @@ final class DeviceModel {
 
     func runSync(
         plan: DeviceSyncPlan,
-        to device: ConnectedDevice,
         entries: [LibraryEntry],
         onCompleted: (([UUID: String], Set<UUID>) -> Void)? = nil
     ) {
         guard !syncPhase.isRunning, !phase.isRunning else { return }
+        guard let device = stillConnected(plan.device) else {
+            syncPhase = .failed(Self.goneMessage(plan.device))
+            return
+        }
 
         let uploadPlan = plan.transferPlan
         let removals = plan.removals

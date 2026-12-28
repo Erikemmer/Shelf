@@ -77,7 +77,7 @@ public enum DeviceContents {
         // again as a special case. The first version of this listed every file
         // on the device and then discarded all of them, and a test is where
         // that was found.
-        guard let walker = manager.enumerator(atPath: root.path) else { return [] }
+        guard !Library.holdsBooks(root), let walker = manager.enumerator(atPath: root.path) else { return [] }
 
         var found: [DeviceFile] = []
         while let relative = walker.nextObject() as? String {
@@ -90,6 +90,12 @@ public enum DeviceContents {
                 continue
             }
             let url = root.appendingPathComponent(relative)
+            // A library on the same card is somebody's originals and not what
+            // is on the reader. Listed, it could be ticked for deletion.
+            if walker.fileAttributes?[.type] as? FileAttributeType == .typeDirectory, Library.holdsBooks(url) {
+                walker.skipDescendants()
+                continue
+            }
             guard let format = BookFileFormat.of(url), device.profile.accepts(format) else { continue }
             let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
             found.append(
