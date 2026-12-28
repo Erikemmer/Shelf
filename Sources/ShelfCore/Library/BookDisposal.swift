@@ -25,7 +25,8 @@ public enum BookDisposal {
         /// `sha256` is what `restore` checks the Trash copy against.
         public var entry: LibraryEntry
         /// Where `FolderDisposal` itself says the folder landed. `nil` when
-        /// the disposal used cannot say (a test double, most often).
+        /// there was no folder any more, or when the disposal used cannot say
+        /// (a test double, most often).
         public var trashedAt: URL?
         /// The folder's path relative to the library root, before it moved.
         public var relativeFolder: String
@@ -45,11 +46,21 @@ public enum BookDisposal {
     }
 
     /// Moves a book's whole folder to the Trash.
+    ///
+    /// A folder somebody already deleted in the Finder is no reason to refuse:
+    /// the row is all that is left of that book. Unless the library itself is
+    /// out of reach, which looks the same from here and is only a drive that is
+    /// not connected.
     @discardableResult
     public static func remove(
         _ entry: LibraryEntry, library: Library, disposal: FolderDisposal = .trash
     ) throws -> Result {
+        // An empty path would name the library itself.
+        guard !entry.folder.isEmpty else { throw Refusal.cannotDispose(entry.book.title) }
         let folder = library.root.appendingPathComponent(entry.folder, isDirectory: true)
+        if !FileManager.default.fileExists(atPath: folder.path), Library.isLibrary(library.root) {
+            return Result(entry: entry, trashedAt: nil, relativeFolder: entry.folder)
+        }
         do {
             let trashedAt = try disposal.dispose(folder)
             return Result(entry: entry, trashedAt: trashedAt, relativeFolder: entry.folder)

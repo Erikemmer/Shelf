@@ -137,4 +137,47 @@ struct BookDisposalTests {
             try BookDisposal.restore(result, library: library, makeHasher: hasher())
         }
     }
+
+    /// Somebody deleted the folder in the Finder. The row is all that is left,
+    /// and this command is how a person asks for it to go.
+    @Test("a book whose folder is already gone can still be removed")
+    func missingFolder() throws {
+        let folder = try TemporaryFolder()
+        let (library, entry) = try oneFileBook(in: folder)
+        try FileManager.default.removeItem(at: library.root.appendingPathComponent(entry.folder))
+        let bin = try Bin(in: folder.url)
+
+        let result = try BookDisposal.remove(entry, library: library, disposal: bin.disposal)
+        #expect(result.trashedAt == nil)
+        #expect(bin.taken.isEmpty)
+    }
+
+    /// A drive that is not there looks the same as a deleted folder, and must
+    /// not empty the list.
+    @Test("nothing is removed while the library itself cannot be reached")
+    func missingLibrary() throws {
+        let folder = try TemporaryFolder()
+        let (library, entry) = try oneFileBook(in: folder)
+        try FileManager.default.removeItem(at: library.root)
+        let bin = try Bin(in: folder.url)
+
+        #expect(throws: BookDisposal.Refusal.self) {
+            try BookDisposal.remove(entry, library: library, disposal: bin.disposal)
+        }
+    }
+
+    @Test("an entry without a folder never stands for the whole library")
+    func emptyFolder() throws {
+        let folder = try TemporaryFolder()
+        let (library, original) = try oneFileBook(in: folder)
+        var entry = original
+        entry.folder = ""
+        let bin = try Bin(in: folder.url)
+
+        #expect(throws: BookDisposal.Refusal.self) {
+            try BookDisposal.remove(entry, library: library, disposal: bin.disposal)
+        }
+        #expect(bin.taken.isEmpty)
+        #expect(Library.isLibrary(library.root))
+    }
 }

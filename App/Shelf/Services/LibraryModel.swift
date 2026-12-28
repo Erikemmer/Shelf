@@ -1188,7 +1188,9 @@ final class LibraryModel {
         errorMessage = nil
         do {
             let result = try BookDisposal.remove(entry, library: library)
-            registerBookRemovalUndo(result, undoManager: undoManager)
+            // Without a folder nothing went to the Trash, and nothing can come
+            // back out of it.
+            if result.trashedAt != nil { registerBookRemovalUndo(result, undoManager: undoManager) }
             Task { await self.applyBookRemoval(result) }
         } catch let refusal as BookDisposal.Refusal {
             errorMessage = [Loc.core(refusal.message), refusal.detail].compactMap { $0 }.joined(separator: " ")

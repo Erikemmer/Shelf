@@ -378,6 +378,10 @@ Notes:
   all, so "not looked at" is not shown as "free". Migration 4,
   **`v4-drm-examined`**, adds it as true, and corrects it to false for KFX,
   which was never examined.
+* **Names are stored in one Unicode spelling** (NFC), and the search table holds
+  `ss` for `ß`. SQLite compares bytes, so two spellings of "Müller" were two
+  authors. Migration 5, **`v5-spellings`**, joins up existing rows and refills
+  the search table.
 * **The device tables exist from migration 1** although Sprint 5 fills them, so
   a library already in use does not need migrating then.
 * **`last_seen_at`** records when the folder was last found as expected. A

@@ -110,11 +110,27 @@ public struct Library: Equatable, Sendable {
     public func write(_ descriptor: LibraryDescriptor) throws {
         do {
             try FileManager.default.createDirectory(at: privateFolder, withIntermediateDirectories: true)
-            let data = try LibraryDescriptor.encoder.encode(descriptor)
+            let data = try keepingUnknownFields(LibraryDescriptor.encoder.encode(descriptor))
             try data.write(to: descriptorURL, options: .atomic)
         } catch {
             throw Failure.cannotWriteDescriptor(name)
         }
+    }
+
+    /// Carries over what a newer Shelf wrote and this one has no name for. A
+    /// new field does not always raise `schemaVersion`, and an older app on a
+    /// second Mac must not lose it by renaming a shelf.
+    private func keepingUnknownFields(_ encoded: Data) throws -> Data {
+        guard let old = try? Data(contentsOf: descriptorURL),
+            let onDisk = try? JSONSerialization.jsonObject(with: old) as? [String: Any]
+        else { return encoded }
+        let known = Set(LibraryDescriptor.CodingKeys.allCases.map(\.rawValue))
+        let unknown = onDisk.filter { !known.contains($0.key) }
+        guard !unknown.isEmpty,
+            let new = try JSONSerialization.jsonObject(with: encoded) as? [String: Any]
+        else { return encoded }
+        return try JSONSerialization.data(
+            withJSONObject: new.merging(unknown) { mine, _ in mine }, options: [.prettyPrinted, .sortedKeys])
     }
 
     // MARK: Warnings about where the library lives
@@ -213,6 +229,13 @@ public struct LibraryDescriptor: Codable, Equatable, Sendable {
         self.customColumns = customColumns
         self.authorSortOverrides = authorSortOverrides
         self.savedDevices = savedDevices
+    }
+
+    /// Listed so that `Library.write` can tell a field it does not know from one
+    /// that was left out on purpose.
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case schemaVersion, name, createdAt, nextBookNumber, shelves, view, customColumns
+        case authorSortOverrides, savedDevices
     }
 
     /// Decoded by hand so that a field added later can be missing.

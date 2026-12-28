@@ -3,6 +3,19 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — small things in the library and the search · 28 December 2026
+
+- **"Müller" is one author**, whichever way the ü is stored. Existing double rows
+  are joined up when the library is opened (index migration 5).
+- **"strasse" finds "Straße"**, and "fluß" finds "Fluss".
+- **A field in `library.json` that this version does not know is kept.** 1.2.0
+  does not do that yet: it drops the list of saved devices when it writes the
+  file.
+- **A book whose folder was deleted in the Finder can be removed.** Not while the
+  library itself cannot be reached.
+
+Checked with core tests. Not checked: the app by hand.
+
 ## Fix — limits on what a file from outside can do · 28 December 2026
 
 - **Unpacking ends where the announced size ends.** It used to be compared only

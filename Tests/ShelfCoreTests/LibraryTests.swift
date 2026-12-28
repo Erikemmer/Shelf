@@ -103,6 +103,28 @@ struct LibraryTests {
         ) { try Library.open(root) }
     }
 
+    /// The other half: a field added without raising the schema number. This
+    /// version cannot show it, and it must not lose it either.
+    @Test("a field this version does not know survives being written back")
+    func unknownFieldsSurvive() throws {
+        let folder = try TemporaryFolder()
+        let (library, _) = try Library.create(at: try folder.folder("Future"))
+        var raw = try #require(
+            try JSONSerialization.jsonObject(with: Data(contentsOf: library.descriptorURL)) as? [String: Any])
+        raw["readingGoals"] = ["2027": 40]
+        try JSONSerialization.data(withJSONObject: raw).write(to: library.descriptorURL)
+
+        var descriptor = try library.readDescriptor()
+        descriptor.name = "Renamed"
+        try library.write(descriptor)
+
+        let after = try #require(
+            try JSONSerialization.jsonObject(with: Data(contentsOf: library.descriptorURL)) as? [String: Any])
+        #expect(after["readingGoals"] as? [String: Int] == ["2027": 40])
+        #expect(after["name"] as? String == "Renamed")
+        #expect(try library.readDescriptor() == descriptor)
+    }
+
     @Test("a lost covers folder is recreated on open rather than failing")
     func coversFolderRecreated() throws {
         let folder = try TemporaryFolder()

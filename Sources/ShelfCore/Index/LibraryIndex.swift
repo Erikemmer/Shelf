@@ -334,7 +334,7 @@ public final class LibraryIndex: Sendable {
     /// tree answering the same question the same way.
     private static func shelfID(atPath path: String, in database: Database) throws -> String? {
         let names = path.components(separatedBy: ShelfTree.pathSeparator)
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .map { IndexText.name($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
             .filter { !$0.isEmpty }
         guard !names.isEmpty else { return nil }
         var parent: String?
@@ -366,11 +366,11 @@ public final class LibraryIndex: Sendable {
                 VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
             arguments: [
-                entry.book.title,
-                entry.book.authors.joined(separator: " "),
-                entry.book.series?.name ?? "",
-                entry.book.tags.joined(separator: " "),
-                entry.book.description ?? "",
+                IndexText.searchable(entry.book.title),
+                IndexText.searchable(entry.book.authors.joined(separator: " ")),
+                IndexText.searchable(entry.book.series?.name ?? ""),
+                IndexText.searchable(entry.book.tags.joined(separator: " ")),
+                IndexText.searchable(entry.book.description ?? ""),
                 Self.searchableISBNs(of: entry.book),
                 id,
             ])
@@ -392,7 +392,8 @@ public final class LibraryIndex: Sendable {
     // One row per name, so renaming an author renames them everywhere and the
     // sidebar's counts are a `GROUP BY` rather than a scan of every book.
 
-    private static func upsertAuthor(_ name: String, in database: Database) throws -> String {
+    private static func upsertAuthor(_ spelling: String, in database: Database) throws -> String {
+        let name = IndexText.name(spelling)
         if let id = try String.fetchOne(database, sql: "SELECT id FROM authors WHERE name = ?", arguments: [name]) {
             return id
         }
@@ -403,7 +404,8 @@ public final class LibraryIndex: Sendable {
         return id
     }
 
-    private static func upsertSeries(_ name: String, in database: Database) throws -> String {
+    private static func upsertSeries(_ spelling: String, in database: Database) throws -> String {
+        let name = IndexText.name(spelling)
         if let id = try String.fetchOne(database, sql: "SELECT id FROM series WHERE name = ?", arguments: [name]) {
             return id
         }
@@ -414,7 +416,8 @@ public final class LibraryIndex: Sendable {
         return id
     }
 
-    private static func upsertTag(_ name: String, in database: Database) throws -> String {
+    private static func upsertTag(_ spelling: String, in database: Database) throws -> String {
+        let name = IndexText.name(spelling)
         if let id = try String.fetchOne(database, sql: "SELECT id FROM tags WHERE name = ?", arguments: [name]) {
             return id
         }
@@ -690,7 +693,7 @@ public final class LibraryIndex: Sendable {
     /// is what people expect from a search box: more words, fewer results.
     static func ftsPattern(for query: String) -> String {
         let words =
-            query
+            IndexText.searchable(query)
             .components(separatedBy: CharacterSet.alphanumerics.inverted)
             .filter { !$0.isEmpty }
         guard !words.isEmpty else { return "" }
@@ -1077,7 +1080,8 @@ public final class LibraryIndex: Sendable {
     private static func apply(_ overrides: [String: String], in database: Database) throws {
         for (name, sortForm) in overrides {
             try database.execute(
-                sql: "UPDATE authors SET name_sort = ? WHERE name = ?", arguments: [sortForm, name])
+                sql: "UPDATE authors SET name_sort = ? WHERE name = ?",
+                arguments: [sortForm, IndexText.name(name)])
         }
     }
 
@@ -1087,7 +1091,9 @@ public final class LibraryIndex: Sendable {
     /// been saved yet.
     public func authorSort(for name: String) async throws -> String? {
         try await pool.read { database in
-            try String.fetchOne(database, sql: "SELECT name_sort FROM authors WHERE name = ?", arguments: [name])
+            try String.fetchOne(
+                database, sql: "SELECT name_sort FROM authors WHERE name = ?",
+                arguments: [IndexText.name(name)])
         }
     }
 
@@ -1114,7 +1120,7 @@ public final class LibraryIndex: Sendable {
                         name = excluded.name, parent_id = excluded.parent_id, position = excluded.position
                     """,
                 arguments: [
-                    shelf.id.uuidString, shelf.name, shelf.parentID?.uuidString, shelf.position,
+                    shelf.id.uuidString, IndexText.name(shelf.name), shelf.parentID?.uuidString, shelf.position,
                 ])
         }
     }
