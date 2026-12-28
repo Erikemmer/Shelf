@@ -332,14 +332,14 @@ struct BookMenu: View {
         }
         Divider()
         Button(
-            model.selection.count > 1
-                ? Loc.string("Mark %lld Read", model.selection.count)
+            books.count > 1
+                ? Loc.string("Mark %lld Read", books.count)
                 : Loc.string("Toggle Read")
         ) {
-            model.toggleRead(undoManager: undoManager)
+            model.toggleRead(books, undoManager: undoManager)
         }
         Divider()
-        Button(Loc.string("Show in Finder")) { model.revealSelectedInFinder() }
+        Button(Loc.string("Show in Finder")) { model.revealInFinder(entry) }
         // Only offered when at least one of `books` actually qualifies —
         // the plan itself decides book by book which of a mixed selection
         // gets written and which is left alone, named in the sheet.
@@ -380,7 +380,8 @@ struct BookMenu: View {
     /// The books the menu acts on: the whole selection when this book is in it,
     /// otherwise just this book.
     private var subject: [LibraryEntry] {
-        model.selection.contains(entry.id) && model.selection.count > 1 ? model.selectedEntries : [entry]
+        let target = SelectionRule.menuTarget(clicked: entry.id, selection: model.selection)
+        return target == [entry.id] ? [entry] : model.selectedEntries
     }
 
     private func shelvesOf(_ books: [LibraryEntry]) -> [String] {

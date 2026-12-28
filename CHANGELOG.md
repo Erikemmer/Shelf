@@ -3,6 +3,24 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — clicks, keys and the search act on what is on screen · 28 December 2026
+
+- **The context menu acts on the book under the pointer.** "Toggle Read" and
+  "Show in Finder" took the selected book, even when another one had been clicked.
+- **Emptying the search field quickly no longer brings the old hits back.** An
+  index that cannot answer is now an error in the banner with all books shown,
+  not an empty grid.
+- **↑ and ↓ in the table move by one row**, not by as many as the grid has
+  columns, and the table scrolls along.
+- **The inspector no longer shows the cover of the book before** when that one
+  loads slowly.
+- **A half-typed tag is dropped when another book is selected.** It stayed in the
+  field, and ⏎ gave it to the new book.
+
+The rules are `SelectionRule`, `LibrarySearch` and `showInSteps` in the core, each
+with a test that failed first. **Not checked:** the running app, and with it the
+scrolling of the table and the emptied tag field.
+
 ## Fix — Wi-Fi: limits, refusals and a question that is seen · 28 December 2026
 
 - **What a device may send before it is allowed is limited in all**, not only per

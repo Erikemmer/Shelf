@@ -300,6 +300,9 @@ final class LibraryModel {
             // note about a refused value to nobody else either.
             openEdit.finish()
             fieldRejection = nil
+            // A half-typed tag is nobody's yet. The field itself is emptied by
+            // the inspector, which rebuilds it for another selection.
+            tagDraft = ""
         }
     }
 
@@ -445,7 +448,7 @@ final class LibraryModel {
     /// may start again.
     @ObservationIgnored private var interaction = InteractionWindow()
     @ObservationIgnored private var interactionTask: Task<Void, Never>?
-    @ObservationIgnored private var searchTask: Task<Void, Never>?
+    @ObservationIgnored private let search = LibrarySearch()
 
     // MARK: Opening and creating
 
@@ -717,7 +720,7 @@ final class LibraryModel {
         // Belongs to the library being left, so before anything is forgotten.
         openEdit.finish()
         session.begin()
-        searchTask?.cancel()
+        search.stop()
         undoSteps.dropAll(for: self)
         library = nil
         descriptor = nil
@@ -824,21 +827,20 @@ final class LibraryModel {
     /// The facets are matched in memory; only the text search goes to the index,
     /// because only FTS5 can answer it.
     private func refilter() {
-        let text = filter.searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else {
-            applyFilter(matching: nil)
-            return
-        }
-        searchTask?.cancel()
-        searchTask = Task { [weak self] in
-            guard let self, let index = self.index else { return }
-            // Debounced: the field re-queries on every keystroke, and FTS5 is
-            // fast but not free.
-            try? await Task.sleep(for: .milliseconds(120))
-            guard !Task.isCancelled else { return }
-            let ids = (try? await index.search(text)) ?? []
-            guard !Task.isCancelled, self.index === index else { return }
-            self.applyFilter(matching: Set(ids))
+        guard let index else { return applyFilter(matching: nil) }
+        search.look(for: filter.searchText, with: { try await index.search($0) }) { [weak self] answer in
+            guard let self, self.index === index else { return }
+            switch answer {
+            case .everything:
+                self.applyFilter(matching: nil)
+            case .found(let ids):
+                self.applyFilter(matching: ids)
+            case .failed(let error):
+                // Every book and a banner. An empty grid would claim that
+                // nothing matches, which nobody knows.
+                self.applyFilter(matching: nil)
+                self.show(error, doing: Loc.string("search the library"))
+            }
         }
     }
 
@@ -1005,11 +1007,11 @@ final class LibraryModel {
     var gridColumns = 1
 
     func selectRowBelow() {
-        move(by: max(1, gridColumns))
+        move(by: SelectionRule.rowStep(mode: viewMode, gridColumns: gridColumns))
     }
 
     func selectRowAbove() {
-        move(by: -max(1, gridColumns))
+        move(by: -SelectionRule.rowStep(mode: viewMode, gridColumns: gridColumns))
     }
 
     func selectFirst() {
@@ -2276,7 +2278,11 @@ final class LibraryModel {
 
     /// R, and the checkbox in the inspector.
     func toggleRead(undoManager: UndoManager?) {
-        let books = selectedEntries
+        toggleRead(selectedEntries, undoManager: undoManager)
+    }
+
+    /// The same for the books a context menu acts on.
+    func toggleRead(_ books: [LibraryEntry], undoManager: UndoManager?) {
         guard !books.isEmpty else { return }
         let wanted = AcrossBooks.readStatusAfterToggle(books.map(\.book))
         edit(books, actionName: Loc.string("Read Status"), undoManager: undoManager) { $0.isRead = wanted }
@@ -3323,7 +3329,11 @@ final class LibraryModel {
     // MARK: Actions on the selection
 
     func revealSelectedInFinder() {
-        guard let library, let entry = selectedEntry else { return }
+        if let selectedEntry { revealInFinder(selectedEntry) }
+    }
+
+    func revealInFinder(_ entry: LibraryEntry) {
+        guard let library else { return }
         let folder = library.root.appendingPathComponent(entry.folder, isDirectory: true)
         NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: folder.path)
     }

@@ -553,6 +553,10 @@ struct InspectorView: View {
             onAdd: { model.addTag($0, undoManager: undoManager) },
             onRemove: { model.removeTag($0, undoManager: undoManager) }
         )
+        // A new field for another selection: what is half typed in it lives in
+        // the field, and ⏎ would give it to the book that is there now. It is
+        // dropped, not saved, because half a word is not a tag.
+        .id(model.selection)
     }
 
     // MARK: Shelves
@@ -1091,8 +1095,12 @@ struct InspectorCover: View {
             guard let loader = model.loader else { return }
             // The grid tier first, blown up, so something appears at once; then
             // the sharp one.
-            cover = await loader.cached(for: entry.id, size: .grid)?.image
-            cover = await loader.cover(for: entry, size: .large, priority: .interactive)?.image
+            await showInSteps(
+                [
+                    { await loader.cached(for: entry.id, size: .grid)?.image },
+                    { await loader.cover(for: entry, size: .large, priority: .interactive)?.image },
+                ], show: { cover = $0 })
+            guard !Task.isCancelled else { return }
             // Only the selection is worth holding at the large size.
             await loader.limitLargeCovers(to: [entry.id])
         }
