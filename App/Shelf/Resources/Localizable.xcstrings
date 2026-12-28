@@ -9794,6 +9794,23 @@
         }
       }
     },
+    "The list of what this export wrote could not be saved in that folder. The next export has to compare every file again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Liste der exportierten Dateien ließ sich in diesem Ordner nicht sichern. Der nächste Export muss jede Datei neu vergleichen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The list of what this export wrote could not be saved in that folder. The next export has to compare every file again."
+          }
+        }
+      }
+    },
     "the metadata.opf in “%@” could not be read or written, so it was left as it is. Is it locked, or still in iCloud?": {
       "extractionState": "manual",
       "localizations": {
@@ -10028,6 +10045,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "The rating, the read status, the tags and the shelves are not in this folder. They live in the metadata.opf, which was not written."
+          }
+        }
+      }
+    },
+    "The report could not be written into that folder.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Bericht ließ sich nicht in diesen Ordner schreiben."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The report could not be written into that folder."
           }
         }
       }

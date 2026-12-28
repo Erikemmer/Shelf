@@ -21,15 +21,20 @@ public struct ExportRunner: Sendable {
     private let makeHasher: HasherFactory
     private let freeSpace: FreeSpaceProbe
     private let disposal: FolderDisposal
+    private let saveInterval: TimeInterval
 
     public init(
         makeHasher: @escaping HasherFactory,
         freeSpace: @escaping FreeSpaceProbe = FileManager.defaultFreeSpaceProbe,
-        disposal: FolderDisposal = .trash
+        disposal: FolderDisposal = .trash,
+        /// How much work a crash may cost the manifest. Not after every file:
+        /// it is written whole, and a large library has thousands of rows.
+        saveInterval: TimeInterval = 5
     ) {
         self.makeHasher = makeHasher
         self.freeSpace = freeSpace
         self.disposal = disposal
+        self.saveInterval = saveInterval
     }
 
     public static let partialPrefix = ".shelf-export-"
@@ -86,9 +91,15 @@ public struct ExportRunner: Sendable {
     ) async throws -> Outcome {
         let started = Date()
         try checkDestination(for: options)
-        try checkSpace(for: options)
-
         let destination = options.destination
+        // Whether a link is even possible is a fact about the two volumes,
+        // asked once rather than per file.
+        let canLink =
+            options.plan.options.prefersHardLinks
+            && sameVolume(
+                options.plan.operations.compactMap(\.source).first, destination)
+        try checkSpace(for: options, linking: canLink)
+
         try makeFolder(destination)
         let folder = ExportDestination(destination)
         // Every old row is kept, whatever options it was written with: the
@@ -96,12 +107,14 @@ public struct ExportRunner: Sendable {
         // and a file it forgets can never be replaced again.
         var rows = existing.byCaselessPath
 
-        // Whether a link is even possible is a fact about the two volumes,
-        // asked once rather than per file.
-        let canLink =
-            options.plan.options.prefersHardLinks
-            && sameVolume(
-                options.plan.operations.compactMap(\.source).first, destination)
+        var lastSaved = started
+        func checkpoint() -> Bool {
+            lastSaved = Date()
+            let manifest = ExportManifest(
+                writtenAt: started, options: options.plan.options,
+                entries: rows.values.sorted { $0.path < $1.path })
+            return save(manifest, in: folder)
+        }
 
         var written: [ExportReport.Written] = []
         var failures: [ExportReport.Failure] = []
@@ -135,6 +148,8 @@ public struct ExportRunner: Sendable {
                     byteSize: folder.occupant(at: operation.destinationPath).byteSize
                         ?? operation.byteSize,
                     isHardLink: wasLinked, writtenSHA256: placement.digest)
+                // A failure here is not the last word: the save at the end is.
+                if Date().timeIntervalSince(lastSaved) >= saveInterval { _ = checkpoint() }
                 guard placement.wasWritten else {
                     alreadyThere += 1
                     continue
@@ -203,15 +218,10 @@ public struct ExportRunner: Sendable {
             }
         }
 
-        let manifest = ExportManifest(
-            writtenAt: started, options: options.plan.options,
-            entries: rows.values.sorted { $0.path < $1.path })
-        if folder.occupant(at: ExportManifest.fileName) != .somethingElse {
-            try? manifest.write(at: destination)
-        }
+        var problems: [ExportReport.RecordProblem] = checkpoint() ? [] : [.manifest]
         removePartials(in: destination)
 
-        let report = ExportReport(
+        var report = ExportReport(
             libraryName: options.libraryName,
             destination: destination,
             startedAt: started,
@@ -226,11 +236,25 @@ public struct ExportRunner: Sendable {
             removed: removed.sorted(),
             keptBack: keptBack.sorted(),
             occupied: occupied.sorted(),
-            notTrashed: notTrashed.sorted())
-        if folder.occupant(at: ExportReport.fileName) != .somethingElse {
-            try? report.append(at: destination)
+            notTrashed: notTrashed.sorted(),
+            recordProblems: problems)
+        if folder.occupant(at: ExportReport.fileName) == .somethingElse
+            || (try? report.append(at: destination)) == nil
+        {
+            problems.append(.report)
+            report.recordProblems = problems
         }
-        return Outcome(report: report, manifest: manifest)
+        return Outcome(
+            report: report,
+            manifest: ExportManifest(
+                writtenAt: started, options: options.plan.options,
+                entries: rows.values.sorted { $0.path < $1.path }))
+    }
+
+    /// Whether the manifest is safely at the destination.
+    private func save(_ manifest: ExportManifest, in folder: ExportDestination) -> Bool {
+        guard folder.occupant(at: ExportManifest.fileName) != .somethingElse else { return false }
+        return (try? manifest.write(at: folder.url)) != nil
     }
 
     // MARK: One file
@@ -358,6 +382,10 @@ public struct ExportRunner: Sendable {
             try settle(partial, at: target, replaces: replaces)
             return .linked(digest: try linkedDigest(operation, source))
         }
+        // The check before the run counted this file as a link.
+        if mayLink, let free = freeSpace(target.deletingLastPathComponent()), free < operation.byteSize {
+            throw CopyError.noRoom
+        }
 
         let sourceDigest = try copy(from: source, to: partial)
         let writtenDigest = try FileDigest.sha256(of: partial, makeHasher: makeHasher)
@@ -421,6 +449,7 @@ public struct ExportRunner: Sendable {
         case cannotWriteDestination
         case checksumMismatch
         case cancelled
+        case noRoom
         /// Something the export did not write is lying there.
         case occupied
     }
@@ -433,6 +462,7 @@ public struct ExportRunner: Sendable {
         case CopyError.checksumMismatch:
             return "checksum mismatch — what arrived differs from what left"
         case CopyError.cancelled: return "cancelled"
+        case CopyError.noRoom: return "could not be linked, and there is no room for a copy"
         case CopyError.occupied: return "a file this export did not write is already there"
         case Failure.cannotCreateFolder(let name): return "the folder “\(name)” could not be made"
         default: return (error as NSError).localizedDescription
@@ -448,10 +478,10 @@ public struct ExportRunner: Sendable {
         throw Failure.unsuitableDestination(refusal)
     }
 
-    private func checkSpace(for options: Options) throws {
+    private func checkSpace(for options: Options, linking: Bool) throws {
         // A link needs no room, so the question is only about what is copied.
-        let needed = options.plan.requiredBytes
-        guard let available = freeSpace(options.destination) else { return }
+        let needed = options.plan.requiredBytes(linking: linking)
+        guard let available = freeSpace(nearestFolder(to: options.destination)) else { return }
         guard available >= needed else {
             throw Failure.notEnoughSpace(needed: needed, available: available)
         }
@@ -462,12 +492,16 @@ public struct ExportRunner: Sendable {
     /// guessed from the path: `/Volumes/…` is a good hint and a firmlink is a
     /// counter-example.
     func sameVolume(_ one: URL?, _ other: URL) -> Bool {
-        guard let one else { return false }
-        let keys: Set<URLResourceKey> = [.volumeIdentifierKey]
-        guard let first = try? one.resourceValues(forKeys: keys).volumeIdentifier,
-            let second = try? other.resourceValues(forKeys: keys).volumeIdentifier
+        guard let one, let first = FileIdentity.of(one.resolvingSymlinksInPath()),
+            let second = FileIdentity.of(nearestFolder(to: other))
         else { return false }
-        return first.isEqual(second)
+        return first.volume == second.volume
+    }
+
+    /// The destination, or the folder it will be made in. Neither a volume nor
+    /// its free space can be asked of a folder that does not exist yet.
+    private func nearestFolder(to url: URL) -> URL {
+        ExportDestination.ancestors(of: url).first ?? url
     }
 
     private func makeFolder(_ url: URL) throws {

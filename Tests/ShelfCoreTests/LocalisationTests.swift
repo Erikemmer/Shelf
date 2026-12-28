@@ -181,6 +181,7 @@ struct LocalisationTests {
         all.append(CoverReplacement.leftBehindNote)
         all += ExportPreset.allCases.map(\.label)
         all += ExportPreset.allCases.map(\.explanation)
+        all += ExportReport.RecordProblem.allCases.map(\.label)
         all += ExportDestination.Refusal.allCases.map(\.message)
         all += ExportOptions.Structure.allCases.map(\.label)
         all += SkippedExport.Reason.allCases.map(\.label)

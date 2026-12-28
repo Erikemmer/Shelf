@@ -188,6 +188,14 @@ public struct ExportPlan: Equatable, Sendable {
         Int64((Double(bytesToWrite) * Self.freeSpaceMargin).rounded(.up))
     }
 
+    /// The room the run needs. A link needs none; what is rendered has no file
+    /// in the library to link to and is always written.
+    public func requiredBytes(linking: Bool) -> Int64 {
+        guard linking else { return requiredBytes }
+        let rendered = toWrite.filter { $0.source == nil }.reduce(0) { $0 + $1.byteSize }
+        return Int64((Double(rendered) * Self.freeSpaceMargin).rounded(.up))
+    }
+
     /// "412 books · 37 new · 4 changed · 371 unchanged · 1.2 GB to write".
     public func summary() -> String {
         guard !operations.isEmpty || !occupied.isEmpty else { return "Nothing to export" }
