@@ -155,7 +155,7 @@ targets:
   # The first app-side test target (docs/adr/0023-…). Deliberately *not* hosted
   # by the Shelf app: a hosted bundle starts the whole app (window, Sparkle,
   # the library it last opened) for every test run, which the project's own
-  # guards exist to prevent. Instead the app's UI-free files that need ImageIO
+  # guards exist to prevent. Instead the app's files that need a Mac framework
   # are compiled straight into this bundle. A file added here must import
   # nothing from the rest of App/Shelf except what is listed beside it.
   ShelfAppTests:
@@ -166,8 +166,10 @@ targets:
       - path: App/Shelf/Services/CoverImage.swift
       - path: App/Shelf/Services/NetworkTransport.swift
       - path: App/Shelf/Views/Strings.swift
+      - path: App/Shelf/Views/BookTextField.swift
     dependencies:
       - package: ShelfCore
+      - package: SlateKit
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.erikemmer.shelf.apptests

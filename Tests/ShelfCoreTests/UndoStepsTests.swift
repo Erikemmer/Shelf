@@ -120,6 +120,23 @@ struct PendingWritesTests {
         #expect(log == ["start 1", "end 1", "start 2", "end 2", "start 3", "end 3", "late"])
     }
 
+    @Test("quitting waits for a queue that moves, and not for a write that is stuck")
+    func givingUp() async {
+        let writes = PendingWrites()
+        #expect(await writes.finish(givingUpAfter: .seconds(5)))
+        for _ in 1...5 {
+            writes.enqueue { try? await Task.sleep(for: .milliseconds(5)) }
+        }
+        #expect(!writes.isEmpty)
+        #expect(await writes.finish(givingUpAfter: .seconds(30)))
+        #expect(writes.isEmpty)
+
+        let stuck = writes.enqueue { try? await Task.sleep(for: .seconds(60)) }
+        #expect(await !writes.finish(givingUpAfter: .milliseconds(50)))
+        stuck.cancel()
+        await writes.finish()
+    }
+
     @Test("several changes to one book started at once all reach its metadata.opf")
     func nothingIsLost() async throws {
         let temporary = try TemporaryFolder()

@@ -3,6 +3,31 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — what is typed in the inspector goes to its own book, and is not lost · 28 December 2026
+
+- **Text belongs to the book it was typed for.** With the cursor in a field,
+  choosing another book left the old text in it, and leaving the field saved that
+  text to the new book, even when nothing had been typed. The old book now gets
+  what was typed, and the field shows the new one.
+- **⌘I, closing the window or the library, another filter and quitting save the
+  field first.** Before, the text was dropped.
+- **Quitting waits for edits that are still being written**, and gives up only
+  when no write has finished for 15 seconds.
+- **A book being edited stays selected when the edit takes it out of the filter**,
+  so the next field is not suddenly another book's.
+- **A refused value** (an ISBN with a wrong check digit) is named in the banner
+  when its field is gone, instead of under the next book's field.
+- An undo shows in a field that has the keyboard, as long as nothing was typed.
+
+SlateKit stays at 0.4.1. Its field cannot be finished from outside, so Shelf has
+one of its own with the same look, `BookTextField`; the rule is `OpenEdit`, in the
+core. `BookTextFieldTests` types into a real window that is never shown. Four
+tests were written against SlateKit's field, and three of them failed there.
+
+**Not saved on purpose:** a tag that was typed without ⏎; half a word would become
+a tag. When quitting, a refused value is not saved either. **Not checked:** the
+running app, and with it ⌘I, closing and ⌘Q by hand.
+
 ## Fix — writing into an EPUB changes only what was planned · 28 December 2026
 
 "Write into the Book File", ADR 0021, second addendum of today.

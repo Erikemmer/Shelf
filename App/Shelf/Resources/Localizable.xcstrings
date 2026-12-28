@@ -12174,6 +12174,23 @@
         }
       }
     },
+    "“%1$@” was not saved for %2$@: %3$@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%1$@“ wurde für %2$@ nicht gespeichert: %3$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@” was not saved for %2$@: %3$@"
+          }
+        }
+      }
+    },
     "“%1$@” already holds a shelf called “%2$@”.": {
       "extractionState": "manual",
       "localizations": {
