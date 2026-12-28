@@ -150,7 +150,7 @@ extension Commands {
         let plan = ImportPlanner.plan(
             candidates: read.candidates, knowledge: knowledge,
             startingNumber: startingNumber, existingFolders: existingFolders(library),
-            leftOut: read.leftOut)
+            leftOut: read.leftOut, matching: .identity)
         print("plan: \(plan.summary())")
         descriptor = try await ShelfRegistration.register(
             plan.shelfPaths, in: library, descriptor: descriptor, index: index)

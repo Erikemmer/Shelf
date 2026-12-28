@@ -266,7 +266,8 @@ that for the window and for `shelf-tool`; it also decides whether a
 be read. The plan is then computed by
 `ImportPlanner` against a snapshot of what the library already knows (digests,
 ISBNs, title keys, formats per book) — one snapshot rather than three queries
-per file.
+per file. `ImportMatcher` decides which book a file belongs to; "Add Format…"
+hands the chosen book along instead.
 
 What the sheet shows is that `ImportPlan`, and "Import" hands the very same
 value to `ImportRunner`, after `ShelfRegistration` has told the library about

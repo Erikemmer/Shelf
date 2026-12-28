@@ -59,6 +59,8 @@ final class ImportModel {
     @ObservationIgnored private var candidates: [ImportCandidate] = []
     /// Files that could not be read, for the plan to name.
     @ObservationIgnored private var leftOut: [SkippedImport] = []
+    /// The book the files were chosen for, when it was "Add Format…".
+    @ObservationIgnored private var target: LibraryEntry?
     @ObservationIgnored private let examination = SupersedingTask()
 
     init(library: Library, index: LibraryIndex) {
@@ -149,12 +151,14 @@ final class ImportModel {
     // MARK: Examining
 
     /// Reads the dropped files and works out the plan. Nothing is written.
-    func examine(_ urls: [URL]) async {
-        await supersede { await self.performExamine(urls) }
+    /// With a `target`, all of them are files of that one book.
+    func examine(_ urls: [URL], addingTo target: LibraryEntry? = nil) async {
+        await supersede { await self.performExamine(urls, addingTo: target) }
     }
 
-    private func performExamine(_ urls: [URL]) async {
+    private func performExamine(_ urls: [URL], addingTo target: LibraryEntry?) async {
         reset()
+        self.target = target
         phase = .examining(done: 0, total: 0)
         // Off the main actor: a folder can hold thousands of files, or lie on a
         // drive that takes its time.
@@ -258,7 +262,9 @@ final class ImportModel {
                 knowledge: knowledge,
                 startingNumber: startingNumber,
                 existingFolders: Self.existingFolders(library),
-                leftOut: leftOut)
+                leftOut: leftOut,
+                matching: calibreCensus == nil ? .evidence : .identity,
+                addingTo: target)
             phase = .ready
         } catch {
             // A cancelled examination is not a broken index (Sprint 15, Teil A).
@@ -486,6 +492,7 @@ final class ImportModel {
         plan = .empty
         candidates = []
         leftOut = []
+        target = nil
         imported = []
         errorMessage = nil
         calibreCensus = nil

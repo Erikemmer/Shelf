@@ -135,3 +135,18 @@ and its folder has not got), so the sheet and the report name the same ones.
 "Verified" still means that a digest was compared. A `metadata.opf` that could
 not be written, or a batch the index did not take, does not change that word;
 each is a warning in the report, with what helps.
+
+## Addendum – 28 December 2026: when a title is not enough (decision 7)
+
+A file wrongly taken for a duplicate is not imported, and nobody looks for it. A
+book that arrives twice can be seen. So the third test, title and author, no
+longer counts when
+
+* both sides have a valid ISBN and the two differ, compared as ISBN-13,
+* the author is missing, or the title or the author is a placeholder.
+
+A `+` or `#` after a letter is part of the name. Entries of a Calibre library are
+compared by UUID and content only (`ImportPlanner.Matching.identity`): somebody
+keeps them apart on purpose. "Add Format…" (decision 8) hands the chosen book to
+the planner, so nothing has to be recognised at all. `ImportMatcher` holds these
+rules.

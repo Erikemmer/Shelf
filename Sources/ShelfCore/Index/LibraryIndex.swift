@@ -1399,9 +1399,10 @@ public struct BookOrder: Equatable, Sendable, Codable {
 public enum DuplicateKey {
     /// Title and first author, folded so that spelling differences that do not
     /// change the book do not make it a different one: case, accents,
-    /// punctuation and runs of space all go.
+    /// punctuation and runs of space all go. The marks in "C++" and "C#" stay:
+    /// there they are the name.
     public static func titleAuthor(title: String, author: String?) -> String {
-        "\(fold(title))|\(fold(author ?? Book.unknownAuthor))"
+        "\(foldKeepingMarks(title))|\(fold(author ?? Book.unknownAuthor))"
     }
 
     public static func titleAuthor(for book: Book) -> String {
@@ -1427,6 +1428,27 @@ public enum DuplicateKey {
             words.removeLast()
         }
         return words.joined(separator: " ")
+    }
+
+    /// `fold`, with every `+` and `#` that follows a letter kept. One that
+    /// stands on its own goes as before: "#164" is an issue number, and another
+    /// file of the same issue may leave the sign out.
+    static func foldKeepingMarks(_ text: String) -> String {
+        var marked = ""
+        var previous: Character = " "
+        for character in text.folding(options: .widthInsensitive, locale: nil) {
+            let isMark = character == "+" || character == "#"
+            if isMark, previous.isLetter {
+                // A letter for the mark, because `fold` keeps only letters. The
+                // two are from no alphabet a title is written in.
+                marked.append(character == "+" ? "\u{16A0}" : "\u{16A1}")
+                previous = "a"
+                continue
+            }
+            marked.append(character)
+            previous = character
+        }
+        return fold(marked)
     }
 
     static func fold(_ text: String) -> String {
