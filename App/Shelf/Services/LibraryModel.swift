@@ -114,7 +114,17 @@ final class LibraryModel {
             hiddenSidebarSections: hiddenSidebarSections.sorted())
         guard descriptor.view != settings else { return }
         descriptor.view = settings
-        try? library.write(descriptor)
+        save(descriptor, in: library)
+    }
+
+    /// Writes `library.json`, and says so when that fails: the window goes on
+    /// showing the change, and only a message tells it from one that was saved.
+    private func save(_ descriptor: LibraryDescriptor, in library: Library) {
+        do {
+            try library.write(descriptor)
+        } catch {
+            show(error, doing: Loc.string("save the settings of this library"))
+        }
         self.descriptor = descriptor
     }
 
@@ -257,8 +267,7 @@ final class LibraryModel {
     private func persistSavedDevices() {
         guard var descriptor, let library else { return }
         descriptor.savedDevices = savedDevices
-        try? library.write(descriptor)
-        self.descriptor = descriptor
+        save(descriptor, in: library)
     }
     /// The books the grid shows: `entries` after the filter and the search.
     private(set) var visible: [LibraryEntry] = []
@@ -1608,10 +1617,12 @@ final class LibraryModel {
         // the cached copy back erased them — the import worked, the values were
         // in every book's OPF, and the inspector showed nothing because the
         // library no longer knew what the columns were called.
-        if var stored = try? library.readDescriptor() {
+        do {
+            var stored = try library.readDescriptor()
             stored.nextBookNumber = max(stored.nextBookNumber, importModel.nextBookNumber)
-            try? library.write(stored)
-            if self.index === index { self.descriptor = stored }
+            if self.index === index { save(stored, in: library) } else { try library.write(stored) }
+        } catch {
+            show(error, doing: Loc.string("save the settings of this library"))
         }
         // `runImport()` runs inside `importRunTask`, which a Cancel click or a
         // quit may have just cancelled (`cancelImportRun()`). GRDB's async
@@ -2547,7 +2558,7 @@ final class LibraryModel {
             // A new shelf inside a folded one would be invisible, which reads
             // as "nothing happened".
             if let parent { collapsedShelves.remove(parent) }
-            write(made.tree)
+            guard write(made.tree) else { return nil }
             errorMessage = nil
             return made.id
         }
@@ -2650,12 +2661,13 @@ final class LibraryModel {
         tree: ShelfTree, previousTree: ShelfTree, changes: [(LibraryEntry, MetadataChange)],
         actionName: String, undoManager: UndoManager?
     ) {
+        // The books only if the tree was saved: they would name a shelf that is
+        // gone with the next start.
+        guard write(tree) else { return }
         undoManager?.beginUndoGrouping()
         record(undo: previousTree, redo: tree, named: nil, on: undoManager) { model, _, step in
             model.write(step)
-            return true
         }
-        write(tree)
         let named = Self.actionName(actionName, books: changes.count)
         beginBatch(changes, actionName: named, undoManager: undoManager)
         undoManager?.setActionName(named)
@@ -2665,19 +2677,28 @@ final class LibraryModel {
 
     /// `library.json` first, then the index — the same order as everything
     /// else, because the file is the truth and the index is a cache of it.
-    private func write(_ tree: ShelfTree) {
-        guard var descriptor, let library else { return }
+    ///
+    /// The index's turn comes in the same line as the books' writes, so that a
+    /// renamed shelf is there before the first book that stands on it is saved.
+    /// Answers whether the file was written.
+    private func write(_ tree: ShelfTree) -> Bool {
+        guard var descriptor, let library, let index else { return false }
         descriptor.shelves = tree.shelves
         do {
             try library.write(descriptor)
         } catch {
             show(error, doing: Loc.string("save the shelves"))
-            return
+            return false
         }
         self.descriptor = descriptor
-        Task { [index] in
-            try? await index?.saveShelves(tree.shelves)
+        pendingWrites.enqueue {
+            do {
+                try await index.saveShelves(tree.shelves)
+            } catch {
+                self.show(error, doing: Loc.string("save the shelves"))
+            }
         }
+        return true
     }
 
     // MARK: Putting books on shelves
@@ -3037,7 +3058,7 @@ final class LibraryModel {
                 let outcome = try result.get()
                 // The folder first, the index second — always.
                 await writeFolders(outcome.moved)
-                try? outcome.report.append(in: library)
+                save(outcome.report, in: library)
                 canUndoOrganize = !outcome.manifest.isEmpty
                 organizePhase = .done(outcome.report)
                 await reload()
@@ -3063,7 +3084,7 @@ final class LibraryModel {
             do {
                 let outcome = try result.get()
                 await writeFolders(outcome.moved)
-                try? outcome.report.append(in: library)
+                save(outcome.report, in: library)
                 canUndoOrganize = !outcome.manifest.isEmpty
                 organizePhase = .done(outcome.report)
                 await reload()
@@ -3074,13 +3095,25 @@ final class LibraryModel {
         }
     }
 
+    private func save(_ report: OrganizeReport, in library: Library) {
+        do {
+            try report.append(in: library)
+        } catch {
+            show(error, doing: Loc.string("write the report"))
+        }
+    }
+
     /// Brings the index level with where the folders now are.
     private func writeFolders(_ moved: [(bookID: UUID, folder: String)]) async {
         guard let index else { return }
         for (bookID, folder) in moved {
-            guard var entry = try? await index.entry(id: bookID) else { continue }
-            entry.folder = folder
-            try? await index.save(entry)
+            do {
+                guard var entry = try await index.entry(id: bookID) else { continue }
+                entry.folder = folder
+                try await index.save(entry)
+            } catch {
+                show(error, doing: Loc.string("save the change to “%@”", folder))
+            }
         }
     }
 

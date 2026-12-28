@@ -27,13 +27,17 @@ public enum OPFDocument {
         /// columns among them. Kept so writing the file back does not drop
         /// them (Sprint 3 reads them properly).
         public var unmappedMetas: [String: String]
+        /// Every other statement Shelf has no field for (`OPFUnmapped.swift`).
+        public var unmappedElements: [XMLTree.Element]
 
         public init(
-            book: Book, coverPath: String? = nil, unmappedMetas: [String: String] = [:]
+            book: Book, coverPath: String? = nil, unmappedMetas: [String: String] = [:],
+            unmappedElements: [XMLTree.Element] = []
         ) {
             self.book = book
             self.coverPath = coverPath
             self.unmappedMetas = unmappedMetas
+            self.unmappedElements = unmappedElements
         }
     }
 
@@ -64,7 +68,7 @@ public enum OPFDocument {
         for element in root.descendants(named: "identifier") {
             let value = element.text.trimmingCharacters(in: .whitespaces)
             guard !value.isEmpty else { continue }
-            let scheme = (element.attribute("scheme") ?? inferredScheme(of: value)).lowercased()
+            let scheme = scheme(of: element)
             if scheme == "uuid" {
                 uuid = UUID(uuidString: stripURNPrefix(value)) ?? uuid
             } else {
@@ -113,7 +117,8 @@ public enum OPFDocument {
         return Parsed(
             book: book,
             coverPath: coverPath(root),
-            unmappedMetas: metas.unmapped)
+            unmappedMetas: metas.unmapped,
+            unmappedElements: unmappedElements(in: root, book: book))
     }
 
     /// Calibre's 0…10, whatever the file says. The same limits the Calibre
@@ -202,7 +207,7 @@ public enum OPFDocument {
 
     /// EPUB 3's roles: `<meta refines="#pub" property="role">pbl</meta>`, by
     /// the id it refines, with the `#` taken off.
-    private static func refinedRoles(_ root: XMLTree.Element) -> [String: String] {
+    static func refinedRoles(_ root: XMLTree.Element) -> [String: String] {
         var result: [String: String] = [:]
         for meta in root.descendants(named: "meta") {
             guard meta.attribute("property")?.lowercased() == "role",
@@ -279,6 +284,10 @@ public enum OPFDocument {
         return EPUBMetadata.imageExtensions.contains(name.pathExtension.lowercased())
     }
 
+    static func scheme(of identifier: XMLTree.Element) -> String {
+        (identifier.attribute("scheme") ?? inferredScheme(of: identifier.text)).lowercased()
+    }
+
     /// A value with no scheme is still often an ISBN – Calibre writes bare
     /// `urn:isbn:` and some tools write nothing at all. Thirteen or ten digits
     /// is a strong enough signal to name it.
@@ -293,7 +302,7 @@ public enum OPFDocument {
         return "unknown"
     }
 
-    private static func stripURNPrefix(_ value: String) -> String {
+    static func stripURNPrefix(_ value: String) -> String {
         let lower = value.lowercased()
         for prefix in ["urn:uuid:", "uuid:"] where lower.hasPrefix(prefix) {
             return String(value.dropFirst(prefix.count))
@@ -351,8 +360,9 @@ public enum OPFDocument {
     /// the file has to come out byte-identical for identical input, so a diff
     /// in a library folder means a real change and not a reordered attribute.
     public static func render(
-        _ book: Book, unmappedMetas: [String: String] = [:]
+        _ book: Book, unmappedMetas: [String: String] = [:], unmappedElements: [XMLTree.Element] = []
     ) -> String {
+        let kept = stillTrue(unmappedElements, of: book)
         var lines: [String] = []
         lines.append("<?xml version='1.0' encoding='utf-8'?>")
         lines.append(
@@ -379,6 +389,8 @@ public enum OPFDocument {
         if let description = book.description, !description.isEmpty {
             lines.append("    <dc:description>\(escaped(description))</dc:description>")
         }
+        // Before Shelf's own: of two with one scheme the reader takes the last.
+        for element in kept where element.name == "identifier" { lines.append("    " + rendered(element)) }
         // The UUID is the book's identity and the reason the index can be
         // thrown away and rebuilt (CONCEPT §5.3).
         lines.append("    <dc:identifier id=\"uuid_id\" opf:scheme=\"uuid\">\(book.id.uuidString)</dc:identifier>")
@@ -442,10 +454,22 @@ public enum OPFDocument {
             lines.append("    <meta name=\"\(escapedAttribute(name))\" content=\"\(escapedAttribute(content))\"/>")
         }
 
+        // After Shelf's own: of two titles or publishers the reader takes the first.
+        for element in kept where element.name != "identifier" { lines.append("    " + rendered(element)) }
+
         lines.append("  </metadata>")
         lines.append("  <guide/>")
         lines.append("</package>")
         return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// What was read, written back: the book and everything beside it.
+    public static func render(_ parsed: Parsed) -> String {
+        render(parsed.book, unmappedMetas: parsed.unmappedMetas, unmappedElements: parsed.unmappedElements)
+    }
+
+    public static func write(_ parsed: Parsed, to folder: URL) throws {
+        try write(render(parsed), to: folder)
     }
 
     /// Writes the OPF into a book's folder, atomically.
@@ -471,7 +495,10 @@ public enum OPFDocument {
     public static func write(
         _ book: Book, to folder: URL, unmappedMetas: [String: String] = [:]
     ) throws {
-        let text = render(book, unmappedMetas: unmappedMetas)
+        try write(render(book, unmappedMetas: unmappedMetas), to: folder)
+    }
+
+    private static func write(_ text: String, to folder: URL) throws {
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try keepIfDamaged(in: folder)

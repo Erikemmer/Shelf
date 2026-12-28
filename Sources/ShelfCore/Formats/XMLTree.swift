@@ -31,17 +31,21 @@ public struct XMLTree: Sendable {
         public var qualifiedName: String
         /// Attributes keyed by local name, lower-cased, for the same reason.
         public var attributes: [String: String]
+        /// The same as written, prefixes and namespace declarations included –
+        /// for putting an element back that Shelf does not understand.
+        public var qualifiedAttributes: [String: String]
         /// The element's own character data, whitespace-trimmed.
         public var text: String
         public var children: [Element]
 
         public init(
             name: String, qualifiedName: String = "", attributes: [String: String] = [:],
-            text: String = "", children: [Element] = []
+            qualifiedAttributes: [String: String] = [:], text: String = "", children: [Element] = []
         ) {
             self.name = name
             self.qualifiedName = qualifiedName.isEmpty ? name : qualifiedName
             self.attributes = attributes
+            self.qualifiedAttributes = qualifiedAttributes
             self.text = text
             self.children = children
         }
@@ -147,7 +151,8 @@ private final class Builder: NSObject, XMLParserDelegate {
             XMLTree.Element(
                 name: Self.localName(of: elementName),
                 qualifiedName: elementName,
-                attributes: localAttributes))
+                attributes: localAttributes,
+                qualifiedAttributes: attributes))
     }
 
     func parser(_ parser: XMLParser, foundCharacters string: String) {

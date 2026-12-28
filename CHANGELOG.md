@@ -3,6 +3,20 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — foreign metadata stays, and a failed write is said · 28 December 2026
+
+- **The first edit dropped what Shelf has no field for** from a `metadata.opf`:
+  translators, rights, source, a second ISBN. It stays now, also when a format
+  is added to a book. What is not kept is listed in DATA-MODEL §3.
+- **A failed write of `library.json`, the index or the organise report** was
+  swallowed, so on a full disk a shelf looked saved. The window says so now, and
+  books are not moved to a shelf that could not be saved.
+- **A renamed shelf reaches the index before its books do.** They could overtake
+  it and drop off the shelf until the next rebuild.
+
+Not checked: a really full disk, and the messages on screen. An export and a
+Calibre import still write a `metadata.opf` without the foreign statements.
+
 ## Fix — writing into an EPUB with unusual contents · 28 December 2026
 
 "Write into the Book File", for files that are legal and rare.

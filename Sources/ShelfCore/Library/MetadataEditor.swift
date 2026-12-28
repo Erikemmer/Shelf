@@ -204,8 +204,7 @@ public struct MetadataEditor: Sendable {
         else { throw Failure.folderMissing(entry.folder) }
 
         let merged = merged(change, in: entry.folder)
-        try OPFDocument.write(
-            merged.book, to: folderURL(entry.folder), unmappedMetas: merged.unmappedMetas)
+        try OPFDocument.write(merged, to: folderURL(entry.folder))
 
         var updated = entry
         updated.book = merged.book
@@ -216,30 +215,23 @@ public struct MetadataEditor: Sendable {
     /// The OPF text a change produces, without writing anything – what the
     /// proof run diffs and what a test can read.
     public func opfText(for change: MetadataChange, in folder: String) -> String {
-        let merged = merged(change, in: folder)
-        return OPFDocument.render(merged.book, unmappedMetas: merged.unmappedMetas)
+        OPFDocument.render(merged(change, in: folder))
     }
 
     /// The book as it will be written: what the file says, with the changed
     /// fields laid over it.
-    private func merged(
-        _ change: MetadataChange, in folder: String
-    ) -> (book: Book, unmappedMetas: [String: String]) {
-        let url = folderURL(folder).appendingPathComponent(OPFDocument.fileName)
-        guard let data = try? Data(contentsOf: url),
-            let parsed = try? OPFDocument.read(data, fallbackTitle: change.after.title),
-            // A file holding a different book is not this book's file. Merging
-            // it would mix two books' identifiers; the change is written on its
-            // own instead, and the folder gets a file that says what it is.
-            parsed.book.id == change.after.id
-        else {
-            return (change.after, [:])
+    ///
+    /// A file holding a different book is not this book's file. Merging it would
+    /// mix two books' identifiers; the change is written on its own instead, and
+    /// the folder gets a file that says what it is.
+    private func merged(_ change: MetadataChange, in folder: String) -> OPFDocument.Parsed {
+        guard var parsed = OPFDocument.sidecar(in: folderURL(folder), of: change.after.id) else {
+            return OPFDocument.Parsed(book: change.after)
         }
-
-        var book = parsed.book
-        for field in change.fields { field.copy(from: change.after, into: &book) }
-        book.modifiedAt = change.after.modifiedAt
-        return (book, parsed.unmappedMetas)
+        if parsed.book.title.isEmpty { parsed.book.title = change.after.title }
+        for field in change.fields { field.copy(from: change.after, into: &parsed.book) }
+        parsed.book.modifiedAt = change.after.modifiedAt
+        return parsed
     }
 
     private func folderURL(_ folder: String) -> URL {
