@@ -5513,6 +5513,23 @@
         }
       }
     },
+    "save the settings of this library": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "die Einstellungen dieser Bibliothek zu sichern"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "save the settings of this library"
+          }
+        }
+      }
+    },
     "Shelf cannot read KFX. The file is kept, named and counted, and nothing more.": {
       "extractionState": "manual",
       "localizations": {
@@ -11082,6 +11099,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Write into the Book File…"
+          }
+        }
+      }
+    },
+    "write the report": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "den Bericht zu schreiben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "write the report"
           }
         }
       }

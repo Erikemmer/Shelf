@@ -362,9 +362,14 @@ public struct ImportRunner: Sendable {
         // second one with the same name.
         entry.formats.removeAll { $0.fileName == format.fileName }
         entry.formats.append(format)
-        entry.book.modifiedAt = Date()
-        // A book that just gained a format should say so in its OPF too.
-        try? OPFDocument.write(entry.book, to: folder)
+        // A book that just gained a format should say so in its OPF too — laid
+        // over what the file says, as any edit is: it can hold what neither the
+        // index nor Shelf knows.
+        var sidecar = OPFDocument.sidecar(in: folder, of: entry.book.id) ?? OPFDocument.Parsed(book: entry.book)
+        if sidecar.book.title.isEmpty { sidecar.book.title = entry.book.title }
+        sidecar.book.modifiedAt = Date()
+        entry.book = sidecar.book
+        try? OPFDocument.write(sidecar, to: folder)
         // A cover only if the folder has none: the first format's cover stays
         // the book's cover, so adding an AZW3 does not silently change it.
         if CoverFile.url(in: folder) == nil {

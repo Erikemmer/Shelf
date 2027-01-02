@@ -273,9 +273,17 @@ Rules worth knowing:
   editor trims what is typed, which makes "what was stored" and "what comes
   back" the same string.
 
-* **Unknown metas are kept**, not dropped. Calibre's `user_metadata:*` custom
-  columns land in `unmappedMetas` and are written back, so Sprint 3 is a feature
-  and not a migration.
+* **What Shelf has no field for is kept**, not dropped. Unknown `<meta name=…>`,
+  Calibre's `user_metadata:*` custom columns among them, land in
+  `unmappedMetas`. Since 28 December 2026 every other statement in `<metadata>`
+  does too, as `unmappedElements`: contributors, creators who are not authors,
+  rights, source, a second title, publisher or ISBN, EPUB 3 metas. Before that
+  the first edit dropped them. They are written one way (attributes sorted, one
+  line each), so the file is byte-stable from the first write on.
+  **Not kept:** comments, what stands outside `<metadata>`, ids and other
+  attributes on the elements Shelf writes itself, and a `refines` that points at
+  one of those. A second value goes when its field is cleared, or it would step
+  into the empty place.
 * **`dc:date` is read loosely and written one way**: "2019", "2019-04",
   "2019-04-01" and full ISO-8601 stamps all turn up, and Calibre's
   `0101-01-01T00:00:00+00:00` placeholder is read as *no date* rather than as
