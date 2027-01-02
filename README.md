@@ -11,8 +11,12 @@ and does it with the quiet and the speed Selector has for photographs.
 
 ## The promises
 
-* **A book file is never written, deleted or overwritten.** Metadata goes next
-  to the book, in `metadata.opf`, and into an index — never into the book.
+* **A book file is never changed behind your back.** Metadata goes next to the
+  book, in `metadata.opf`, and into an index. The one exception is an EPUB, and
+  only when you choose **Write into the Book File**: a dialogue names every book
+  and every field old → new, the new file is checked before it takes the old
+  one's place, and the original goes to the Trash
+  ([ADR 0021](docs/adr/0021-metadata-and-a-cover-may-be-written-into-an-epub.md)).
 * **The folder is the truth.** The database is a cache that can be deleted and
   rebuilt from the folders at any time. Your library survives this app.
 * **Copy, verify, then trust.** Every file copied in is hashed on both sides
@@ -42,13 +46,18 @@ and does it with the quiet and the speed Selector has for photographs.
   that said it on each line**, and ticks only what fills a gap. Where the two
   disagree there are two lines and a box each, and neither is ticked. A service
   that does not answer is one line in the status bar, never a dialogue.
-* **Only what leaves this Mac is the ISBN or the title being looked up.** No
-  identifier of you, your library or your machine; no telemetry; and the only
-  network access in the whole build is that one explicit ⌘E.
+* **What leaves this Mac about your books is the ISBN, or the title and author,
+  being looked up**, and only when you ask: with ⌘E, or with **Fill Missing
+  Fields**. No telemetry, and no identifier of you or your library.
+* **Two more things use the network.** Shelf asks GitHub now and then whether there is a
+  newer version, and installs nothing without asking. And it can wait for a KOReader
+  device on your own Wi-Fi: off until you turn it on, and a new device has to be
+  allowed first
+  ([ADR 0024](docs/adr/0024-a-wireless-reader-is-asked-in-and-read-back.md)).
 
 ## Getting it running
 
-Nothing here needs a login. Shelf and its one shared package,
+Nothing here needs a login. Shelf and its look, a package of its own,
 [SlateKit](https://github.com/Erikemmer/SlateKit), are both public, so a clone
 and `make bootstrap` is the whole of it.
 
@@ -64,14 +73,13 @@ make app           # build the app, Release
 make smoke         # start it and check it shows a window and settles
 ```
 
-Every push runs three jobs — the core's tests on Linux, the core's tests on
-macOS, and the app build — and `main` is green on all three.
+Every pull request runs four jobs: the core's tests on Linux, the same on macOS,
+the app with its own tests, and the checks of the scripts.
 
 ## If you were handed a build instead of building it
 
-There is no Developer ID certificate for Shelf yet — that needs a paid Apple
-Developer Program membership Erik has not bought — so nothing has ever been
-notarised. Copy `Shelf.app` to a Mac that did not build it, and Gatekeeper
+No release of Shelf has been notarised by Apple yet
+([docs/RELEASE.md](docs/RELEASE.md) says what that takes). Copy `Shelf.app` to a Mac that did not build it, and Gatekeeper
 says it is damaged and should be moved to the Trash. That is not a warning
 that anything is actually wrong with the file; it is what every unsigned app
 looks like to a Mac meeting it for the first time. To open it anyway:
@@ -92,8 +100,8 @@ make synthetic     # generate 5 000 synthetic EPUBs to measure against
 make proof         # import them, verify the digests, rebuild the index
 make synthetic-clean   # delete the test material, and say how much came back
 make online-proof  # ask both metadata services about ten ISBNs and refresh the
-                   # test fixtures. The only thing in the build that uses the
-                   # network — no test and no CI job does
+                   # test fixtures over the network — no test and no CI job
+                   # does
 make german-shots  # photograph the window in German (on the command line,
                    # never the Mac's language)
 make contrast      # every colour Shelf decides, against WCAG AA
@@ -128,7 +136,7 @@ make lint && make smoke`**, all four green.
 ## Languages
 
 English and German. Every word the window draws goes through one door and lives
-in `App/Shelf/Resources/Localizable.xcstrings` — 441 entries, both languages,
+in `App/Shelf/Resources/Localizable.xcstrings` — every entry in both languages,
 with real plural forms rather than a trailing "s". Numbers, dates and file sizes
 are the reader's: *18.09.2026* and *134,5 kB* on a German Mac.
 
@@ -141,7 +149,7 @@ A library's own words are never translated. Your tags, authors, series and
 shelves are yours.
 
 The look lives in [SlateKit](https://github.com/Erikemmer/SlateKit), a package
-shared with Selector and used through a tag — see
+that began in Selector, is Shelf's own now and is used through a tag — see
 [ADR 0004](docs/adr/0004-slatekit-shared-with-selector.md).
 
 ## Without a mouse, and without perfect eyes
