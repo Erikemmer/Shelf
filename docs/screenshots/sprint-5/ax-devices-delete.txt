@@ -12,7 +12,7 @@
       AXButton desc="Delete from Device"
 AXWindow [AXStandardWindow] title="device-library — Shelf"
   AXGroup [AXHostingView]
-    AXStaticText value="device-library" help="/Users/erikemmer/Library/Caches/Shelf/measure-library-5/device-library"
+    AXStaticText value="device-library" help="~/Library/Caches/Shelf/measure-library-5/device-library"
     AXRadioGroup help="Covers (⌘1) or a table (⌘2)"
       AXRadioButton [AXSegment] value="1" desc="Grid"
       AXRadioButton [AXSegment] value="0" desc="Table"

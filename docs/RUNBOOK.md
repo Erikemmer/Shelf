@@ -801,5 +801,5 @@ but added a layer the session then had to babysit — reading the helper's
 own report back, deciding, resuming it, reading the next report back —
 for something the session could have driven directly. A session is
 already the one thing in this project that is allowed to touch
-`~/Bücher` through the app; putting a second, delegated actor between
+the real library through the app; putting a second, delegated actor between
 itself and the library answers to nobody faster for it.

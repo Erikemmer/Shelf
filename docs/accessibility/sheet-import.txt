@@ -1,6 +1,6 @@
 AXWindow [AXStandardWindow] title="library — Shelf"
   AXGroup [AXHostingView]
-    AXStaticText value="library" help="/Users/erikemmer/Library/Caches/Shelf/measure-library-7b/library"
+    AXStaticText value="library" help="~/Library/Caches/Shelf/measure-library-7b/library"
     AXRadioGroup desc="Show as" help="Covers (⌘1) or a table (⌘2)"
       AXRadioButton [AXSegment] value="1" desc="Grid"
       AXRadioButton [AXSegment] value="0" desc="Table"
@@ -147,7 +147,7 @@ AXWindow [AXStandardWindow] title="library — Shelf"
   AXSheet
     AXGroup [AXHostingView]
       AXStaticText value="Add Books"
-      AXStaticText value="/Users/erikemmer/Library/Caches/Shelf/measure-library-7b/source"
+      AXStaticText value="~/Library/Caches/Shelf/measure-library-7b/source"
       AXStaticText value="57 skipped · 0 B"
       AXStaticText value="New books, 0"
       AXStaticText value="Formats added to existing books, 0"
@@ -160,7 +160,7 @@ AXWindow [AXStandardWindow] title="library — Shelf"
       AXButton desc="Nothing to Import"
 AXWindow [AXStandardWindow] title="library — Shelf"
   AXGroup [AXHostingView]
-    AXStaticText value="library" help="/Users/erikemmer/Library/Caches/Shelf/measure-library-7b/library"
+    AXStaticText value="library" help="~/Library/Caches/Shelf/measure-library-7b/library"
     AXRadioGroup desc="Show as" help="Covers (⌘1) or a table (⌘2)"
       AXRadioButton [AXSegment] value="1" desc="Grid"
       AXRadioButton [AXSegment] value="0" desc="Table"
@@ -307,7 +307,7 @@ AXWindow [AXStandardWindow] title="library — Shelf"
   AXSheet
     AXGroup [AXHostingView]
       AXStaticText value="Add Books"
-      AXStaticText value="/Users/erikemmer/Library/Caches/Shelf/measure-library-7b/source"
+      AXStaticText value="~/Library/Caches/Shelf/measure-library-7b/source"
       AXStaticText value="57 skipped · 0 B"
       AXStaticText value="New books, 0"
       AXStaticText value="Formats added to existing books, 0"
