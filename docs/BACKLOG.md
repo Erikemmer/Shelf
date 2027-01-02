@@ -1054,7 +1054,8 @@ that text in the original bytes, never re-rendering.
       itself, so nothing that calls it later has to remember to
 - [x] The five traps named up front, each with its own test: the
       `unique-identifier` anchor; EPUB 2's `opf:file-as`/`opf:role` and
-      EPUB 3's `id` + `refines` surviving a replaced author; `dcterms:modified`
+      EPUB 3's `id` + `refines` surviving a replaced author (the sort form
+      itself is rewritten with the name since 28 December 2026); `dcterms:modified`
       updated when it exists, never invented when it does not; the cover
       meta/manifest property untouched; `xml:lang` and mixed namespace
       prefixes surviving. Against synthetic OPFs and, via

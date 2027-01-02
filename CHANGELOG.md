@@ -3,6 +3,16 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — writing into an EPUB changes only what it announces · 28 December 2026
+
+- **A new title no longer rewrites the other fields.** A date of `1813` had
+  become a full timestamp although only the title was changed.
+- **A changed author also changes the sort form** the file carries for the name.
+  Some readers went on filing the book under the old author.
+
+Not checked: how real readers sort afterwards. A sort name corrected by hand in
+Shelf is not used here; the form follows the general rule.
+
 ## Fix — an empty field is not a change to the book file · 28 December 2026
 
 - **"Write into the Book File" announced an emptied field and never wrote it,**

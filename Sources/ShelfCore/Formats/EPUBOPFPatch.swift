@@ -303,9 +303,37 @@ public enum EPUBOPFPatch {
         var result: [(range: Range<String.Index>, text: String)] = []
         for (occurrence, author) in zip(occurrences, authors) {
             guard let body = occurrence.bodyRange else { continue }
+            // One of several may be the same as before; it keeps its sort form.
+            guard Self.unescaped(String(text[body])) != author else { continue }
             result.append((body, OPFDocument.escaped(author)))
+            result.append(contentsOf: Self.sortFormReplacements(for: author, creator: occurrence, in: text))
         }
         if !result.isEmpty { changed = true }
+        return result
+    }
+
+    /// The sort form that goes with a changed name, wherever the file has one:
+    /// `opf:file-as` on the creator, or EPUB 3's `<meta property="file-as">`
+    /// about it. The old one would file the book under the old author. Where
+    /// there is none, none is added.
+    private static func sortFormReplacements(
+        for author: String, creator: TagOccurrence, in text: String
+    ) -> [(range: Range<String.Index>, text: String)] {
+        let sortForm = AuthorSort.of(author)
+        var result: [(range: Range<String.Index>, text: String)] = []
+        if let value = EPUBCoverPatch.attributeValueRanges(inTagSpanning: creator.tagRange, in: text)["file-as"] {
+            result.append((value, OPFDocument.escapedAttribute(sortForm)))
+        }
+        guard let id = creator.attributes["id"] else { return result }
+        // Whatever prefix the file writes its metas with.
+        for name in ["meta", "opf:meta"] {
+            for meta in Self.rawOccurrences(of: name, in: text) {
+                guard meta.attributes["refines"] == "#\(id)",
+                    meta.attributes["property"]?.lowercased() == "file-as", let body = meta.bodyRange
+                else { continue }
+                result.append((body, OPFDocument.escaped(sortForm)))
+            }
+        }
         return result
     }
 
@@ -414,6 +442,7 @@ public enum EPUBOPFPatch {
     /// child the same way this type inserts into `<metadata>`.
     struct TagOccurrence {
         var attributes: [String: String]
+        var tagRange: Range<String.Index>
         var bodyRange: Range<String.Index>?
     }
 
@@ -424,10 +453,13 @@ public enum EPUBOPFPatch {
             guard let (tagEnd, selfClosing) = Self.endOfOpeningTag(startingAt: tagStart, in: text) else { break }
             let attributes = Self.attributes(inOpeningTag: text[tagStart..<tagEnd])
             if selfClosing {
-                results.append(TagOccurrence(attributes: attributes, bodyRange: nil))
+                results.append(TagOccurrence(attributes: attributes, tagRange: tagStart..<tagEnd, bodyRange: nil))
                 cursor = tagEnd
             } else if let closeRange = Self.closingTag(named: qualifiedName, after: tagEnd, in: text) {
-                results.append(TagOccurrence(attributes: attributes, bodyRange: tagEnd..<closeRange.lowerBound))
+                results.append(
+                    TagOccurrence(
+                        attributes: attributes, tagRange: tagStart..<tagEnd,
+                        bodyRange: tagEnd..<closeRange.lowerBound))
                 cursor = closeRange.upperBound
             } else {
                 break

@@ -50,7 +50,9 @@ struct EPUBOPFPatchTests {
 
     // MARK: Trap 2 — an author's id, EPUB 2 and EPUB 3
 
-    @Test("EPUB 2: opf:file-as and opf:role survive a replaced author name, exactly as they were")
+    /// The sort form follows the name since 28 December 2026 (ADR 0021): left as
+    /// it was, it filed the book under the author it no longer has.
+    @Test("EPUB 2: a replaced author name takes its opf:file-as along, and opf:role stays")
     func epub2AuthorAttributesSurvive() throws {
         let opf = Self.opf(
             extraMetadata: """
@@ -61,7 +63,7 @@ struct EPUBOPFPatchTests {
         let root = try XMLTree.parse(patched.text)
         let creator = try #require(root.descendants(named: "creator").first)
         #expect(creator.text == "Jane Smith")
-        #expect(creator.attribute("file-as") == "Doe, Jane")
+        #expect(creator.attribute("file-as") == "Smith, Jane")
         #expect(creator.attribute("role") == "aut")
     }
 
@@ -84,6 +86,7 @@ struct EPUBOPFPatchTests {
         #expect(creator.attribute("id") == "creator1")
         let refinesTargets = root.descendants(named: "meta").compactMap { $0.attribute("refines") }
         #expect(refinesTargets == ["#creator1", "#creator1"])
+        #expect(root.descendants(named: "meta").map(\.text).contains("Smith, Jane"))
     }
 
     @Test("two EPUB 2 authors are replaced positionally, in document order")
