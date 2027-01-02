@@ -820,7 +820,6 @@ final class LibraryModel {
         orphanedFolders = []
         syncingSavedDeviceID = nil
         pendingBookRemoval = nil
-        pendingMerge = nil
         mergeReport = nil
         organizeSuggestion = nil
         mergePhase = nil
@@ -1190,8 +1189,6 @@ final class LibraryModel {
     /// brought back, shown under the formats list in the inspector. Cleared
     /// by the next attempt, in either direction.
     private(set) var formatDisposalMessage: (text: String, detail: String?)?
-
-    func clearFormatDisposalMessage() { formatDisposalMessage = nil }
 
     /// Sends one of a book's format files to the Trash, keeping the book.
     ///
@@ -1952,8 +1949,6 @@ final class LibraryModel {
     /// the old picture sits in a hidden folder in its folder. Cleared by the
     /// next attempt, like `coverRefusal`.
     private(set) var coverLeftBehind: [String] = []
-
-    func clearCoverRefusal() { coverRefusal = nil }
 
     /// A picture that arrived as bytes rather than as a file: dragged out of a
     /// web page, or out of Preview.
@@ -2818,21 +2813,8 @@ final class LibraryModel {
 
     // MARK: Renaming and merging names (Sprint 8)
 
-    /// The merge the sheet is showing, or `nil` when no sheet is open.
-    var pendingMerge: NameMerge?
     /// What the last merge did, for the line under the sheet's button.
     private(set) var mergeReport: String?
-
-    /// Opens the sheet on one spelling. `merging` decides whether it comes up
-    /// as a rename of that one or as a merge with it already chosen.
-    func beginRename(_ kind: NameKind, of name: String, merging: Bool = false) {
-        mergeReport = nil
-        pendingMerge = NameMerge(
-            kind: kind, sources: [name], target: merging ? "" : name)
-        // A merge starts with nothing typed, because the target is a choice;
-        // a rename starts with the name itself, because it is a correction.
-        if merging { pendingMerge?.sources = [name] }
-    }
 
     /// Every spelling of a kind, for the sheet's list. Read off the facets the
     /// sidebar already loaded, so the sheet costs no query.
@@ -2866,7 +2848,6 @@ final class LibraryModel {
             return
         }
 
-        pendingMerge = nil
         // The same frame every edit across a selection uses, so the count is
         // pluralised by the catalogue and the sentence is German in a German
         // window (ADR 0016).
@@ -3376,14 +3357,6 @@ final class LibraryModel {
     func stopEPUBWrite() {
         stopBookRun()
         epubWriteStopRequested = true
-    }
-
-    /// Why this book is in *Duplicates*, in one line — or nothing when it is
-    /// not. The best-founded rule when several matched: identical bytes is a
-    /// fact and identical title-and-author is a guess, and the guess is the one
-    /// somebody might act on by deleting a book.
-    func duplicateReason(for id: UUID) -> DuplicateReason? {
-        DuplicateReason.strongest(of: duplicateReasons[id] ?? [])
     }
 
     /// Every rule that flagged this book, best-founded first — what the

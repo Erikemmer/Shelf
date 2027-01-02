@@ -132,16 +132,6 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Whether Sprint 1 can fill this section. The empty ones are still drawn,
-    /// because a sidebar that grows section by section between versions is
-    /// harder to learn than one whose shape is fixed from the start.
-    var isFilledInSprintOne: Bool {
-        switch self {
-        case .tags, .authors, .series, .publishers, .formats: return true
-        case .shelves, .devices: return false
-        }
-    }
-
     /// What an empty section says about itself, so a blank space is never
     /// unexplained.
     var emptyNote: String {
