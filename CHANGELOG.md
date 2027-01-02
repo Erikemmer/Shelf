@@ -3,6 +3,16 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — "Write into the Book File" needs one book's memory · 28 December 2026
+
+- **The list shown before writing kept every finished book in memory,** so a
+  large selection could use many gigabytes. It keeps the changes, the hash of
+  each file and the new covers now; a book is built when it is written. What is
+  shown and what is written stay the same, and a file that has changed in
+  between is still refused.
+
+Not checked: the memory used by a real, large selection.
+
 ## Fix — keyboard, VoiceOver, German texts and small things · 28 December 2026
 
 - **Banners are buttons.** They could only be clicked with the mouse. "Tidy the
