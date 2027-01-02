@@ -35,22 +35,28 @@ public enum Inflate {
     /// `expectedSize` comes from the ZIP's own central directory. Passing it is
     /// worth two things: the output buffer is allocated once, and a stream that
     /// decodes to the wrong length is reported instead of silently returning
-    /// half a file.
+    /// half a file. It is also where unpacking stops, because the stream itself
+    /// has no other end: a few kilobytes can go on for gigabytes.
     public static func raw(_ input: Data, expectedSize: Int? = nil) throws -> Data {
         var reader = BitReader(Array(input))
         var output: [UInt8] = []
-        if let expectedSize { output.reserveCapacity(expectedSize) }
+        // Announced by the file, so no more is set aside than its bytes could
+        // turn into: DEFLATE never does better than 1 032 to 1.
+        if let expectedSize { output.reserveCapacity(min(expectedSize, input.count * 1032)) }
+        let limit = expectedSize ?? .max
 
         var isLastBlock = false
         while !isLastBlock {
             isLastBlock = try reader.bits(1) == 1
             switch try reader.bits(2) {
-            case 0: try stored(&reader, into: &output)
+            case 0: try stored(&reader, into: &output, limit: limit)
             case 1:
-                try compressed(&reader, into: &output, literals: Tables.fixedLiterals, distances: Tables.fixedDistances)
+                try compressed(
+                    &reader, into: &output, limit: limit, literals: Tables.fixedLiterals,
+                    distances: Tables.fixedDistances)
             case 2:
                 let (literals, distances) = try dynamicTables(&reader)
-                try compressed(&reader, into: &output, literals: literals, distances: distances)
+                try compressed(&reader, into: &output, limit: limit, literals: literals, distances: distances)
             default: throw Failure.invalidBlockType
             }
         }
@@ -64,7 +70,7 @@ public enum Inflate {
     // MARK: Block kinds
 
     /// An uncompressed block: length, its complement, then the bytes.
-    private static func stored(_ reader: inout BitReader, into output: inout [UInt8]) throws {
+    private static func stored(_ reader: inout BitReader, into output: inout [UInt8], limit: Int) throws {
         reader.alignToByte()
         let length = try reader.byte16()
         let complement = try reader.byte16()
@@ -72,15 +78,17 @@ public enum Inflate {
         // reading a real block boundary and not the middle of something.
         guard length == (~complement & 0xFFFF) else { throw Failure.invalidStoredLength }
         try reader.copyBytes(Int(length), into: &output)
+        try check(output.count, against: limit)
     }
 
     /// A Huffman-coded block: literals, and back-references into what has
     /// already been written.
     private static func compressed(
-        _ reader: inout BitReader, into output: inout [UInt8],
+        _ reader: inout BitReader, into output: inout [UInt8], limit: Int,
         literals: HuffmanTable, distances: HuffmanTable
     ) throws {
         while true {
+            try check(output.count, against: limit)
             let symbol = try literals.decode(&reader)
             if symbol < 256 {
                 output.append(UInt8(symbol))
@@ -107,6 +115,10 @@ public enum Inflate {
                 from += 1
             }
         }
+    }
+
+    private static func check(_ size: Int, against limit: Int) throws {
+        guard size <= limit else { throw Failure.sizeMismatch(expected: limit, actual: size) }
     }
 
     /// The two tables a dynamic block carries in front of its data.

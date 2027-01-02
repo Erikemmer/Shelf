@@ -67,12 +67,14 @@ public enum ComicMetadata {
         let comicInfo = archive.files.first {
             ($0.path as NSString).lastPathComponent.lowercased() == comicInfoName.lowercased()
         }
-        let comicInfoData = comicInfo.flatMap { try? archive.data(for: $0) }
+        let comicInfoData = comicInfo.flatMap { try? archive.data(for: $0, limit: ZipReader.textLimit) }
 
         var result = build(comicInfoData, fallbackName: fallbackName, pageCount: pages.count)
 
         if readCover {
-            if let first = pages.first, let data = try? archive.data(for: first) {
+            if let first = pages.first,
+                let data = try? archive.data(for: first, limit: ZipReader.pictureLimit)
+            {
                 result.cover = data
                 result.coverName = CoverFile.name(for: data)
             } else {

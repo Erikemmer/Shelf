@@ -81,6 +81,8 @@ public struct ZipReader: Sendable {
         /// The entry decompressed to something other than its stated size, or
         /// its CRC did not match. Either way the bytes cannot be trusted.
         case corruptEntry(String)
+        /// Larger than the caller has any use for, so it was not unpacked.
+        case tooLarge(String)
         case cannotRead(String)
     }
 
@@ -115,8 +117,16 @@ public struct ZipReader: Sendable {
 
     // MARK: Reading
 
-    /// The bytes of one entry, decompressed.
-    public func data(for entry: Entry) throws -> Data {
+    /// What a description or a picture may unpack to when Shelf only wants to
+    /// look at it. Far beyond any real one, and small enough that a file built
+    /// to fill the memory gets nowhere.
+    public static let textLimit = 16 * 1024 * 1024
+    public static let pictureLimit = 64 * 1024 * 1024
+
+    /// The bytes of one entry, decompressed. `limit` is for a caller that has no
+    /// use for more; without one the entry's own size is the end.
+    public func data(for entry: Entry, limit: Int? = nil) throws -> Data {
+        if let limit, entry.uncompressedSize > limit { throw Failure.tooLarge(entry.path) }
         let payload = try payloadRange(of: entry)
         let compressed = Data(bytes[payload])
 
@@ -135,9 +145,9 @@ public struct ZipReader: Sendable {
         }
     }
 
-    public func data(at path: String) throws -> Data {
+    public func data(at path: String, limit: Int? = nil) throws -> Data {
         guard let entry = entry(at: path) else { throw Failure.entryNotFound(path) }
-        return try data(for: entry)
+        return try data(for: entry, limit: limit)
     }
 
     /// The bytes of one entry exactly as the archive stores them – never
@@ -152,9 +162,12 @@ public struct ZipReader: Sendable {
     /// Text of one entry, for a caller that is going to write it again: in the
     /// encoding it declares or not at all, and with a declaration that says
     /// UTF-8 (`XMLText`). Reading alone goes through `data(at:)`, where the XML
-    /// parser sees to the encoding itself.
+    /// parser sees to the encoding itself. Here the checksum counts as well:
+    /// damage would be written back as if the book said so.
     public func text(at path: String) throws -> String {
-        try XMLText.decode(try data(at: path))
+        let data = try data(at: path, limit: Self.textLimit)
+        guard let entry = entry(at: path), ZipCRC32.of(data) == entry.crc32 else { throw Failure.corruptEntry(path) }
+        return try XMLText.decode(data)
     }
 
     /// Where an entry's compressed bytes sit, read from its *local* header –

@@ -206,6 +206,28 @@ struct CalibreImportTests {
         }
     }
 
+    /// The database is somebody else's file. A path in it does not get to name
+    /// a file outside the library.
+    @Test("a path that leads out of the Calibre folder is not followed")
+    func pathsStayInside() throws {
+        try withFixture(count: 2, quirks: false) { library, folder in
+            let outside = folder.deletingLastPathComponent().appending(path: "elsewhere")
+            try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+            for name in ["book.epub", "cover.jpg"] {
+                try SyntheticEPUB(book: Book(title: "X")).data().write(to: outside.appending(path: name))
+            }
+            var changed = library
+            changed.books[0].folder = "../elsewhere"
+            changed.books[0].files[0].relativePath = "../elsewhere/book.epub"
+
+            let source = CalibreImportSource(makeHasher: PortableSHA256Hasher.factory)
+            #expect(source.coverData(for: changed.books[0], in: folder) == nil)
+            let read = source.read(changed)
+            #expect(read.candidates.count == 1)
+            #expect(read.missingFiles == ["../elsewhere/book.epub"])
+        }
+    }
+
     private func column(_ number: Int, _ label: String, _ name: String) -> CalibreCustomColumn {
         CalibreCustomColumn(number: number, label: label, name: name, kind: .text)
     }
