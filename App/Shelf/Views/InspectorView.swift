@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 /// every metadata field of it is editable.
 ///
 /// The layout is Sprint 1's, unchanged: the same column in the same order, with
-/// values that happen to have become fields (`SlateEditableRow` is sized like
+/// values that happen to have become fields (`BookTextRow` is sized like
 /// the `SlateValueRow` it replaces). That is deliberate — an inspector whose
 /// shape changes between versions is harder to learn than one that grows
 /// controls where it already had values.
@@ -223,10 +223,10 @@ struct InspectorView: View {
     private func editableSeries(for entry: LibraryEntry) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                SlateEditableBlock(
-                    value: BookField.seriesName.text(of: entry.book),
-                    placeholder: Loc.core(BookField.seriesName.placeholder), font: .caption
-                ) { model.commit(.seriesName, $0, undoManager: undoManager) }
+                BookTextField(
+                    books: [entry.id], value: BookField.seriesName.text(of: entry.book),
+                    placeholder: Loc.core(BookField.seriesName.placeholder), font: .caption, edit: model.openEdit
+                ) { model.commit(.seriesName, $0, for: [entry.id], undoManager: undoManager) }
                 // Named for the accessibility tree as well as for the
                 // pointer: a field whose only label is its placeholder has
                 // no label at all once something is typed into it, and the
@@ -234,10 +234,10 @@ struct InspectorView: View {
                 .accessibilityLabel(Loc.string("Series"))
                 .help(Loc.string("Series — empty removes the book from its series"))
                 if entry.book.series != nil {
-                    SlateEditableBlock(
-                        value: BookField.seriesIndex.text(of: entry.book),
-                        placeholder: Loc.core(BookField.seriesIndex.placeholder), font: .caption
-                    ) { model.commit(.seriesIndex, $0, undoManager: undoManager) }
+                    BookTextField(
+                        books: [entry.id], value: BookField.seriesIndex.text(of: entry.book),
+                        placeholder: Loc.core(BookField.seriesIndex.placeholder), font: .caption, edit: model.openEdit
+                    ) { model.commit(.seriesIndex, $0, for: [entry.id], undoManager: undoManager) }
                     .frame(width: 44)
                     .accessibilityLabel(Loc.string("Series index"))
                     .help(Loc.string("Which book of the series — %@", Loc.core(BookField.seriesIndex.hint)))
@@ -450,19 +450,24 @@ struct InspectorView: View {
     /// wrong one is a duplicate key that matches the wrong book, and two
     /// digits swapped while typing thirteen of them is the usual mistake.
     private func identifiers(for entry: LibraryEntry) -> some View {
-        SlateInspectorSection(Loc.string("Identifiers")) {
+        // Several books mean an identifier is refused, by `commitIdentifier`.
+        let books = model.hasMultipleSelection ? model.selection : [entry.id]
+        return SlateInspectorSection(Loc.string("Identifiers")) {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(entry.book.identifiers.sorted(by: { $0.key < $1.key }), id: \.key) { scheme, value in
-                    SlateEditableRow(
-                        name: scheme.uppercased(), value: value,
-                        help: Loc.string("Empty removes the %@", scheme.uppercased())
+                    BookTextRow(
+                        name: scheme.uppercased(), books: books, value: value,
+                        help: Loc.string("Empty removes the %@", scheme.uppercased()), edit: model.openEdit
                     ) {
-                        model.commitIdentifier(scheme: scheme, value: $0, undoManager: undoManager)
+                        model.commitIdentifier(scheme: scheme, value: $0, for: books, undoManager: undoManager)
                     }
                     note(for: "identifier:\(scheme.lowercased())")
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    SlateEditableBlock(value: newIdentifierScheme, placeholder: Loc.string("ISBN")) {
+                    BookTextField(
+                        books: books, value: newIdentifierScheme, placeholder: Loc.string("ISBN"),
+                        edit: model.openEdit
+                    ) {
                         newIdentifierScheme = $0
                     }
                     .frame(width: 70)
@@ -472,11 +477,13 @@ struct InspectorView: View {
                     // "new value": half of an empty pair is a scheme, and a
                     // field that says "Add ASIN…" once ASIN is typed beside it
                     // is a field that has understood the question.
-                    SlateEditableBlock(value: "", placeholder: Self.identifierPlaceholder(newIdentifierScheme)) {
-                        typed in
+                    BookTextField(
+                        books: books, value: "", placeholder: Self.identifierPlaceholder(newIdentifierScheme),
+                        edit: model.openEdit
+                    ) { typed in
                         guard !typed.isEmpty else { return }
                         model.commitIdentifier(
-                            scheme: newIdentifierScheme, value: typed, undoManager: undoManager)
+                            scheme: newIdentifierScheme, value: typed, for: books, undoManager: undoManager)
                         newIdentifierScheme = ""
                         identifierAdds += 1
                     }
@@ -641,11 +648,11 @@ struct InspectorView: View {
     private func editableDescription(for entry: LibraryEntry) -> some View {
         SlateInspectorSection(Loc.string("Description")) {
             VStack(alignment: .leading, spacing: 4) {
-                SlateEditableBlock(
-                    value: BookField.description.text(of: entry.book),
+                BookTextField(
+                    books: [entry.id], value: BookField.description.text(of: entry.book),
                     placeholder: Loc.core(BookField.description.placeholder), isMultiline: true, lineLimit: 10,
-                    font: .caption
-                ) { model.commit(.description, $0, undoManager: undoManager) }
+                    font: .caption, edit: model.openEdit
+                ) { model.commit(.description, $0, for: [entry.id], undoManager: undoManager) }
                 .accessibilityLabel(Loc.string("Description"))
                 // ⏎ is a line break in here, so losing focus is what
                 // finishes the field. Said out loud, because the other
@@ -803,10 +810,10 @@ struct InspectorView: View {
         _ which: BookField, of entry: LibraryEntry, font: Font
     ) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            SlateEditableBlock(
-                value: which.text(of: entry.book), placeholder: Loc.core(which.placeholder),
-                isMultiline: which.isMultiline, font: font
-            ) { model.commit(which, $0, undoManager: undoManager) }
+            BookTextField(
+                books: [entry.id], value: which.text(of: entry.book), placeholder: Loc.core(which.placeholder),
+                isMultiline: which.isMultiline, font: font, edit: model.openEdit
+            ) { model.commit(which, $0, for: [entry.id], undoManager: undoManager) }
             // Named for the accessibility tree as well as for the pointer. A
             // field whose only label is its placeholder has no label at all
             // once something is typed into it, and the tree showed exactly
@@ -838,27 +845,27 @@ struct InspectorView: View {
     /// publishers writes nothing. Clearing a shared value clears it for all.
     private func editableAcrossRow(_ which: BookField) -> some View {
         let shared = model.sharedText(which)
+        let books = model.selection
         return VStack(alignment: .leading, spacing: 2) {
-            SlateEditableRow(
-                name: Loc.core(which.label), value: shared ?? "",
+            BookTextRow(
+                name: Loc.core(which.label), books: books, value: shared ?? "",
                 placeholder: shared == nil ? Self.differentValues : Loc.core(which.placeholder),
                 help: Self.help(
-                    for: which, ending: Loc.string("applies to all selected books, ⏎ or clicking away saves"))
-            ) { model.commit(which, $0, undoManager: undoManager) }
+                    for: which, ending: Loc.string("applies to all selected books, ⏎ or clicking away saves")),
+                edit: model.openEdit
+            ) { model.commit(which, $0, for: books, undoManager: undoManager) }
             note(for: which.rawValue)
         }
-        // A new selection is a new field: without this the box would keep what
-        // was typed into the previous one.
-        .id("\(which.rawValue)-\(model.selection.hashValue)")
     }
 
     private func editableRow(_ which: BookField, of entry: LibraryEntry) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            SlateEditableRow(
-                name: Loc.core(which.label), value: which.text(of: entry.book),
+            BookTextRow(
+                name: Loc.core(which.label), books: [entry.id], value: which.text(of: entry.book),
                 placeholder: Loc.core(which.placeholder),
-                help: Self.help(for: which, ending: Loc.string("empty removes it from metadata.opf"))
-            ) { model.commit(which, $0, undoManager: undoManager) }
+                help: Self.help(for: which, ending: Loc.string("empty removes it from metadata.opf")),
+                edit: model.openEdit
+            ) { model.commit(which, $0, for: [entry.id], undoManager: undoManager) }
             note(for: which.rawValue)
         }
     }

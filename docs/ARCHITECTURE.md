@@ -307,6 +307,12 @@ written file: 8 ms for a rating, 5 ms for a read status; and over 200 books
 changing title, tags and description at once, 2.2 ms median and 13.6 ms at
 worst, the search index included.
 
+The text being typed is held outside the field, in `OpenEdit` (ShelfCore), with
+the books it was typed for. `BookTextField` reports every key to it, and the
+model finishes it before the selection, the filter, the library or the inspector
+changes, when a window closes and when the app quits. `performTermination` then
+waits for `PendingWrites`.
+
 A **text** field is finished by ⏎ or by losing focus, and only then does any of
 this happen. That is the whole of the debouncing: a timer would still write in
 the middle of a word and would have to be flushed before the window closed.

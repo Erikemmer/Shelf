@@ -418,6 +418,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         source.resume()
         sigtermSource = source
 
+        // A closing window takes the inspector's fields with it, and SwiftUI
+        // does not promise a view that it hears of that in time.
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(windowWillClose), name: NSWindow.willCloseNotification, object: nil)
+
         // ⌘Q and File ▸ Quit both fire this one `NSMenuItem`, whatever its
         // localised title — repointing its action rather than replacing the
         // command with `CommandGroup(replacing: .appTermination)` needs no
@@ -444,6 +449,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSAppleEventManager.shared().setEventHandler(
             self, andSelector: #selector(handleQuitEvent(_:withReplyEvent:)),
             forEventClass: AEEventClass(kCoreEventClass), andEventID: AEEventID(kAEQuitApplication))
+    }
+
+    @objc private func windowWillClose(_ notification: Notification) {
+        model?.openEdit.finish()
     }
 
     /// Dock ▸ Quit, Log Out and Shut Down's own Apple Event, replacing
@@ -491,7 +500,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ///    method, entered fresh from `requestTermination()`'s own `Task`,
     ///    which has already returned — there is nothing left on the main
     ///    queue for this suspension to be queued behind.
-    /// 3. Dismiss the sheet and ask `NSApp` to terminate, `.async` rather
+    /// 3. Finish the inspector field being typed in and wait for the edits that
+    ///    are still being written: milliseconds as a rule, and given up only
+    ///    when no write has got anywhere for 15 s. After the import, because
+    ///    the window can be typed in while that is waited for.
+    /// 4. Dismiss the sheet and ask `NSApp` to terminate, `.async` rather
     ///    than directly: calling it synchronously and reentrantly, from a
     ///    block already running on `DispatchQueue.main` (this one), was
     ///    measurably what kept `applicationShouldTerminate(_:)` from being
@@ -523,6 +536,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             await model.waitForImportRunToFinishOrForceQuit()
             model.isWaitingToQuitForImport = false
             Self.terminationLogger.notice("the wait for the import's copy is over, quitting")
+        }
+        if await !model.writeOutEdits() {
+            Self.terminationLogger.error("an edit could not be written within 15 s, quitting without it")
         }
         model.isImportSheetPresented = false
         Self.terminationLogger.notice("sheet dismissed, dispatching NSApp.terminate")
@@ -569,6 +585,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Self.terminationLogger.notice(
             "applicationShouldTerminate: model=\(self.model != nil), isImportRunning=\(self.model?.isImportRunning ?? false)"
         )
+        // Edits are written on the main actor, so this callback cannot wait for
+        // them itself. It says no and starts the way out that can.
+        if !isTerminating, model?.hasUnwrittenEdits == true {
+            requestTermination()
+            return .terminateCancel
+        }
         guard let model, model.isImportRunning, let semaphore = model.importCopyFinishedSemaphore else {
             return .terminateNow
         }

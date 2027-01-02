@@ -50,7 +50,12 @@ final class LibraryModel {
     // MARK: What is being shown
 
     var filter = LibraryFilter.everything {
-        didSet { if filter != oldValue { refilter() } }
+        didSet {
+            guard filter != oldValue else { return }
+            // Asking for other books is leaving the one being typed about.
+            openEdit.finish()
+            refilter()
+        }
     }
     /// How the library is ordered, and what the table's header arrow points at.
     ///
@@ -275,7 +280,19 @@ final class LibraryModel {
     /// what carries meaning is the order of the grid, which `selectedEntries`
     /// reads back off `visible`. Keeping an order here would invent a second
     /// one that only the selection knows about.
-    private(set) var selection: Set<UUID> = []
+    private(set) var selection: Set<UUID> = [] {
+        didSet {
+            guard selection != oldValue else { return }
+            // What was typed still belongs to the books it was typed for, and a
+            // note about a refused value to nobody else either.
+            openEdit.finish()
+            fieldRejection = nil
+        }
+    }
+
+    /// The inspector field being typed into. Whatever is about to take the
+    /// field away, or the book behind it, finishes it first.
+    @ObservationIgnored let openEdit = OpenEdit()
 
     /// Cover size in points, driven by the slider and ⌘±.
     var coverSide: CGFloat = 160 {
@@ -284,7 +301,9 @@ final class LibraryModel {
     static let coverSideRange: ClosedRange<CGFloat> = 90...320
     static let coverSideStep: CGFloat = 30
 
-    var isInspectorShown = true
+    var isInspectorShown = true {
+        didSet { if !isInspectorShown { openEdit.finish() } }
+    }
 
     // MARK: Who has the keyboard
 
@@ -475,6 +494,7 @@ final class LibraryModel {
             let index = try LibraryIndex(library: library)
             let loader = CoverLoader(library: library)
 
+            openEdit.finish()
             undoSteps.dropAll(for: self)
             self.library = library
             self.descriptor = descriptor
@@ -614,6 +634,7 @@ final class LibraryModel {
     var booksOnDevice: Set<UUID> { devices.booksOnDevice }
 
     func closeLibrary() {
+        openEdit.finish()
         undoSteps.dropAll(for: self)
         library = nil
         descriptor = nil
@@ -729,8 +750,16 @@ final class LibraryModel {
             }
         }
         // A selection the filter just hid is not kept: the inspector would show
-        // a book that is not on screen.
+        // a book that is not on screen. Except while a field of it has the
+        // keyboard: correcting an author can take the book out of the very
+        // filter it was found with, and the next field, already being typed
+        // in, must not turn into another book's. (Choosing another filter
+        // finishes the field first, so this never holds a selection back then.)
         if let selected = selectedBookID, !visible.contains(where: { $0.id == selected }) {
+            if openEdit.isOpen, entries.contains(where: { $0.id == selected }) {
+                warmVisible()
+                return
+            }
             selectedBookID = visible.first?.id
         } else if selectedBookID == nil {
             selectedBookID = visible.first?.id
@@ -1971,6 +2000,17 @@ final class LibraryModel {
         }
     }
 
+    /// Whether quitting now would lose something: text in a field, or a write
+    /// that has not had its turn.
+    var hasUnwrittenEdits: Bool { openEdit.isTouched || !pendingWrites.isEmpty }
+
+    /// Finishes the field being typed in and waits until every edit is on disk.
+    /// Answers `false` when a write got stuck and waiting was given up.
+    func writeOutEdits() async -> Bool {
+        openEdit.finish()
+        return await pendingWrites.finish(givingUpAfter: .seconds(15))
+    }
+
     /// What the window knows about a book now, after the writes before this
     /// one, or the entry as it was handed over when its library is closed.
     private func latest(_ entry: LibraryEntry, in index: LibraryIndex) -> LibraryEntry {
@@ -2107,7 +2147,10 @@ final class LibraryModel {
     ///
     /// The rules are the core's (`BookField.apply`), so nothing about what an
     /// empty value means or how authors are separated is decided here.
-    func commit(_ field: BookField, _ typed: String, undoManager: UndoManager?) {
+    ///
+    /// `books` are the ones the text was typed for. The selection may have moved
+    /// on by now, so it is not asked.
+    func commit(_ field: BookField, _ typed: String, for books: Set<UUID>, undoManager: UndoManager?) {
         // One book at a time. A title, a series or a description typed once and
         // written to twelve books is not an edit, it is a mistake with twelve
         // copies — so the inspector draws these read-only when several books
@@ -2115,24 +2158,28 @@ final class LibraryModel {
         //
         // Publisher, language and date are the exception (`isEditableAcrossSelection`):
         // facts a batch of books really does share.
-        if hasMultipleSelection {
-            commitAcrossSelection(field, typed, undoManager: undoManager)
+        let edited = entries.filter { books.contains($0.id) }
+        if books.count > 1 {
+            commitAcrossSelection(field, typed, books: edited, undoManager: undoManager)
             return
         }
-        guard let entry = selectedEntry else { return }
-        handle(field.apply(typed, to: entry.book), key: field.rawValue, entry: entry, undoManager: undoManager)
+        guard let entry = edited.first else { return }
+        handle(
+            field.apply(typed, to: entry.book), of: typed, key: field.rawValue, entry: entry,
+            undoManager: undoManager)
     }
 
     /// A finished field with several books selected: one write per changed
     /// book, one undo step for all of them, nothing at all when the core says
     /// the field was not really edited or any book refuses the value.
-    private func commitAcrossSelection(_ field: BookField, _ typed: String, undoManager: UndoManager?) {
-        let books = selectedEntries
+    private func commitAcrossSelection(
+        _ field: BookField, _ typed: String, books: [LibraryEntry], undoManager: UndoManager?
+    ) {
         switch field.applyAcross(typed, to: books.map(\.book)) {
         case .unchanged:
             if fieldRejection?.key == field.rawValue { fieldRejection = nil }
         case .rejected(let why):
-            fieldRejection = FieldRejection(key: field.rawValue, message: Loc.message(for: why))
+            refuse(typed, key: field.rawValue, message: Loc.message(for: why), books: books)
         case .changed(let edited):
             fieldRejection = nil
             let byID = Dictionary(uniqueKeysWithValues: edited.map { ($0.id, $0) })
@@ -2142,12 +2189,12 @@ final class LibraryModel {
         }
     }
 
-    func commitIdentifier(scheme: String, value: String, undoManager: UndoManager?) {
+    func commitIdentifier(scheme: String, value: String, for books: Set<UUID>, undoManager: UndoManager?) {
         // An ISBN belongs to one edition. Twelve books with the same one would
         // be twelve duplicates of each other.
-        guard !hasMultipleSelection, let entry = selectedEntry else { return }
+        guard books.count == 1, let entry = entries.first(where: { books.contains($0.id) }) else { return }
         handle(
-            IdentifierEdit.set(scheme: scheme, value: value, in: entry.book),
+            IdentifierEdit.set(scheme: scheme, value: value, in: entry.book), of: value,
             key: "identifier:\(scheme.lowercased())", entry: entry, undoManager: undoManager)
     }
 
@@ -2182,7 +2229,8 @@ final class LibraryModel {
 
     /// Turns one outcome into a change, a message, or nothing at all.
     private func handle(
-        _ outcome: BookFieldOutcome, key: String, entry: LibraryEntry, undoManager: UndoManager?
+        _ outcome: BookFieldOutcome, of typed: String, key: String, entry: LibraryEntry,
+        undoManager: UndoManager?
     ) {
         switch outcome {
         case .unchanged:
@@ -2190,13 +2238,25 @@ final class LibraryModel {
             // field now holds something acceptable.
             if fieldRejection?.key == key { fieldRejection = nil }
         case .rejected(let why):
-            fieldRejection = FieldRejection(key: key, message: Loc.message(for: why))
+            refuse(typed, key: key, message: Loc.message(for: why), books: [entry])
         case .changed(let edited):
             fieldRejection = nil
             apply(
                 MetadataChange.make(from: entry.book) { $0 = edited }, to: entry,
                 undoManager: undoManager)
         }
+    }
+
+    /// Says why a value was not saved: under the field while it still shows
+    /// these books, and in the banner once it does not. There the text is gone
+    /// with the field, so the banner repeats it.
+    private func refuse(_ typed: String, key: String, message: String, books: [LibraryEntry]) {
+        if isInspectorShown, selection == Set(books.map(\.id)) {
+            fieldRejection = FieldRejection(key: key, message: message)
+            return
+        }
+        let name = books.count == 1 ? books[0].book.title : Loc.count("%lld books", books.count)
+        errorMessage = Loc.string("“%1$@” was not saved for %2$@: %3$@", typed, name, message)
     }
 
     /// Whether a field should show a note, and what it says.

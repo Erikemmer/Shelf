@@ -55,3 +55,10 @@ exists, nothing touches a library.
   `.github/workflows/ci.yml` runs the same `xcodebuild test
   -only-testing:ShelfAppTests` as `make test-app` and prints the executed
   count. CI uses Xcode 16.4 on `macos-15`, the dev Mac a newer Xcode.
+
+## Addendum, 28 December 2026: one view is in the bundle too
+
+`BookTextField.swift` is compiled in as well, with SlateKit. Losing typed text is
+a matter of keyboard focus, which no rule in the core can show. The test puts the
+field into an `NSWindow` that is never ordered on screen and types through AppKit.
+The bundle is still not hosted, and the file imports nothing else of the app.
