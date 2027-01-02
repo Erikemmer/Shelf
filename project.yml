@@ -168,6 +168,8 @@ targets:
       - path: App/Shelf/Services/NetworkTransport.swift
       - path: App/Shelf/Views/Strings.swift
       - path: App/Shelf/Views/BookTextField.swift
+      - path: App/Shelf/Views/LibraryStrip.swift
+      - path: App/Shelf/Views/Theme.swift
     dependencies:
       - package: ShelfCore
       - package: SlateKit

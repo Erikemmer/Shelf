@@ -418,7 +418,6 @@ struct SortMenu: View {
                 .foregroundStyle(Slate.textSecondary)
         }
         .menuStyle(.borderlessButton)
-        .frame(width: 150)
         .help(Loc.string("How the library is ordered — the same field again turns it round"))
         .accessibilityLabel(Loc.string("Sort order"))
         .accessibilityValue(Loc.core(model.order.field.label) + (model.order.ascending ? " ↑" : " ↓"))

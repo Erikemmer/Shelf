@@ -3,6 +3,20 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — no text cut off at the edges of the window · 2 January 2027
+
+- **With a reader connected the window lost text at its left and right edge.**
+  The strip above the books was wider than its column: 772 points where a window
+  of 1244 points leaves 742, and 644 of 598 in the smallest window even without
+  a reader. It pushed the sidebar and the inspector out on both sides. The
+  controls give way now, and the reader's two buttons drop to their symbols when
+  their words do not fit.
+- A long title, author or series in the inspector is shown on several lines
+  instead of being cut off. ⏎ still saves it.
+
+Red first with app tests that measure the strip. **Not checked:** the whole
+window by hand with a reader connected.
+
 ## Docs — shorter notes, and `~` in the dumps · 28 December 2026
 
 The accessibility dumps say `~` for the home folder, and `ax-dump.swift` writes

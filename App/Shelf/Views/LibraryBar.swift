@@ -24,90 +24,55 @@ struct LibraryBar: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
+        LibraryStrip(title: filterTitle) {
             modeToggle
+        } sort: {
             SortMenu()
-
-            if let savedID = model.filter.savedDeviceID,
-                let saved = model.savedDevice(id: savedID)
-            {
-                Button {
-                    model.devices.resetSyncPhase()
-                    model.syncingSavedDeviceID = saved.id
-                } label: {
-                    Label(Loc.string("Sync “%@”…", saved.name), systemImage: "arrow.triangle.2.circlepath")
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                .disabled(model.devices.isBusy)
-                .help(Loc.string("Sync “%@”…", saved.name))
-            } else if let device = model.devices.selectedDevice {
-                deviceControls(for: device)
-            }
-
-            Spacer(minLength: 8)
-
-            Text(filterTitle)
-                .font(.callout)
-                .foregroundStyle(Slate.textSecondary)
-                .lineLimit(1)
-                // Otherwise it is a bare word in the middle of a strip full of
-                // controls, and nothing says it is what the window is showing.
-                .accessibilityLabel(Loc.string("Showing"))
-                .accessibilityValue(filterTitle)
-
-            Spacer(minLength: 8)
-
+        } device: {
+            deviceControls
+        } coverSize: {
             // Only where there is a cover to size. A slider that does nothing
             // is worse than no slider: it invites the one gesture the view
             // cannot answer.
-            if model.viewMode == .grid {
-                Slider(
-                    value: Binding(get: { model.coverSide }, set: { model.coverSide = $0 }),
-                    in: LibraryModel.coverSideRange
-                )
-                .frame(width: 110)
-                .help(Loc.string("Cover size (⌘+ / ⌘−)"))
-                // A slider with no name reads as "45 percent" and nothing
-                // else. The value is a fraction of the range and means
-                // nothing to anybody, so the size in points is what it says.
-                .accessibilityLabel(Loc.string("Cover size"))
-                .accessibilityValue(Loc.count("%lld points", Int(model.coverSide.rounded())))
-            }
-
+            if model.viewMode == .grid { coverSizeSlider }
+        } search: {
             SearchField(focus: $focus)
-                .frame(width: 200)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(Slate.panelBackground)
+    }
+
+    private var coverSizeSlider: some View {
+        Slider(
+            value: Binding(get: { model.coverSide }, set: { model.coverSide = $0 }),
+            in: LibraryModel.coverSideRange
+        )
+        .help(Loc.string("Cover size (⌘+ / ⌘−)"))
+        // A slider with no name reads as "45 percent" and nothing else. The
+        // value is a fraction of the range and means nothing to anybody, so the
+        // size in points is what it says.
+        .accessibilityLabel(Loc.string("Cover size"))
+        .accessibilityValue(Loc.count("%lld points", Int(model.coverSide.rounded())))
     }
 
     @ViewBuilder
-    private func deviceControls(for device: ConnectedDevice) -> some View {
-        let onDeviceCount = model.devices.files(on: device).count
-        Button {
-            model.showDeviceContents(device)
-        } label: {
-            Label {
-                Text("\(Loc.string("On “%@”", device.name)) (\(onDeviceCount))")
-            } icon: {
-                Image(systemName: device.isWireless ? "wifi" : "ipad.and.iphone")
+    private var deviceControls: some View {
+        if let savedID = model.filter.savedDeviceID, let saved = model.savedDevice(id: savedID) {
+            Button {
+                model.devices.resetSyncPhase()
+                model.syncingSavedDeviceID = saved.id
+            } label: {
+                Label(Loc.string("Sync “%@”…", saved.name), systemImage: "arrow.triangle.2.circlepath")
             }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
+            .disabled(model.devices.isBusy)
+            .help(Loc.string("Sync “%@”…", saved.name))
+        } else if let device = model.devices.selectedDevice {
+            DeviceButtons(
+                name: device.name, bookCount: model.devices.files(on: device).count, isWireless: device.isWireless,
+                canSend: !model.selection.isEmpty && !model.devices.isBusy,
+                show: { model.showDeviceContents(device) },
+                send: { model.sendSelectionToDevice(device) })
         }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
-        .help(Loc.string("Show What Is on “%@”…", device.name))
-
-        Button {
-            model.sendSelectionToDevice(device)
-        } label: {
-            Label(Loc.string("Send to “%@”", device.name), systemImage: "paperplane.fill")
-        }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.small)
-        .disabled(model.selection.isEmpty || model.devices.isBusy)
-        .help(Loc.string("Send Selected Books to “%@”", device.name))
     }
 
     /// Grid or table, as two segments. Left of the sort menu because it decides
@@ -126,7 +91,6 @@ struct LibraryBar: View {
         }
         .pickerStyle(.segmented)
         .labelsHidden()
-        .frame(width: 72)
         .help(Loc.string("Covers (⌘1) or a table (⌘2)"))
         .accessibilityLabel(Loc.string("Show as"))
     }
