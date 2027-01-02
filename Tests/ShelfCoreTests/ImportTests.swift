@@ -774,7 +774,7 @@ struct ImportRunnerTests {
 
         let collector = BatchCollector()
         let releaseGate = DispatchSemaphore(value: 0)
-        let (reachedCheckpoint, signalReached) = AsyncStream<Void>.makeStream()
+        let reachedCheckpoint = DispatchSemaphore(value: 0)
 
         let task = Task {
             try await runner().run(
@@ -783,17 +783,23 @@ struct ImportRunnerTests {
                     // `filesDone == 2` fires after books 1 and 2 are fully
                     // written and verified, before book 3's copy starts.
                     if progress.filesDone == 2 {
-                        signalReached.yield()
+                        reachedCheckpoint.signal()
                         releaseGate.wait()
                     }
                 },
                 saveBatch: { entries in await collector.add(entries) })
         }
 
-        var iterator = reachedCheckpoint.makeAsyncIterator()
-        _ = await iterator.next()
-        task.cancel()
-        releaseGate.signal()
+        // Cancel and release from a thread of our own. The progress callback
+        // above blocks a cooperative-pool thread on `releaseGate`; if this
+        // body (or the global dispatch queue, which shares those threads)
+        // had to run first to release it, a runner with few cores could hold
+        // every thread and never get here.
+        Thread.detachNewThread {
+            reachedCheckpoint.wait()
+            task.cancel()
+            releaseGate.signal()
+        }
 
         let outcome = try await task.value
 

@@ -3,6 +3,28 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — three tests no longer depend on a free cooperative-pool thread · 30 November 2026
+
+On 29 November 2026 the job `ShelfCore tests (macOS)` (macos-15-arm64) went red
+on several branches while `main` and Linux stayed green: "cancelling the caller
+reaches the work" (`CancellableDetachedTests`) failed after ~25 s in run
+46310261743, "Progress is reported once per book, in order"
+(`FillMissingFieldsTests`) after ~21 s in run 46310085095. Cause, in the tests,
+not in `ShelfCore`: Swift Testing runs ~1 000 tests in parallel on the
+cooperative pool, which is only as wide as the runner has cores, and a few tests
+hold a pool thread on purpose (a `Thread.sleep` loop waiting for a cancel, a
+`DispatchSemaphore.wait()` in a progress callback). The first test's cancel
+had to come from its own body, which first needed a free pool thread, then from
+`DispatchQueue.global()`, which draws on the same threads — with all of them
+held, the work's 20 s deadline ended it. Now the cancel (and, in `ImportTests`
+"cancelling the run mid-copy …", the cancel plus the release of the gate) comes
+from a `Thread.detachNewThread`, and the progress test records synchronously
+under a lock instead of spawning a `Task` per call and sleeping 50 ms. No test
+disabled, no `Sources/` change. Measured on a local 8-core Mac (Xcode 27.2):
+with a throw-away test holding 7 of 8 pool threads for 25 s the old code failed
+with the CI's signature (~25 s), the new code passes in ~20 ms. Not measured:
+the CI runner's actual pool width, and which tests held its threads.
+
 ## Test — the first app-side test target covers `CoverImage` · 11 November 2026
 
 `ShelfAppTests` (`project.yml`, `App/ShelfTests/`): an unhosted unit-test
