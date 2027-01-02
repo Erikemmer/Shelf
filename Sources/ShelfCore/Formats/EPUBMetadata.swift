@@ -225,7 +225,7 @@ public enum FileNameMetadata {
     public static func title(from fileName: String) -> String {
         let cleaned = withoutNoise(fileName)
         for separator in separators {
-            if let range = cleaned.range(of: separator) {
+            if let range = cleaned.range(of: separator, options: .backwards) {
                 let left = String(cleaned[cleaned.startIndex..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
                 if !left.isEmpty { return tidied(left) }
             }
@@ -238,7 +238,7 @@ public enum FileNameMetadata {
     public static func authors(from fileName: String) -> [String] {
         let cleaned = withoutNoise(fileName)
         for separator in separators {
-            if let range = cleaned.range(of: separator) {
+            if let range = cleaned.range(of: separator, options: .backwards) {
                 let right = String(cleaned[range.upperBound...]).trimmingCharacters(in: .whitespaces)
                 if !right.isEmpty { return [tidied(right)] }
             }

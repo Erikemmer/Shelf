@@ -41,5 +41,17 @@ exists, nothing touches a library.
   the day a hosted bundle is justified in its own ADR.
 - `Bundle.main` in the test bundle is the test runner, so `Loc` answers in
   English; localisation is not what these tests check.
-- Linux CI does not run this target. A macOS CI job running `make test-app`
-  is the follow-up (`.github/workflows/ci.yml`).
+- Linux CI does not run this target; the macOS `app-macos` job does (see the
+  addendum below).
+
+## Addendum — 29 November 2026
+
+- **`make test` on a platform without `xcodebuild`** (Linux, the CI container)
+  prints `make test: SKIPPED the app-side tests …` after `swift test` instead of
+  failing. On Darwin it always goes on to `make test-app`, so nothing is skipped
+  silently on a Mac; a Mac without `xcodebuild` still fails there.
+  `make test-core` stays as the explicit core-only target.
+- **CI runs the target**: a step in the `app-macos` job in
+  `.github/workflows/ci.yml` runs the same `xcodebuild test
+  -only-testing:ShelfAppTests` as `make test-app` and prints the executed
+  count. CI uses Xcode 16.4 on `macos-15`, the dev Mac a newer Xcode.

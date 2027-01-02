@@ -166,3 +166,14 @@ to the Trash — is unchanged; this addendum is about what happens *around*
 one book's own write when there are many of them, not about the write
 itself. 4 new core tests (`EPUBWriteTests.swift`), `CHANGELOG.md` has the
 numbers.
+
+## Addendum – 27 December 2026
+
+On 25 December, during the work on 1.3.0, a commit added what "No automatic
+write-along" above rules out: every metadata edit and every cover rewrote the
+EPUB, unconfirmed, with no mention of this ADR. Asked, Erik decided for the
+rule as it stands: **on command only**. The code was removed.
+
+It went unnoticed because `LibraryModel` has no test target. The rule now has a
+test of its own, `BookFileOnCommandTests`: one place in the app may call
+`EPUBWrite.run`, and only the confirmation sheet may lead there.

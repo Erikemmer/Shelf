@@ -67,3 +67,14 @@ jobs:
         run: >
           xcodebuild -project Shelf.xcodeproj -scheme Shelf -configuration Debug
           CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO build
+      # ShelfAppTests (docs/adr/0023-…): the unhosted app-side unit tests, the
+      # same `xcodebuild test` that `make test-app` runs. The count is printed
+      # so a log can show the tests really ran and were not silently zero.
+      - name: App-side tests (ShelfAppTests)
+        run: |
+          set -o pipefail
+          xcodebuild test -project Shelf.xcodeproj -scheme Shelf -configuration Debug \
+            -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/xcode-tests" \
+            -only-testing:ShelfAppTests CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- \
+            | tee "$RUNNER_TEMP/app-tests.log"
+          grep -E "Executed [0-9]+ tests?, with 0 failures" "$RUNNER_TEMP/app-tests.log" | tail -1

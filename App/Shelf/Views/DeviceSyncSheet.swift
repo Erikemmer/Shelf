@@ -1,0 +1,294 @@
+import ShelfCore
+import SlateKit
+import SwiftUI
+
+/// Syncs a `SavedDevice`'s curated book selection with a connected KOReader
+/// (over the Calibre wireless protocol) or USB reader, optionally removing
+/// books on the device that are no longer in the selection.
+struct DeviceSyncSheet: View {
+    @Environment(LibraryModel.self) private var model
+    let savedDeviceID: UUID
+
+    private var savedDevice: SavedDevice? {
+        model.savedDevice(id: savedDeviceID)
+    }
+
+    private var targetDevice: ConnectedDevice? {
+        model.devices.preferredSyncTarget
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            header
+            if let saved = savedDevice {
+                removeToggle(for: saved)
+                Divider()
+                content(for: saved)
+            }
+            Divider()
+            footer
+        }
+        .padding(20)
+        .frame(width: 520)
+        .background(Slate.panelBackground)
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Image(systemName: targetDevice?.isWireless == true ? "wifi" : "arrow.triangle.2.circlepath")
+                .font(.title2)
+                .foregroundStyle(targetDevice != nil ? Slate.accent : Slate.textSecondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Loc.string("Sync “%@”", savedDevice?.name ?? ""))
+                    .font(.headline)
+                    .foregroundStyle(Slate.textPrimary)
+                if let target = targetDevice {
+                    Text(Loc.string("Connected to %1$@ (%2$@)", target.name, model.devices.subtitle(for: target)))
+                        .font(.caption)
+                        .foregroundStyle(Slate.textSecondary)
+                } else if let hint = model.devices.wirelessAddressHint {
+                    Text(Loc.string("Waiting for KOReader at %@", hint))
+                        .font(.caption)
+                        .foregroundStyle(Slate.textSecondary)
+                        .textSelection(.enabled)
+                } else {
+                    Text(Loc.string("No device connected"))
+                        .font(.caption)
+                        .foregroundStyle(Slate.textSecondary)
+                }
+            }
+            Spacer()
+        }
+    }
+
+    private func removeToggle(for saved: SavedDevice) -> some View {
+        Toggle(
+            Loc.string("Delete books on the device that are not in this selection"),
+            isOn: Binding(
+                get: { saved.removeUnselectedOnSync },
+                set: { model.setRemoveUnselectedOnSync($0, for: saved.id) }
+            )
+        )
+        .disabled(model.devices.syncPhase.isRunning)
+        .foregroundStyle(Slate.textPrimary)
+    }
+
+    @ViewBuilder
+    private func content(for saved: SavedDevice) -> some View {
+        switch model.devices.syncPhase {
+        case .uploading(let progress):
+            VStack(alignment: .leading, spacing: 8) {
+                ProgressView(
+                    value: Double(progress.filesDone),
+                    total: Double(max(1, progress.filesTotal)))
+                Text(
+                    progress.currentTitle.isEmpty
+                        ? Loc.string("Sending books…")
+                        : Loc.string("Sending “%@”…", progress.currentTitle)
+                )
+                .font(.caption)
+                .foregroundStyle(Slate.textSecondary)
+                .lineLimit(1)
+                Text(Loc.string("Every file is read back off the device and checked before it counts."))
+                    .font(.caption2)
+                    .foregroundStyle(Slate.textSecondary)
+            }
+            .padding(.vertical, 12)
+
+        case .removing(let count):
+            HStack(spacing: 10) {
+                ProgressView().controlSize(.small)
+                Text(Loc.count("Removing %lld unselected books…", count))
+                    .foregroundStyle(Slate.textSecondary)
+            }
+            .padding(.vertical, 12)
+
+        case .finished(let result):
+            finished(result)
+
+        case .failed(let message):
+            Label(message, systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.red)
+                .font(.caption)
+                .padding(.vertical, 8)
+
+        case .idle:
+            if let target = targetDevice, let root = model.library?.root {
+                let plan = model.devices.planSync(
+                    for: saved, entries: model.entries, libraryRoot: root, target: target)
+                planSummary(plan)
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(Loc.string("Connect KOReader on your Kindle via Calibre Wireless to sync."))
+                        .font(.subheadline)
+                        .foregroundStyle(Slate.textPrimary)
+                    if let hint = model.devices.wirelessAddressHint {
+                        Text(Loc.string("KOReader → Tools → Calibre → Connect (%@)", hint))
+                            .font(.caption)
+                            .foregroundStyle(Slate.textSecondary)
+                            .textSelection(.enabled)
+                    }
+                }
+                .padding(.vertical, 10)
+            }
+        }
+    }
+
+    private func finished(_ result: DeviceSyncResult) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if result.failures.isEmpty {
+                Label(Loc.string("Sync complete"), systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(Slate.accent)
+                    .font(.subheadline.weight(.medium))
+            } else {
+                Label(Loc.string("Sync incomplete"), systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.red)
+                    .font(.subheadline.weight(.medium))
+            }
+            Text(
+                Loc.string(
+                    "New: %1$lld · Updated: %2$lld · Removed: %3$lld", result.sent, result.updated, result.removed)
+            )
+            .font(.caption)
+            .foregroundStyle(Slate.textSecondary)
+            if !result.failures.isEmpty {
+                Text(Loc.count("%lld operations failed", result.failures.count))
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                failureList(result.failures)
+            }
+        }
+        .padding(.vertical, 8)
+    }
+
+    /// Named, never only counted.
+    private func failureList(_ failures: [TransferReport.Failure]) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(Array(failures.enumerated()), id: \.offset) { _, failure in
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(failure.title).font(.caption).foregroundStyle(Slate.textPrimary)
+                        Text(Loc.core(failure.message)).font(.caption2).foregroundStyle(Slate.textSecondary)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(maxHeight: 160)
+    }
+
+    @ViewBuilder
+    private func planSummary(_ plan: DeviceSyncPlan) -> some View {
+        if plan.isUpToDate {
+            Label(
+                Loc.count("Everything is up to date (%lld books on device).", plan.unchangedCount),
+                systemImage: "checkmark.circle"
+            )
+            .foregroundStyle(Slate.textPrimary)
+            .padding(.vertical, 8)
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 14) {
+                    statBadge(Loc.string("New"), count: plan.newUploads.count)
+                    statBadge(Loc.string("Update"), count: plan.updateUploads.count)
+                    statBadge(Loc.string("Unchanged"), count: plan.unchangedCount)
+                    if !plan.removals.isEmpty {
+                        statBadge(Loc.string("Delete"), count: plan.removals.count, isDestructive: true)
+                    }
+                }
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(plan.uploads) { item in
+                            HStack(spacing: 6) {
+                                Image(systemName: item.isUpdate ? "arrow.clockwise" : "plus.circle")
+                                    .font(.caption2)
+                                    .foregroundStyle(Slate.accent)
+                                Text(item.operation.title)
+                                    .font(.caption)
+                                    .foregroundStyle(Slate.textPrimary)
+                                    .lineLimit(1)
+                                Spacer()
+                                Text(Loc.size(item.operation.byteSize))
+                                    .font(.caption2)
+                                    .foregroundStyle(Slate.textSecondary)
+                            }
+                        }
+                        ForEach(plan.removals) { file in
+                            HStack(spacing: 6) {
+                                Image(systemName: "trash")
+                                    .font(.caption2)
+                                    .foregroundStyle(.red)
+                                Text(file.path)
+                                    .font(.caption)
+                                    .foregroundStyle(.red)
+                                    .lineLimit(1)
+                                Spacer()
+                            }
+                        }
+                    }
+                }
+                .frame(maxHeight: 200)
+            }
+        }
+    }
+
+    private func statBadge(_ label: String, count: Int, isDestructive: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("\(count)")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(isDestructive ? .red : Slate.textPrimary)
+            Text(label)
+                .font(.caption2)
+                .foregroundStyle(Slate.textSecondary)
+        }
+    }
+
+    private var footer: some View {
+        HStack {
+            if model.devices.syncPhase.isRunning {
+                Button(Loc.string("Stop")) {
+                    model.devices.cancelTransfer()
+                }
+            } else if let saved = savedDevice, let target = targetDevice,
+                case .idle = model.devices.syncPhase
+            {
+                let selectedSet = Set(saved.bookIDs)
+                let importableCount = Set(
+                    model.devices.files(on: target).compactMap(\.bookID)
+                ).subtracting(selectedSet).count
+                if importableCount > 0 {
+                    Button(Loc.count("Add %lld Books from Device", importableCount)) {
+                        model.importBooksFromConnectedDevice(target, into: saved.id)
+                    }
+                    .help(Loc.string("Add all library books currently on this device to the selection"))
+                }
+            }
+            Spacer()
+            Button(Loc.string("Close")) {
+                model.devices.resetSyncPhase()
+                model.syncingSavedDeviceID = nil
+            }
+            .disabled(model.devices.syncPhase.isRunning)
+
+            if let saved = savedDevice, let target = targetDevice, let root = model.library?.root,
+                case .idle = model.devices.syncPhase
+            {
+                let plan = model.devices.planSync(
+                    for: saved, entries: model.entries, libraryRoot: root, target: target)
+                Button(Loc.string("Sync Now")) {
+                    model.devices.runSync(
+                        plan: plan,
+                        to: target,
+                        entries: model.entries
+                    ) { syncedDigests, removedIDs in
+                        model.recordSyncedDigests(
+                            syncedDigests, removedBookIDs: removedIDs, for: saved.id)
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(plan.isUpToDate)
+            }
+        }
+    }
+}
