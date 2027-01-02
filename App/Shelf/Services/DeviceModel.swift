@@ -155,7 +155,7 @@ final class DeviceModel {
         let manual = manualAssignments
         let mounted = await looks.result(of: {
             await Task.detached(priority: .userInitiated) {
-                await MainActor.run { DeviceWatcher.connectedDevices(manual: manual) }
+                DeviceWatcher.connectedDevices(manual: manual)
             }.value
         })
         guard var found = mounted else { return }
@@ -237,6 +237,11 @@ final class DeviceModel {
         devices.first { $0.id == selectedDeviceID } ?? devices.first
     }
 
+    /// Something is being written to or deleted from a device. One at a time:
+    /// each of them ends by writing the device's manifest, and the later one
+    /// would put back what the earlier one had taken out.
+    var isBusy: Bool { phase.isRunning || syncPhase.isRunning || isDeleting }
+
     func device(id: String) -> ConnectedDevice? { devices.first { $0.id == id } }
 
     /// Exactly the device something was asked about, looked at again now — or
@@ -307,22 +312,14 @@ final class DeviceModel {
 
     /// Works out what would be sent. **Nothing is written.**
     func prepareTransfer(of entries: [LibraryEntry], to device: ConnectedDevice, libraryRoot: URL) async {
-        guard !phase.isRunning else { return }
+        guard !isBusy else { return }
         errorMessage = nil
         pendingTitles = entries.map(\.book.title)
         phase = .planning
         transferTarget = device
         isSendSheetPresented = true
 
-        let manifest: DeviceManifest
-        if device.isWireless {
-            manifest = manifests[device.id] ?? DeviceManifest(deviceID: device.profile.id)
-        } else {
-            manifest =
-                manifests[device.id]
-                ?? DeviceManifest.read(
-                    fromVolume: device.volume.url, deviceID: device.profile.id)
-        }
+        let known = manifests[device.id]
         let candidates = entries.map {
             TransferCandidate(
                 entry: $0, folder: libraryRoot.appendingPathComponent($0.folder, isDirectory: true))
@@ -331,20 +328,22 @@ final class DeviceModel {
             device.isWireless
             ? .none
             : .onVolume(device.volume.url, makeHasher: SHA256Hasher.factory)
-        let plan = await Task.detached(priority: .userInitiated) {
-            TransferPlanner.plan(
-                candidates: candidates, device: device, manifest: manifest,
-                onDevice: probe)
+        let (plan, manifest) = await Task.detached(priority: .userInitiated) {
+            let manifest = known ?? Self.readManifest(of: device)
+            let plan = TransferPlanner.plan(
+                candidates: candidates, device: device, manifest: manifest, onDevice: probe)
+            return (plan, manifest)
         }.value
 
-        manifests[device.id] = manifest
+        // Not over one that was written while this was being worked out.
+        if manifests[device.id] == nil { remember(manifest, of: device) }
         phase = .ready(plan)
     }
 
     /// Copies what the plan names, onto the device it was made for, verifying
     /// every file there.
     func runTransfer(entries: [LibraryEntry]) {
-        guard case .ready(let plan) = phase, !plan.isEmpty else { return }
+        guard case .ready(let plan) = phase, !plan.isEmpty, !isBusy else { return }
         guard let device = stillConnected(plan.device) else {
             errorMessage = Self.goneMessage(plan.device)
             return
@@ -404,7 +403,7 @@ final class DeviceModel {
                 // Writing to the card is not window work either.
                 await Task.detached { try? report.append(toVolume: volume) }.value
 
-                self.manifests[device.id] = outcome.manifest
+                self.remember(outcome.manifest, of: device)
                 self.phase = .finished(outcome.report)
                 await self.refresh()
             } catch {
@@ -442,7 +441,7 @@ final class DeviceModel {
     /// Builds the confirmation. **Nothing is deleted here** — this only writes
     /// the sentence and the list of names (ADR 0014).
     func askToDelete(_ files: [DeviceFile], on device: ConnectedDevice, entries: [LibraryEntry]) {
-        guard !files.isEmpty, !phase.isRunning else { return }
+        guard !files.isEmpty, !isBusy else { return }
         var titles: [UUID: String] = [:]
         for entry in entries { titles[entry.id] = entry.book.title }
         deleteOutcome = nil
@@ -453,38 +452,68 @@ final class DeviceModel {
 
     /// Only ever reached from the confirmation's own button.
     func confirmDelete(entries: [LibraryEntry]) {
-        guard let confirmation = deleteConfirmation else { return }
-        guard let device = stillConnected(confirmation.device) else {
-            deleteOutcome = DeviceDeletion.Outcome(refusing: confirmation.files, because: .deviceGone)
-            deleteConfirmation = nil
-            return
-        }
-        if device.isWireless {
-            let lpaths = confirmation.files.map(\.path)
-            deleteConfirmation = nil
-            isDeleting = true
-            Task {
-                defer { self.isDeleting = false }
-                do {
-                    self.deleteOutcome = try await self.wirelessServer.deleteBooks(lpaths)
-                } catch {
-                    // Not known to be deleted is not deleted.
-                    let reason = Self.describe(error, device: device)
-                    self.deleteOutcome = DeviceDeletion.Outcome(
-                        failed: Dictionary(lpaths.map { ($0, reason) }, uniquingKeysWith: { first, _ in first }))
-                }
-                await self.refresh()
-            }
-            return
-        }
-        var manifest = manifests[device.id] ?? DeviceManifest(deviceID: device.profile.id)
-        let outcome = DeviceDeletion.delete(
-            confirmation.files, fromVolume: device.volume.url, manifest: &manifest)
-        try? manifest.write(toVolume: device.volume.url)
-        manifests[device.id] = manifest
-        deleteOutcome = outcome
+        guard let confirmation = deleteConfirmation, !isBusy else { return }
         deleteConfirmation = nil
-        Task { await refresh() }
+        guard let device = confirmation.device?.device(among: devices) else {
+            deleteOutcome = DeviceDeletion.Outcome(refusing: confirmation.files, because: .deviceGone)
+            return
+        }
+        // Set before the first wait, so nothing else can begin in between.
+        isDeleting = true
+        Task {
+            self.deleteOutcome = await self.remove(confirmation.files, from: device)
+            self.isDeleting = false
+            await self.refresh()
+        }
+    }
+
+    /// Takes files off a device, for the question and for a sync alike. Never
+    /// throws: not known to be deleted is not deleted, and is said per file.
+    private func remove(_ files: [DeviceFile], from device: ConnectedDevice) async -> DeviceDeletion.Outcome {
+        guard device.isWireless else { return await removeOverUSB(files, from: device) }
+        guard stillConnected(device.identity) != nil else {
+            return DeviceDeletion.Outcome(refusing: files, because: .deviceGone)
+        }
+        let paths = files.map(\.path)
+        do {
+            return try await wirelessServer.deleteBooks(paths)
+        } catch {
+            let reason = Self.describe(error, device: device)
+            return DeviceDeletion.Outcome(
+                failed: Dictionary(paths.map { ($0, reason) }, uniquingKeysWith: { first, _ in first }))
+        }
+    }
+
+    /// Off the main actor: two hundred files on a slow card take their time. The
+    /// device is looked at again there too, right before the first deletion.
+    private func removeOverUSB(_ files: [DeviceFile], from device: ConnectedDevice) async -> DeviceDeletion.Outcome {
+        let known = manifests[device.id]
+        let (outcome, manifest) = await Task.detached(priority: .userInitiated) {
+            () -> (DeviceDeletion.Outcome, DeviceManifest?) in
+            let volume = device.volume.url
+            let now = ConnectedDevice(volume: DeviceWatcher.volume(at: volume), profile: device.profile)
+            guard now.identity == device.identity else {
+                return (DeviceDeletion.Outcome(refusing: files, because: .deviceGone), nil)
+            }
+            var manifest = known ?? Self.readManifest(of: device)
+            let outcome = DeviceDeletion.delete(files, fromVolume: volume, manifest: &manifest)
+            try? manifest.write(toVolume: volume)
+            return (outcome, manifest)
+        }.value
+        if let manifest { remember(manifest, of: device) }
+        return outcome
+    }
+
+    private nonisolated static func readManifest(of device: ConnectedDevice) -> DeviceManifest {
+        guard !device.isWireless else { return DeviceManifest(deviceID: device.profile.id) }
+        return DeviceManifest.read(fromVolume: device.volume.url, deviceID: device.profile.id)
+    }
+
+    /// Only while that very device is there: it may have been pulled out while
+    /// the work ran, and another card be mounted at the same path.
+    private func remember(_ manifest: DeviceManifest, of device: ConnectedDevice) {
+        guard device.identity.device(among: devices) != nil else { return }
+        manifests[device.id] = manifest
     }
 
     func closeDeleteSheet() {
@@ -498,7 +527,7 @@ final class DeviceModel {
     /// Never while a transfer is running (CONCEPT §8.4). The check is here
     /// rather than in the menu item, so every route to ejecting has it.
     func eject(_ device: ConnectedDevice) {
-        guard !phase.isRunning, !syncPhase.isRunning else {
+        guard !isBusy else {
             errorMessage = Loc.string("“%@” is being written to. Stop the transfer first.", device.name)
             return
         }
@@ -564,7 +593,7 @@ final class DeviceModel {
     func checkForSync(
         _ plan: DeviceSyncPlan, entries: [LibraryEntry], onCompleted: @escaping ([UUID: String]) -> Void
     ) {
-        guard !syncPhase.isRunning, !phase.isRunning, !plan.unchecked.isEmpty else { return }
+        guard !isBusy, !plan.unchecked.isEmpty else { return }
         guard let device = stillConnected(plan.device) else {
             syncPhase = .failed(Self.goneMessage(plan.device))
             return
@@ -592,7 +621,7 @@ final class DeviceModel {
         entries: [LibraryEntry],
         onCompleted: (([UUID: String], Set<UUID>) -> Void)? = nil
     ) {
-        guard !syncPhase.isRunning, !phase.isRunning else { return }
+        guard !isBusy else { return }
         guard let device = stillConnected(plan.device) else {
             syncPhase = .failed(Self.goneMessage(plan.device))
             return
@@ -662,29 +691,13 @@ final class DeviceModel {
         let manifest = manifests[device.id] ?? DeviceManifest(deviceID: device.profile.id)
         let outcome = try await TransferRunner(makeHasher: SHA256Hasher.factory).run(
             .init(device: device, plan: plan.transferPlan, manifest: manifest), progress: progress)
-        manifests[device.id] = outcome.manifest
+        remember(outcome.manifest, of: device)
         return outcome.report
     }
 
-    /// Never throws: the books already sent have to be reported whatever
-    /// becomes of the deletions.
     private func removeForSync(_ files: [DeviceFile], from device: ConnectedDevice) async -> DeviceDeletion.Outcome {
         syncPhase = .removing(files.count)
-        guard device.isWireless else {
-            var manifest = manifests[device.id] ?? DeviceManifest(deviceID: device.profile.id)
-            let outcome = DeviceDeletion.delete(files, fromVolume: device.volume.url, manifest: &manifest)
-            try? manifest.write(toVolume: device.volume.url)
-            manifests[device.id] = manifest
-            return outcome
-        }
-        let paths = files.map(\.path)
-        do {
-            return try await wirelessServer.deleteBooks(paths)
-        } catch {
-            let reason = Self.describe(error, device: device)
-            return DeviceDeletion.Outcome(
-                failed: Dictionary(paths.map { ($0, reason) }, uniquingKeysWith: { first, _ in first }))
-        }
+        return await remove(files, from: device)
     }
 
     func resetSyncPhase() {

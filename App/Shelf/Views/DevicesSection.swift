@@ -270,7 +270,7 @@ struct DevicesSection: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(Slate.textSecondary)
-                    .disabled(model.devices.phase.isRunning || model.devices.syncPhase.isRunning)
+                    .disabled(model.devices.isBusy)
                     .help(
                         model.devices.phase.isRunning
                             ? Loc.string("A transfer is running — it has to finish or be stopped first")
@@ -293,7 +293,7 @@ struct DevicesSection: View {
             Button(Loc.string("Show What Is on “%@”…", device.name)) { model.showDeviceContents(device) }
             Divider()
             Button(Loc.string("Eject “%@”", device.name)) { model.devices.eject(device) }
-                .disabled(model.devices.phase.isRunning || model.devices.syncPhase.isRunning)
+                .disabled(model.devices.isBusy)
             if device.wasChosenByHand {
                 Button(Loc.string("Stop Treating This as a Device")) {
                     model.devices.forgetManualAssignment(for: device)

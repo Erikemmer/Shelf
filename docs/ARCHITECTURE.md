@@ -663,6 +663,11 @@ class over a GRDB pool;
 `CoverLoader` and `CoverDiskCache` are actors; core types are `Sendable` value
 types. Nothing slow runs on the main actor: reading files, hashing, decoding and
 rebuilding all happen in detached tasks, and only their results hop back.
+One exception is left: ⌘Z on a book or a file in the Trash hashes it on the main
+actor, because its redo has to be registered before the undo returns.
+
+On a device one thing runs at a time (`DeviceModel.isBusy`): sending, syncing and
+deleting each end by writing the device's manifest.
 
 ## Decisions
 
