@@ -23,6 +23,13 @@ public enum HTMLToPlainParagraphs {
         "</p>", "<br>", "<br/>", "<br />", "</div>", "</li>", "</h1>", "</h2>", "</h3>", "</h4>",
     ]
 
+    /// The text as a person reads it: reduced when it holds a tag, and
+    /// otherwise exactly what it is. "for < 12 and > 3" is not markup.
+    public static func readable(_ text: String) -> String {
+        let hasTag = text.range(of: "</?[a-zA-Z][^>]*>", options: .regularExpression) != nil
+        return hasTag ? reduce(text) : text
+    }
+
     public static func reduce(_ html: String) -> String {
         var text = html
         for tag in paragraphBreaks {

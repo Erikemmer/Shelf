@@ -3,6 +3,21 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — small things when asking the online services · 28 December 2026
+
+- **An answer that is not one is not kept.** A sign-in page used to stay the
+  answer for thirty days.
+- **The pause of one second holds for questions asked at the same time too.**
+- **The ten and the thirteen digits of one ISBN are the same edition**, not a
+  difference to decide on.
+- **A subject with a comma in it stays one tag.**
+- **A description from Google Books comes without its HTML.**
+- **An answer has a largest size**, and a key out of an answer has to look like
+  one before it is asked for.
+- Shelf names its real version to the services. It said 0.1.0 all along.
+
+Checked with core tests and recorded answers. Not checked: the real services.
+
 ## Fix — what is left when an import goes wrong · 28 December 2026
 
 - **When a book's first file fails, its second one makes the book.** It used to

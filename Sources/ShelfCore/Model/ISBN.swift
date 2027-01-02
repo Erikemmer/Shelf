@@ -22,6 +22,17 @@ public enum ISBN {
         String(raw.uppercased().filter { $0.isNumber || $0 == "X" })
     }
 
+    /// The thirteen digits of a valid ISBN, whichever way it was written, or
+    /// `nil`. An ISBN-10 is the same number without the 978 in front and with a
+    /// check digit of its own, so the two name one edition.
+    public static func thirteen(_ raw: String) -> String? {
+        guard isValid(raw) else { return nil }
+        let digits = normalised(raw)
+        guard digits.count == 10 else { return digits }
+        let stem = "978\(digits.prefix(9))"
+        return (0...9).lazy.map { "\(stem)\($0)" }.first(where: isValidThirteen)
+    }
+
     /// Whether the value is an ISBN-10 or an ISBN-13 with a correct check digit.
     public static func isValid(_ raw: String) -> Bool {
         let digits = normalised(raw)

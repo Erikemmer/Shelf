@@ -45,7 +45,8 @@ struct URLSessionTransport: MetadataTransport {
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.timeoutInterval = TimeInterval(timeout.components.seconds)
-        let (data, response) = try await session.data(for: request)
+        let (bytes, response) = try await session.bytes(for: request)
+        let data = try await LimitedBody.collect(bytes, limit: LimitedBody.json)
         return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
 
@@ -63,11 +64,11 @@ struct URLSessionTransport: MetadataTransport {
         var request = URLRequest(url: Self.redirected(url))
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         request.timeoutInterval = 20
-        let (data, response) = try await session.data(for: request)
+        let (bytes, response) = try await session.bytes(for: request)
         guard let status = (response as? HTTPURLResponse)?.statusCode, (200...299).contains(status) else {
             throw URLError(.badServerResponse)
         }
-        return data
+        return try await LimitedBody.collect(bytes, limit: LimitedBody.picture)
     }
 }
 
