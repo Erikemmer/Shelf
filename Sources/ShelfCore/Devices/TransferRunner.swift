@@ -121,7 +121,9 @@ public struct TransferRunner: Sendable {
                     bytesTotal: total, currentTitle: operation.title))
 
             do {
-                let destination = volume.appendingPathComponent(operation.destinationPath)
+                guard let destination = DeviceDeletion.safeURL(for: operation.destinationPath, on: volume) else {
+                    throw CopyError.outsideTheDevice
+                }
                 try makeFolder(destination.deletingLastPathComponent())
                 let digest = try copyAndVerify(from: operation.source, to: destination)
                 manifest.record(
@@ -190,23 +192,40 @@ public struct TransferRunner: Sendable {
             destination
             .deletingLastPathComponent()
             .appendingPathComponent("\(Self.partialPrefix)\(UUID().uuidString.prefix(8)).part")
-        try? FileManager.default.removeItem(at: partial)
+        // Whatever goes wrong, half a file must not take the room of the books
+        // after it. Once it has been moved there is nothing left here.
+        defer {
+            try? FileManager.default.removeItem(at: partial)
+            Self.removeAppleDouble(Self.companion(of: partial))
+        }
+        let companion = Self.companion(of: destination)
+        let hadCompanion = FileManager.default.fileExists(atPath: companion.path)
 
         let sourceDigest = try copy(from: source, to: partial)
         // Read back from the *device*, not from the buffer that wrote it. That
         // is the whole point: a card that accepted the write and lost it is
         // exactly the failure this catches.
         let writtenDigest = try FileDigest.sha256(of: partial, makeHasher: makeHasher, fromMedium: true)
-        guard sourceDigest == writtenDigest else {
-            try? FileManager.default.removeItem(at: partial)
-            throw CopyError.checksumMismatch
-        }
-        guard !FileManager.default.fileExists(atPath: destination.path) else {
-            try? FileManager.default.removeItem(at: partial)
-            throw CopyError.destinationExists
-        }
+        guard sourceDigest == writtenDigest else { throw CopyError.checksumMismatch }
+        guard !FileManager.default.fileExists(atPath: destination.path) else { throw CopyError.destinationExists }
         try FileManager.default.moveItem(at: partial, to: destination)
+        if !hadCompanion { Self.removeAppleDouble(companion) }
         return sourceDigest
+    }
+
+    private static func companion(of url: URL) -> URL {
+        url.deletingLastPathComponent().appendingPathComponent("._\(url.lastPathComponent)")
+    }
+
+    /// FAT has no room for a file's extended attributes, so macOS puts them in
+    /// a second file, "._Dune.epub", which some readers list as a book. Only
+    /// one that appeared with this copy and begins as such a file does.
+    private static func removeAppleDouble(_ url: URL) {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return }
+        let start = try? handle.read(upToCount: 4)
+        try? handle.close()
+        guard start == Data([0x00, 0x05, 0x16, 0x07]) else { return }
+        try? FileManager.default.removeItem(at: url)
     }
 
     private func copy(from source: URL, to destination: URL) throws -> String {
@@ -242,6 +261,7 @@ public struct TransferRunner: Sendable {
         case checksumMismatch
         case destinationExists
         case cancelled
+        case outsideTheDevice
     }
 
     private func message(for error: Error) -> String {
@@ -253,6 +273,7 @@ public struct TransferRunner: Sendable {
             return "checksum mismatch – what arrived on the device differs from the original"
         case CopyError.destinationExists: return "a file of that name is already on the device"
         case CopyError.cancelled: return "cancelled"
+        case CopyError.outsideTheDevice: return DeviceDeletion.Refusal.outsideTheDevice.rawValue
         case Failure.cannotCreateFolder(let name): return "the folder “\(name)” could not be made on the device"
         default: return (error as NSError).localizedDescription
         }
@@ -281,7 +302,10 @@ public struct TransferRunner: Sendable {
         guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { return }
         for case let url as URL in walker {
             let name = url.lastPathComponent
-            guard name.hasPrefix(Self.partialPrefix), name.hasSuffix(".part") else { continue }
+            // On FAT with the companion macOS made for it.
+            guard name.hasPrefix(Self.partialPrefix) || name.hasPrefix("._\(Self.partialPrefix)"),
+                name.hasSuffix(".part")
+            else { continue }
             try? FileManager.default.removeItem(at: url)
         }
     }

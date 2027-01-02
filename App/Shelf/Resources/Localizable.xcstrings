@@ -15160,6 +15160,23 @@
         }
       }
     },
+    "it is not a single file": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "es ist keine einzelne Datei"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "it is not a single file"
+          }
+        }
+      }
+    },
     "the device is no longer connected": {
       "extractionState": "manual",
       "localizations": {
