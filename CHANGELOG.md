@@ -3,6 +3,27 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — the right file on the right device · 28 December 2026
+
+- **A sync never writes one format into a file of another.** A book held here as
+  EPUB and PDF, and on the reader as PDF, had its PDF overwritten with the EPUB.
+  It now counts as being there. A file with an extension Shelf does not know is
+  no longer taken for an EPUB.
+- **Sending, syncing and deleting are for the device in the question.** When it
+  goes while the sheet is open, nothing happens anywhere. The next reader used
+  to take its place. A different card at the same path is noticed too.
+- **Two books with one name get two names in a sync**, as in a normal transfer,
+  and two books of one run can never land on one file.
+- **A book deleted on the reader can be sent again.** The list Shelf keeps on the
+  card counts only while the file is still there.
+- **A disk with the open library on it cannot be treated as a device**, books of
+  a library on a card are not listed as the reader's, and a deletion refuses them.
+
+Red first, each of them, with core tests on temporary folders and the KOReader
+stand-in. **Not checked:** a real reader, and the sheets by hand. **Known and not
+changed:** over USB a changed book is still refused as "already on the device"
+instead of being replaced.
+
 ## Fix — a library opens without its index, and a rebuild cannot empty it · 28 December 2026
 
 ADR 0001 says the index may be lost at any time. The app did not keep to it.

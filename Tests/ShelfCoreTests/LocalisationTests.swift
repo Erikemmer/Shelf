@@ -153,6 +153,7 @@ struct LocalisationTests {
         all += SkippedImport.Reason.allCases.map(\.label)
         all += SkippedTransfer.Reason.allCases.map(\.label)
         all += WirelessSendProblem.allCases.map(\.rawValue)
+        all += DeviceDeletion.Refusal.allCases.map(\.rawValue)
         all += KoboReadingState.ReadStatus.allCases.map(\.label)
         all += DeviceFile.Match.allCases.map(\.label)
         all += CalibreCustomColumn.Kind.allCases.map(\.label)

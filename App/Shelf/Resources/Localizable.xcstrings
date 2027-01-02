@@ -14215,6 +14215,91 @@
         }
       }
     },
+    "“%@” is no longer connected. Nothing was changed on any device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ ist nicht mehr verbunden. Auf keinem Gerät wurde etwas geändert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is no longer connected. Nothing was changed on any device."
+          }
+        }
+      }
+    },
+    "“%@” holds a library, so Shelf does not treat it as a device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf „%@“ liegt eine Bibliothek, deshalb behandelt Shelf es nicht als Gerät."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” holds a library, so Shelf does not treat it as a device."
+          }
+        }
+      }
+    },
+    "the path points outside the device": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der Pfad führt aus dem Gerät hinaus"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the path points outside the device"
+          }
+        }
+      }
+    },
+    "the file belongs to a library": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "die Datei gehört zu einer Bibliothek"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the file belongs to a library"
+          }
+        }
+      }
+    },
+    "the device is no longer connected": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "das Gerät ist nicht mehr verbunden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the device is no longer connected"
+          }
+        }
+      }
+    },
     "The connection to “%@” was lost.": {
       "extractionState": "manual",
       "localizations": {

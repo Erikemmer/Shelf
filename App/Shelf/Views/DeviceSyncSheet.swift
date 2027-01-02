@@ -279,7 +279,6 @@ struct DeviceSyncSheet: View {
                 Button(Loc.string("Sync Now")) {
                     model.devices.runSync(
                         plan: plan,
-                        to: target,
                         entries: model.entries
                     ) { syncedDigests, removedIDs in
                         model.recordSyncedDigests(

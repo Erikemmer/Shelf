@@ -59,7 +59,7 @@ final class DeviceWatcher {
     static func mountedVolumes() -> [MountedVolume] {
         let keys: [URLResourceKey] = [
             .volumeNameKey, .volumeAvailableCapacityKey, .volumeTotalCapacityKey,
-            .volumeIsRemovableKey, .volumeIsEjectableKey, .volumeIsInternalKey,
+            .volumeIsRemovableKey, .volumeIsEjectableKey, .volumeIsInternalKey, .volumeUUIDStringKey,
         ]
         let urls =
             FileManager.default.mountedVolumeURLs(
@@ -75,7 +75,8 @@ final class DeviceWatcher {
                 freeBytes: values.volumeAvailableCapacity.map(Int64.init),
                 totalBytes: values.volumeTotalCapacity.map(Int64.init),
                 isRemovable: true,
-                fileSystem: fileSystemName(of: url))
+                fileSystem: fileSystemName(of: url),
+                volumeID: values.volumeUUIDString)
         }
         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
@@ -85,8 +86,12 @@ final class DeviceWatcher {
     static func volume(at url: URL) -> MountedVolume {
         let keys: [URLResourceKey] = [
             .volumeNameKey, .volumeAvailableCapacityKey, .volumeTotalCapacityKey,
-            .volumeIsRemovableKey, .volumeIsEjectableKey,
+            .volumeIsRemovableKey, .volumeIsEjectableKey, .volumeUUIDStringKey,
         ]
+        // A URL remembers what it was told once, and a different card may be
+        // mounted at this path by now.
+        var url = url
+        url.removeAllCachedResourceValues()
         let values = try? url.resourceValues(forKeys: Set(keys))
         return MountedVolume(
             url: url,
@@ -97,7 +102,8 @@ final class DeviceWatcher {
             // stands in for here: something Shelf may write books onto and
             // then eject.
             isRemovable: true,
-            fileSystem: fileSystemName(of: url))
+            fileSystem: fileSystemName(of: url),
+            volumeID: values?.volumeUUIDString)
     }
 
     /// The readers among them.

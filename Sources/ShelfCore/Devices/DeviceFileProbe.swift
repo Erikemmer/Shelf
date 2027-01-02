@@ -20,19 +20,24 @@ public struct DeviceFileProbe: Sendable {
     /// Its SHA-256, read off the device. Only ever called when `byteSize`
     /// already matched, so the cost is bounded by what a killed run left.
     public var sha256: @Sendable (String) -> String?
+    /// Whether "no size" means "no such file". False where nobody can look: a
+    /// Wi-Fi reader is not a volume.
+    public var canLook: Bool
 
     public init(
         byteSize: @escaping @Sendable (String) -> Int64?,
-        sha256: @escaping @Sendable (String) -> String?
+        sha256: @escaping @Sendable (String) -> String?,
+        canLook: Bool = true
     ) {
         self.byteSize = byteSize
         self.sha256 = sha256
+        self.canLook = canLook
     }
 
     /// Asks nothing. The planner then behaves exactly as it did before this
     /// existed: a file in the way is the runner's problem, and it refuses to
     /// write over it.
-    public static let none = DeviceFileProbe(byteSize: { _ in nil }, sha256: { _ in nil })
+    public static let none = DeviceFileProbe(byteSize: { _ in nil }, sha256: { _ in nil }, canLook: false)
 
     /// Reads the real volume. `makeHasher` is the same factory the runner
     /// takes, so the digest that decides this and the digest that means

@@ -23,8 +23,14 @@ public enum DeviceDeletion {
         /// Title per book id, so a file can be named by its book as well as by
         /// its file name.
         public var titles: [UUID: String]
+        /// Which device was asked about. Without one there is nowhere to
+        /// delete, so forgetting it deletes nothing.
+        public var device: DeviceIdentity?
 
-        public init(deviceName: String, files: [DeviceFile], titles: [UUID: String] = [:]) {
+        public init(
+            deviceName: String, files: [DeviceFile], titles: [UUID: String] = [:], device: DeviceIdentity? = nil
+        ) {
+            self.device = device
             self.deviceName = deviceName
             self.files = files
             self.titles = titles
@@ -56,6 +62,13 @@ public enum DeviceDeletion {
         }
     }
 
+    /// Why nothing was removed at a path. Raw values are what the window shows.
+    public enum Refusal: String, CaseIterable, Sendable {
+        case outsideTheDevice = "the path points outside the device"
+        case insideALibrary = "the file belongs to a library"
+        case deviceGone = "the device is no longer connected"
+    }
+
     /// What happened.
     public struct Outcome: Equatable, Sendable {
         public var deleted: [String]
@@ -65,6 +78,12 @@ public enum DeviceDeletion {
         public init(deleted: [String] = [], failed: [String: String] = [:]) {
             self.deleted = deleted
             self.failed = failed
+        }
+
+        /// Nothing was deleted, for one reason.
+        public init(refusing files: [DeviceFile], because refusal: Refusal) {
+            self.init(
+                failed: Dictionary(files.map { ($0.path, refusal.rawValue) }, uniquingKeysWith: { first, _ in first }))
         }
 
         public var summary: String {
@@ -87,7 +106,13 @@ public enum DeviceDeletion {
         var outcome = Outcome()
         for file in files {
             guard let url = safeURL(for: file.path, on: volume) else {
-                outcome.failed[file.path] = "the path points outside the device"
+                outcome.failed[file.path] = Refusal.outsideTheDevice.rawValue
+                continue
+            }
+            // Originals, and there is no Trash on a device. Asked of every path,
+            // however it came to be in the list.
+            guard !ExportDestination.ancestors(of: url).contains(where: Library.holdsBooks) else {
+                outcome.failed[file.path] = Refusal.insideALibrary.rawValue
                 continue
             }
             do {

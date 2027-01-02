@@ -65,6 +65,8 @@ public struct DeviceSyncPlan: Equatable, Sendable {
     public let unchangedCount: Int
     public let removals: [DeviceFile]
     public let unsendable: [SkippedTransfer]
+    /// The device this was worked out for.
+    public let device: DeviceIdentity?
 
     public init(
         savedDeviceName: String,
@@ -72,7 +74,8 @@ public struct DeviceSyncPlan: Equatable, Sendable {
         uploads: [Upload],
         unchangedCount: Int,
         removals: [DeviceFile],
-        unsendable: [SkippedTransfer]
+        unsendable: [SkippedTransfer],
+        device: DeviceIdentity? = nil
     ) {
         self.savedDeviceName = savedDeviceName
         self.targetDeviceName = targetDeviceName
@@ -80,6 +83,7 @@ public struct DeviceSyncPlan: Equatable, Sendable {
         self.unchangedCount = unchangedCount
         self.removals = removals
         self.unsendable = unsendable
+        self.device = device
     }
 
     public var newUploads: [Upload] { uploads.filter { !$0.isUpdate } }
@@ -88,7 +92,7 @@ public struct DeviceSyncPlan: Equatable, Sendable {
     public var isUpToDate: Bool { uploads.isEmpty && removals.isEmpty }
 
     public var transferPlan: TransferPlan {
-        TransferPlan(operations: uploads.map(\.operation), skipped: unsendable)
+        TransferPlan(operations: uploads.map(\.operation), skipped: unsendable, device: device)
     }
 }
 
@@ -109,9 +113,14 @@ public enum DeviceSyncPlanner {
 
         // Index files currently on the device by matched library book ID.
         var deviceFilesByBookID: [UUID: [DeviceFile]] = [:]
+        // The names other books already have there. A file nobody can place is
+        // left out on purpose: a new book is refused at that name rather than
+        // put beside it once more with every sync.
+        var takenPaths: Set<String> = []
         for file in filesOnDevice {
             if let bid = file.bookID {
                 deviceFilesByBookID[bid, default: []].append(file)
+                takenPaths.insert(file.path.lowercased())
             }
         }
 
@@ -134,9 +143,7 @@ public enum DeviceSyncPlanner {
             let source = folder.appendingPathComponent(chosen.fileName)
             let existingFiles = deviceFilesByBookID[bookID] ?? []
 
-            if let matchingFile = existingFiles.first(where: { $0.format == chosen.format })
-                ?? existingFiles.first
-            {
+            if let matchingFile = existingFiles.first(where: { $0.format == chosen.format }) {
                 let manifestEntry = manifest.entries.first { $0.path == matchingFile.path }
                 let savedDigest = savedDevice.syncedDigests[bookID]
                 let savedHashChanged =
@@ -160,12 +167,16 @@ public enum DeviceSyncPlanner {
                 } else {
                     unchangedCount += 1
                 }
+            } else if existingFiles.contains(where: { connectedDevice.profile.accepts($0.format) }) {
+                // The book is there in another format the device can open. That
+                // file is never the target: it would hold EPUB bytes and be
+                // called .pdf.
+                unchangedCount += 1
             } else {
-                let fileName = DeviceFileName.of(entry.book, format: chosen.format)
-                let destPath =
-                    connectedDevice.profile.booksFolder.isEmpty
-                    ? fileName
-                    : "\(connectedDevice.profile.booksFolder)/\(fileName)"
+                let profile = connectedDevice.profile
+                let destPath = TransferPlanner.uniqueName(
+                    DeviceFileName.of(entry.book, format: chosen.format, pattern: profile.fileNamePattern),
+                    format: chosen.format, avoiding: &takenPaths, in: profile.booksFolder)
                 let op = TransferOperation(
                     bookID: entry.id,
                     title: entry.book.title,
@@ -195,7 +206,8 @@ public enum DeviceSyncPlanner {
             uploads: uploads,
             unchangedCount: unchangedCount,
             removals: removals,
-            unsendable: unsendable)
+            unsendable: unsendable,
+            device: connectedDevice.identity)
     }
 
     private static func pickFormat(for entry: LibraryEntry, profile: DeviceProfile) -> BookFormat? {

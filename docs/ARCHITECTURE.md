@@ -512,6 +512,12 @@ what "Verified" means in the report.
 **Deleting is not in this picture at all**, and cannot be reached from it
 ([ADR 0014](adr/0014-deleting-on-a-device-needs-a-named-confirmation.md)).
 
+A plan and a deletion question carry the `DeviceIdentity` they were made for.
+At the click exactly that device is looked for again, and when it is gone
+nothing happens: the next reader in the list would hold files of the same names.
+A library on the same volume is skipped by the listing and refused by the
+deletion.
+
 ### Over Wi-Fi
 
 KOReader connects to Shelf rather than the other way round

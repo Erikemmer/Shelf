@@ -18,7 +18,7 @@ struct SendToDeviceSheet: View {
                 .font(.title3)
                 .foregroundStyle(Slate.textPrimary)
 
-            if let device = model.devices.selectedDevice {
+            if let device = model.devices.transferTarget {
                 content(device)
             } else {
                 Text(Loc.string("No device is connected.")).foregroundStyle(Slate.textSecondary)
@@ -161,7 +161,7 @@ struct SendToDeviceSheet: View {
             }
             .frame(maxHeight: 220)
             // KOReader takes books and nothing else, so there is no report there.
-            if model.devices.selectedDevice?.isWireless != true {
+            if model.devices.transferTarget?.isWireless != true {
                 Text(Loc.string("The report is on the device, in .shelf/%@.", TransferReport.fileName))
                     .font(.caption2)
                     .foregroundStyle(Slate.textSecondary)

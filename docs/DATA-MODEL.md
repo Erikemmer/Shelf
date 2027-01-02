@@ -638,7 +638,8 @@ the bytes **as they were read back off the device** — that is the whole of wha
 repeat.
 
 A manifest that is missing or will not parse comes back empty rather than
-throwing.
+throwing. A row counts as "already on the device" only while a file of that size
+is still at its path: a book deleted on the reader leaves its row behind.
 
 ### "On the device"
 

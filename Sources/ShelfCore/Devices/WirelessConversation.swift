@@ -163,7 +163,7 @@ public actor WirelessConversation {
         makeHasher: HasherFactory, progress: @Sendable (TransferRunner.Progress) -> Void = { _ in }
     ) async -> SendOutcome {
         let started = Date()
-        let taken = Set(existing.subtracting(replacing).map { $0.lowercased() })
+        var taken = Set(existing.subtracting(replacing).map { $0.lowercased() })
         var sent: [TransferReport.Sent] = []
         var failures: [TransferReport.Failure] = []
         var records: [WirelessBookRecord] = []
@@ -181,6 +181,8 @@ public actor WirelessConversation {
             bytesDone += operation.byteSize
             switch result {
             case .verified(let record):
+                // From here on it is a book of this run, whatever it replaced.
+                taken.insert(operation.destinationPath.lowercased())
                 records.append(record)
                 sent.append(
                     .init(

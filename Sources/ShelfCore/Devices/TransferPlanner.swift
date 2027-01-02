@@ -110,14 +110,17 @@ public struct TransferPlan: Equatable, Sendable {
     /// The digest in each entry was read **off the device**, which is the same
     /// thing "verified" means everywhere else here (ADR 0002).
     public var adopted: [DeviceManifest.Entry]
+    /// The device this was worked out for. The runner refuses any other.
+    public var device: DeviceIdentity?
 
     public init(
         operations: [TransferOperation] = [], skipped: [SkippedTransfer] = [],
-        adopted: [DeviceManifest.Entry] = []
+        adopted: [DeviceManifest.Entry] = [], device: DeviceIdentity? = nil
     ) {
         self.operations = operations
         self.skipped = skipped
         self.adopted = adopted
+        self.device = device
     }
 
     public static let empty = TransferPlan()
@@ -179,9 +182,8 @@ public enum TransferPlanner {
         /// Whether a source file is really in the library folder. The app
         /// passes `FileManager.fileExists`; a test passes a set.
         fileExists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) },
-        /// What is already at a path on the device. Asked only when a name
-        /// this plan produced turns out to be taken, so on a tidy card it is
-        /// never asked at all.
+        /// What is already at a path on the device: its size for every path in
+        /// question, its bytes only where the size already agrees.
         onDevice: DeviceFileProbe = .none,
         /// Stamped into an adopted manifest entry. A parameter so a test can
         /// compare whole entries.
@@ -206,11 +208,16 @@ public enum TransferPlanner {
                 continue
             }
 
-            // The same bytes are already there. By digest, because a file
-            // renamed on the device is still the same file — and because the
-            // manifest's digest was read back *off the device*, so this is a
-            // statement about the card and not about the library.
-            if manifest.digests.contains(format.sha256) {
+            // The same bytes are already there. By digest, because the
+            // manifest's was read back *off the device*, so this is a statement
+            // about the card and not about the library — and only while the
+            // file is still there: a book deleted on the reader leaves its row
+            // behind, and could never be sent again.
+            let isThere = manifest.entries.contains {
+                $0.sha256 == format.sha256
+                    && (!onDevice.canLook || onDevice.byteSize($0.path) == $0.byteSize)
+            }
+            if isThere {
                 skipped.append(.init(bookID: book.id, title: book.title, reason: .alreadyOnDevice))
                 continue
             }
@@ -256,7 +263,7 @@ public enum TransferPlanner {
                     source: source, destinationPath: name, byteSize: format.byteSize,
                     sourceDigest: format.sha256))
         }
-        return TransferPlan(operations: operations, skipped: skipped, adopted: adopted)
+        return TransferPlan(operations: operations, skipped: skipped, adopted: adopted, device: device.identity)
     }
 
     /// The path on the volume, guaranteed not to collide inside this plan.

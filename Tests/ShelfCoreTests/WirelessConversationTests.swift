@@ -175,6 +175,20 @@ struct WirelessConversationTests {
         #expect(update.report.sent.count == 1)
     }
 
+    /// Both were reported as sent, and one of them was gone.
+    @Test("two books of one plan never land on one file, even when it was to be replaced")
+    func oneNameOneBook() async throws {
+        let folder = try TemporaryFolder()
+        var shelf = try shelf(folder, titles: ["One", "Two"])
+        shelf.plan.operations[1].destinationPath = "one.epub"
+        let device = FakeKOReader()
+        let outcome = await send(
+            shelf, over: conversation(with: device), existing: ["One.epub"], replacing: ["One.epub", "one.epub"])
+        #expect(outcome.report.sent.map(\.title) == ["One"])
+        #expect(outcome.report.failures.map(\.message) == [WirelessSendProblem.nameTaken.rawValue])
+        #expect(device.files.keys.sorted() == ["One.epub"])
+    }
+
     /// After a SEND_BOOK of zero bytes KOReader waits for a byte that never
     /// comes and reads the next message as the book.
     @Test("an empty or missing source is refused before the device hears of it")

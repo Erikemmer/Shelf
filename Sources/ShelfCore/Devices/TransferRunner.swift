@@ -67,6 +67,8 @@ public struct TransferRunner: Sendable {
     public enum Failure: Error, Equatable {
         case notEnoughSpace(needed: Int64, available: Int64)
         case cannotCreateFolder(String)
+        /// The plan was made for another device: its names and its room.
+        case otherDevice
     }
 
     public struct Outcome: Sendable {
@@ -91,6 +93,7 @@ public struct TransferRunner: Sendable {
         checkpoint: @Sendable (DeviceManifest) -> Void = { _ in }
     ) async throws -> Outcome {
         let started = Date()
+        if let planned = options.plan.device, planned != options.device.identity { throw Failure.otherDevice }
         try checkSpace(for: options)
 
         var manifest = options.manifest

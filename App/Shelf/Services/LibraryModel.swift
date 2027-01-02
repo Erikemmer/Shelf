@@ -586,13 +586,14 @@ final class LibraryModel {
 
     /// Runs the transfer the sheet is showing.
     func runTransfer() {
-        guard let device = devices.selectedDevice else { return }
-        devices.runTransfer(to: device, entries: entries)
+        devices.runTransfer(entries: entries)
     }
 
     /// "Treat this volume as device…" — remembered for this session only.
     func treatVolumeAsDevice(_ volume: MountedVolume, as profileID: String) {
-        devices.treat(volume, as: profileID, entries: entries)
+        if let refusal = devices.treat(volume, as: profileID, entries: entries, libraryRoot: library?.root) {
+            errorMessage = refusal
+        }
     }
 
     /// The same, through an open panel — and the only route that works for a
@@ -619,7 +620,7 @@ final class LibraryModel {
         panel.prompt = Loc.string("Use as %@", profile.name)
         panel.message = Loc.string("Choose the volume to treat as a %@.", profile.name)
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        devices.treat(DeviceWatcher.volume(at: url), as: profileID, entries: entries)
+        treatVolumeAsDevice(DeviceWatcher.volume(at: url), as: profileID)
     }
 
     func showDeviceContents(_ device: ConnectedDevice?) {
@@ -636,8 +637,7 @@ final class LibraryModel {
     }
 
     func confirmDeleteFromDevice() {
-        guard let device = devices.selectedDevice else { return }
-        devices.confirmDelete(on: device, entries: entries)
+        devices.confirmDelete(entries: entries)
     }
 
     /// Books that are on a connected device — the grid's badge.

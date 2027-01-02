@@ -88,7 +88,7 @@ struct DeleteFromDeviceSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(outcome.failed.keys.sorted(), id: \.self) { path in
-                        Text(verbatim: "\(path): \(outcome.failed[path] ?? "")")
+                        Text(verbatim: "\(path): \(Loc.core(outcome.failed[path] ?? ""))")
                             .font(.caption2)
                             .foregroundStyle(Slate.textSecondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
