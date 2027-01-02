@@ -25,6 +25,18 @@ struct BookTableView: View {
     @State private var customization = TableColumnCustomization<LibraryEntry>()
 
     var body: some View {
+        ScrollViewReader { scroller in
+            table
+                // As in the grid: an arrow key at the edge has to bring the next
+                // row into view. Without an anchor a row that is on screen
+                // already stays where it is.
+                .onChange(of: model.selectedBookID) { _, id in
+                    if let id { scroller.scrollTo(id) }
+                }
+        }
+    }
+
+    private var table: some View {
         Table(
             of: LibraryEntry.self,
             selection: Binding(
