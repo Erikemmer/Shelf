@@ -439,11 +439,11 @@ extension Commands {
                         trashOK = false
                         trashLine = "✗ original said to be in the Trash but its hash there does not match"
                     }
-                case .leftAsDebris(let debrisName, let reason):
+                case .keptBeside(let keptName, let reason):
                     // The book is still correct; this is the disposal
                     // itself declining, reported as a fact, not this run
                     // failing (Korrektur 1).
-                    trashLine = "the Trash refused (\(reason)) — the old bytes are left as \(debrisName)"
+                    trashLine = "the Trash refused (\(reason)) — the old bytes are kept as \(keptName)"
                 }
 
                 print(
@@ -592,8 +592,7 @@ extension Commands {
     /// book right by the time disposal is even attempted, so a Trash that
     /// declines the old bytes does not undo it. Proves the book is correct,
     /// and that the old bytes are still findable — under
-    /// `EPUBFileReplacement.partialPrefix`, not silently gone — for the
-    /// next call in that folder to sweep.
+    /// `EPUBFileReplacement.asidePrefix`, not silently gone.
     private static func proveDisposalFailureIsAFact(sample: URL, in parent: URL) -> Bool {
         do {
             let copy = try Self.aloneCopy(of: sample, named: "disposal-fails", in: parent)
@@ -605,20 +604,20 @@ extension Commands {
             let newContent = try EPUBArchiveWriter.archive(patched.entries)
 
             let result = try EPUBFileReplacement.replace(with: newContent, at: copy, bookID: UUID(), disposal: .none)
-            guard case .leftAsDebris(let debrisName, let reason) = result.originalDisposal else {
-                print("disposal-fails: ✗ expected .leftAsDebris, got \(result.originalDisposal)")
+            guard case .keptBeside(let keptName, let reason) = result.originalDisposal else {
+                print("disposal-fails: ✗ expected .keptBeside, got \(result.originalDisposal)")
                 return false
             }
             let bookOK = (try? Data(contentsOf: copy)) == newContent
             let folder = copy.deletingLastPathComponent()
             let names = Set((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
-            let debrisIntact =
-                names == [copy.lastPathComponent, debrisName]
-                && (try? Data(contentsOf: folder.appendingPathComponent(debrisName))) == before
+            let originalIntact =
+                names == [copy.lastPathComponent, String(keptName.prefix { $0 != "/" })]
+                && (try? Data(contentsOf: folder.appendingPathComponent(keptName))) == before
             print(
                 "disposal-fails: not a refusal ✓ — book correct \(bookOK ? "✓" : "✗"), "
-                    + "old bytes left as \(debrisName) (\(reason)), intact and alone \(debrisIntact ? "✓" : "✗")")
-            return bookOK && debrisIntact
+                    + "old bytes kept as \(keptName) (\(reason)), intact and alone \(originalIntact ? "✓" : "✗")")
+            return bookOK && originalIntact
         } catch {
             print("disposal-fails: FAILED to set up – \(error)")
             return false

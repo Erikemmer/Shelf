@@ -58,14 +58,22 @@ public enum EPUBWriteManifest {
 
     /// One tab-separated line: when, which book, the hash it had, the hash
     /// it has now, and where the original the book had before went. `nil`
-    /// for anything that is not `.wrote` — nothing else belongs in a record
+    /// for a book that was not written — nothing else belongs in a record
     /// of what was actually written.
     static func line(for outcome: EPUBWrite.BookOutcome, at date: Date) -> String? {
-        guard case .wrote(let beforeSHA256, let afterSHA256, let disposal) = outcome.result else { return nil }
+        let beforeSHA256: String
+        let afterSHA256: String
+        let disposal: EPUBFileReplacement.DisposalOutcome
+        switch outcome.result {
+        case .wrote(let before, let after, let went), .wroteWithoutIndex(let before, let after, let went, _):
+            (beforeSHA256, afterSHA256, disposal) = (before, after, went)
+        case .failed, .noChange, .notAttempted:
+            return nil
+        }
         let wentTo: String
         switch disposal {
         case .trashed(let at): wentTo = at.map { "Trash: \($0.path)" } ?? "Trash (location not reported)"
-        case .leftAsDebris(let name, let reason): wentTo = "left beside the book as \"\(name)\" — \(reason)"
+        case .keptBeside(let name, let reason): wentTo = "left beside the book as \"\(name)\" — \(reason)"
         }
         let title = outcome.title.replacingOccurrences(of: "\t", with: " ")
         return [Self.dateFormatter.string(from: date), title, beforeSHA256, afterSHA256, wentTo]

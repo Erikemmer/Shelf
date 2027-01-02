@@ -86,6 +86,9 @@ public enum EPUBWrite {
         /// computed here so what was shown and what gets written can never
         /// drift apart.
         let newContent: Data
+        /// The hash of the file these bytes were built from. `run` writes only
+        /// while the file still has it.
+        let sourceSHA256: String
 
         /// Whether writing this plan would actually change anything in the
         /// file. `false` when every field is either already the same as
@@ -123,12 +126,21 @@ public enum EPUBWrite {
     /// writes nothing. `EPUBFileReplacement.preflight` runs first, so a
     /// DRM-protected book or one on a read-only volume is refused here,
     /// before any sheet is shown for it.
-    public static func plan(for entry: LibraryEntry, library: Library) -> Swift.Result<BookPlan, PlanFailure> {
+    ///
+    /// The one thing it may move: a book a crash left without its EPUB gets it
+    /// back first (`EPUBFileReplacement.restoreStranded`), or it could never be
+    /// planned for again.
+    public static func plan(
+        for entry: LibraryEntry, library: Library, makeHasher: HasherFactory = PortableSHA256Hasher.factory
+    ) -> Swift.Result<BookPlan, PlanFailure> {
         guard let epub = entry.formats.first(where: { $0.format == .epub }) else {
             return .failure(.noEPUB)
         }
         let folder = library.root.appendingPathComponent(entry.folder, isDirectory: true)
         let url = folder.appendingPathComponent(epub.fileName)
+        if !FileManager.default.fileExists(atPath: url.path) {
+            EPUBFileReplacement.restoreStranded(in: folder, expecting: epub.fileName)
+        }
 
         do {
             try EPUBFileReplacement.preflight(url)
@@ -199,7 +211,7 @@ public enum EPUBWrite {
                 changes: Self.changes(before: before, after: after, unwritten: opfPatched.unwritten),
                 unwritten: opfPatched.unwritten,
                 cover: CoverPlan(beforeBytes: beforeRead.cover, afterBytes: afterCoverBytes, changed: coverChanged),
-                newContent: newContent)
+                newContent: newContent, sourceSHA256: FileDigest.sha256(of: data, makeHasher: makeHasher))
             return .success(plan)
         } catch EPUBOPFPatch.Failure.authorCountMismatch(let existing, let new) {
             return .failure(.authorCountMismatch(existing: existing, new: new))
@@ -222,11 +234,13 @@ public enum EPUBWrite {
         public var skipped: [Skipped]
     }
 
-    public static func plan(for entries: [LibraryEntry], library: Library) -> Plan {
+    public static func plan(
+        for entries: [LibraryEntry], library: Library, makeHasher: HasherFactory = PortableSHA256Hasher.factory
+    ) -> Plan {
         var books: [BookPlan] = []
         var skipped: [Plan.Skipped] = []
         for entry in entries {
-            switch Self.plan(for: entry, library: library) {
+            switch Self.plan(for: entry, library: library, makeHasher: makeHasher) {
             case .success(let plan): books.append(plan)
             case .failure(let failure): skipped.append(.init(title: entry.book.title, failure: failure))
             }
@@ -295,6 +309,11 @@ public enum EPUBWrite {
             /// recomputed so the sheet's own summary and the manifest line
             /// can never disagree about what happened.
             case wrote(beforeSHA256: String, afterSHA256: String, disposal: EPUBFileReplacement.DisposalOutcome)
+            /// As `wrote`, but the index could not be brought up to date. The
+            /// book is right; "Rebuild Index from Folders" puts the rest right.
+            case wroteWithoutIndex(
+                beforeSHA256: String, afterSHA256: String, disposal: EPUBFileReplacement.DisposalOutcome,
+                reason: String)
             case failed(String)
             /// `plan.hasChange` was `false` — nothing was written, nothing
             /// went to the Trash, the index is untouched. Not a failure:
@@ -310,11 +329,20 @@ public enum EPUBWrite {
         public var entryID: UUID
         public var title: String
         public var result: Result
+
+        /// Where the original went, for a book whose file really was written.
+        public var disposal: EPUBFileReplacement.DisposalOutcome? {
+            switch result {
+            case .wrote(_, _, let disposal), .wroteWithoutIndex(_, _, let disposal, _): return disposal
+            case .failed, .noChange, .notAttempted: return nil
+            }
+        }
     }
 
     public struct Report: Equatable, Sendable {
         public var outcomes: [BookOutcome]
-        public var succeeded: Int { count { if case .wrote = $0 { true } else { false } } }
+        /// Every book whose file was written, whatever the index then did.
+        public var succeeded: Int { outcomes.filter { $0.disposal != nil }.count }
         public var failed: Int { count { if case .failed = $0 { true } else { false } } }
         public var noChange: Int { count { if case .noChange = $0 { true } else { false } } }
         public var notAttempted: Int { count { if case .notAttempted = $0 { true } else { false } } }
@@ -325,6 +353,23 @@ public enum EPUBWrite {
             outcomes.compactMap {
                 guard case .failed(let reason) = $0.result else { return nil }
                 return ($0.title, reason)
+            }
+        }
+
+        /// The books that were written and that the index does not know about.
+        public var withoutIndex: [String] {
+            outcomes.compactMap {
+                guard case .wroteWithoutIndex = $0.result else { return nil }
+                return $0.title
+            }
+        }
+        /// The originals the Trash would not take, by book and by where each one
+        /// is instead — so the summary never says "in the Trash" of a file that
+        /// is not.
+        public var keptBeside: [(title: String, name: String)] {
+            outcomes.compactMap {
+                guard case .keptBeside(let name, _) = $0.disposal else { return nil }
+                return ($0.title, name)
             }
         }
 
@@ -360,7 +405,8 @@ public enum EPUBWrite {
     /// report.
     public static func run(
         _ plans: [BookPlan], entries: [UUID: LibraryEntry], library: Library, index: LibraryIndex,
-        disposal: FolderDisposal = .trash, isCancelled: @Sendable () -> Bool = { Task.isCancelled },
+        disposal: FolderDisposal = .trash, makeHasher: HasherFactory = PortableSHA256Hasher.factory,
+        isCancelled: @Sendable () -> Bool = { Task.isCancelled },
         progress: @Sendable (Progress) -> Void = { _ in }
     ) async -> Report {
         var outcomes: [BookOutcome] = []
@@ -383,7 +429,8 @@ public enum EPUBWrite {
             }
             do {
                 let commit = try await EPUBFileReplacement.commit(
-                    plan.newContent, to: entry, library: library, index: index, disposal: disposal)
+                    plan.newContent, to: entry, fileName: plan.fileName, plannedFrom: plan.sourceSHA256,
+                    library: library, index: index, disposal: disposal, makeHasher: makeHasher)
                 switch commit {
                 case .wrote(_, let beforeSHA256, let result):
                     let outcome = BookOutcome(
@@ -393,6 +440,16 @@ public enum EPUBWrite {
                             disposal: result.originalDisposal))
                     outcomes.append(outcome)
                     EPUBWriteManifest.append(outcome, in: library)
+                case .wroteWithoutIndex(let beforeSHA256, let result, let reason):
+                    let outcome = BookOutcome(
+                        entryID: plan.entryID, title: plan.title,
+                        result: .wroteWithoutIndex(
+                            beforeSHA256: beforeSHA256, afterSHA256: result.format.sha256,
+                            disposal: result.originalDisposal, reason: reason))
+                    outcomes.append(outcome)
+                    EPUBWriteManifest.append(outcome, in: library)
+                    // An index that refused one book will refuse the next.
+                    stopped = true
                 case .refused(let refusal):
                     outcomes.append(
                         BookOutcome(entryID: plan.entryID, title: plan.title, result: .failed(refusal.message)))

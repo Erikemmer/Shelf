@@ -8,7 +8,8 @@ import Foundation
 /// newer schema – rather than the user's data.
 ///
 /// It reads `metadata.opf` for each book and falls back to the book file and
-/// then to the file name. It never writes a book file, and it never deletes
+/// then to the file name. It never writes a book file (it may *rename* one back
+/// that an interrupted write set aside), and it never deletes
 /// anything: a folder it cannot make sense of is reported, not tidied away.
 public struct IndexRebuilder: Sendable {
     /// What one walk of the folders found.
@@ -113,6 +114,10 @@ public struct IndexRebuilder: Sendable {
         _ folder: URL, relative: String, knownDigests: [String: String] = [:]
     ) throws -> (entry: LibraryEntry, hadOPF: Bool)? {
         let manager = FileManager.default
+        // Before anything is concluded from what is here: a book whose EPUB is
+        // missing because a write was cut off has it back, or a rebuild would
+        // drop the format — or the whole book — from the index.
+        EPUBFileReplacement.restoreStranded(in: folder)
         let names = (try? manager.contentsOfDirectory(atPath: folder.path)) ?? []
 
         // A folder without a book file is not a book, whatever else is in it.

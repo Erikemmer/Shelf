@@ -193,6 +193,10 @@ extension Loc {
             return string("The new file could not be written, so the book still has the one it had.")
         case .readBackFailed:
             return string("The new file did not read back correctly, so it was discarded and nothing changed.")
+        case .changedSincePlanned:
+            return string(
+                "The book's file has changed since the list was made, so nothing was written. "
+                    + "Start again to see it as it is now.")
         }
     }
 

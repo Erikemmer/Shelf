@@ -50,12 +50,12 @@ public enum EPUBFileReplacement {
         case trashed(at: URL?)
         /// The book is correct — the swap happened before this was even
         /// attempted — but the old bytes could not be moved to the Trash.
-        /// They are left in the book's own folder under
-        /// `EPUBFileReplacement.partialPrefix`, named here so a caller can
-        /// report it, and swept the next time anything in that folder goes
-        /// through this type. Not an error: the book already has the file
-        /// it is meant to have.
-        case leftAsDebris(name: String, reason: String)
+        /// They stay in a hidden folder beside the book (`asidePrefix`);
+        /// `name` is the path from the book's folder, so a caller can say
+        /// where. Offered to the Trash again by the next write there, never
+        /// deleted. Not an error: the book already has the file it is meant
+        /// to have.
+        case keptBeside(name: String, reason: String)
     }
 
     public enum Refusal: Error, Equatable, Sendable {
@@ -75,6 +75,10 @@ public enum EPUBFileReplacement {
         /// caller expected, or the archive itself would not read. The
         /// original is untouched; the `.part` is swept away.
         case readBackFailed(String)
+        /// The file is no longer the one the plan was made from: another
+        /// program, or a sync, has changed it since. The plan's bytes were
+        /// built from the old content, so writing them would undo that change.
+        case changedSincePlanned
 
         /// The sentence, with no system text interpolated into it — one
         /// catalogue key rather than one per error the file system can have.
@@ -90,6 +94,9 @@ public enum EPUBFileReplacement {
                 return "The new file could not be written, so the book still has the one it had."
             case .readBackFailed:
                 return "The new file did not read back correctly, so it was discarded and nothing changed."
+            case .changedSincePlanned:
+                return "The book's file has changed since the list was made, so nothing was written. "
+                    + "Start again to see it as it is now."
             }
         }
 
@@ -97,18 +104,18 @@ public enum EPUBFileReplacement {
         /// sentence rather than folded into it.
         public var detail: String? {
             switch self {
-            case .notAnEPUB, .drmProtected: return nil
+            case .notAnEPUB, .drmProtected, .changedSincePlanned: return nil
             case .readOnlyVolume: return nil
             case .cannotWrite(let why), .readBackFailed(let why): return why
             }
         }
     }
 
-    /// The prefix every half-written book file carries, so an interrupted
-    /// run's debris is never mistaken for a book and is swept before the
-    /// next attempt — the same reason `ImportRunner.partialPrefix`,
-    /// `ExportRunner.partialPrefix` and `CoverReplacement.partialPrefix`
-    /// are each named and swept.
+    /// The prefix every half-written *new* book file carries, so an
+    /// interrupted run's debris is never mistaken for a book and is swept
+    /// before the next attempt — the same reason `ImportRunner.partialPrefix`,
+    /// `ExportRunner.partialPrefix` and `CoverReplacement.partialPrefix` are
+    /// each named and swept. The original never carries it (`asidePrefix`).
     public static let partialPrefix = ".shelf-epub-write-"
 
     // MARK: Preflight
@@ -148,7 +155,9 @@ public enum EPUBFileReplacement {
     /// complete and proven **before** anything is taken away, so a failure at
     /// any point up to the swap leaves the book with the file it already had.
     ///
-    /// 1. Preflight — see above.
+    /// 1. What an earlier call left here is dealt with first: an original a
+    ///    crash stranded goes back to its place, one the Trash refused is
+    ///    offered again (`EPUBOriginals.swift`). Then preflight — see above.
     /// 2. `newContent` is written under a `.part` name, in the same folder.
     /// 3. **Read back with Shelf's own reader.** The title, the author and
     ///    the cover it names all have to come back, and the archive itself
@@ -164,23 +173,27 @@ public enum EPUBFileReplacement {
     ///    can hang — and putting it between "the original is gone" and "the
     ///    new file is in place" would leave the book with no file at all for
     ///    as long as that takes. So: the original is renamed, within the
-    ///    folder, to a second `.part`-pattern name (5a); the new file is
+    ///    folder, into a hidden folder of its own (5a); the new file is
     ///    then renamed onto the original's exact path (5b). Both are plain
-    ///    renames on the same volume — as close to atomic as this gets — and
-    ///    the book has a file throughout. If 5a fails, nothing has moved and
-    ///    the `.part` is swept. If 5b fails, 5a is undone — the original
-    ///    goes back to its path — and the `.part` is swept.
+    ///    renames on the same volume — as close to atomic as this gets. If
+    ///    5a fails, nothing has moved and the `.part` is swept. If 5b fails,
+    ///    5a is undone — the original goes back to its path — and the
+    ///    `.part` is swept. If the *process* ends between the two, the next
+    ///    look at the book puts the original back (`restoreStranded`).
+    ///    Immediately before 5a the file is hashed once more against
+    ///    `plannedFrom`: a file changed since the plan is refused.
     /// 6. Only now, with the book already correct, is the renamed-aside
     ///    original offered to `FolderDisposal`. A disposal that refuses it
     ///    is not this call failing — the book already has the file it is
     ///    meant to have — so it is reported in `Result.originalDisposal`
-    ///    rather than thrown, and the old bytes are left under
-    ///    `partialPrefix` for the next call in that folder to sweep.
+    ///    rather than thrown, and the old bytes stay where 5a put them.
     @discardableResult
     public static func replace(
-        with newContent: Data, at url: URL, bookID: UUID, disposal: FolderDisposal = .trash,
-        makeHasher: HasherFactory = PortableSHA256Hasher.factory
+        with newContent: Data, at url: URL, bookID: UUID, plannedFrom: String? = nil,
+        disposal: FolderDisposal = .trash, makeHasher: HasherFactory = PortableSHA256Hasher.factory
     ) throws -> Result {
+        let folder = url.deletingLastPathComponent()
+        restoreStranded(in: folder, expecting: url.lastPathComponent)
         try preflight(url)
         // What the original had, so the read-back below can ask for the
         // same shape of book back rather than merely "something parsed" —
@@ -188,8 +201,8 @@ public enum EPUBFileReplacement {
         // author and comes back without one is a book that lost data.
         let before = try EPUBMetadata.read(url: url)
 
-        let folder = url.deletingLastPathComponent()
         sweepPartials(in: folder)
+        disposeOfKeptOriginals(in: folder, disposal: disposal)
         let part = folder.appendingPathComponent("\(partialPrefix)\(UUID().uuidString.prefix(8)).part")
         do {
             try newContent.write(to: part, options: .atomic)
@@ -213,11 +226,15 @@ public enum EPUBFileReplacement {
             throw Refusal.readBackFailed("the written file's own hash did not match what was written")
         }
 
+        if let plannedFrom, (try? FileDigest.sha256(of: url, makeHasher: makeHasher)) != plannedFrom {
+            try? FileManager.default.removeItem(at: part)
+            throw Refusal.changedSincePlanned
+        }
+
         let originalName = url.lastPathComponent
-        let displaced = folder.appendingPathComponent(
-            "\(partialPrefix)\(UUID().uuidString.prefix(8))-original.part")
+        let displaced: URL
         do {
-            try FileManager.default.moveItem(at: url, to: displaced)
+            displaced = try setAside(url)
         } catch {
             try? FileManager.default.removeItem(at: part)
             throw Refusal.cannotWrite(error.localizedDescription)
@@ -226,9 +243,12 @@ public enum EPUBFileReplacement {
         do {
             try FileManager.default.moveItem(at: part, to: url)
         } catch {
-            // Roll back: the first rename is undone, not left half-done.
+            // Roll back: the first rename is undone, not left half-done. Only
+            // with a file back in its place does the `.part` go: if even the
+            // rollback fails, it is how `restoreStranded` knows what happened.
             try? FileManager.default.moveItem(at: displaced, to: url)
-            try? FileManager.default.removeItem(at: part)
+            rmdir(displaced.deletingLastPathComponent().path)
+            if FileManager.default.fileExists(atPath: url.path) { try? FileManager.default.removeItem(at: part) }
             throw Refusal.cannotWrite(error.localizedDescription)
         }
 
@@ -237,9 +257,11 @@ public enum EPUBFileReplacement {
         do {
             let trashedAt = try disposal.dispose(displaced)
             originalDisposal = .trashed(at: trashedAt)
+            rmdir(displaced.deletingLastPathComponent().path)
         } catch {
-            originalDisposal = .leftAsDebris(
-                name: displaced.lastPathComponent, reason: error.localizedDescription)
+            originalDisposal = .keptBeside(
+                name: "\(displaced.deletingLastPathComponent().lastPathComponent)/\(originalName)",
+                reason: error.localizedDescription)
         }
 
         let facts = FileFacts.of(url)
@@ -268,16 +290,6 @@ public enum EPUBFileReplacement {
             throw Refusal.readBackFailed("the cover did not come back")
         }
     }
-
-    /// Removes this folder's half-written EPUBs, if an earlier run left any
-    /// — Shelf's own debris, never through the disposal, because the Trash
-    /// is for what a person might want back and this was never theirs.
-    private static func sweepPartials(in folder: URL) {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        for name in names where name.hasPrefix(partialPrefix) && name.hasSuffix(".part") {
-            try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
-        }
-    }
 }
 
 extension EPUBFileReplacement {
@@ -290,12 +302,19 @@ extension EPUBFileReplacement {
         /// manifest recording "the way back" needs and nothing this call
         /// has to hash a second time.
         case wrote(LibraryEntry, beforeSHA256: String, result: Result)
+        /// The book's file is the new one and its original is accounted for in
+        /// `result`, but the index would not take the new hash. Its own case,
+        /// because calling it a failure would say the book had not changed.
+        case wroteWithoutIndex(beforeSHA256: String, result: Result, reason: String)
         case refused(Refusal)
     }
 
     /// The whole path from new bytes to a saved index entry: `replace`
-    /// above, then the book's `.epub` format row in `entry.formats` is
+    /// above, then that file's own format row in `entry.formats` is
     /// replaced with the fresh one and the entry is saved.
+    ///
+    /// `fileName` says which EPUB, because a book can hold two; without it, the
+    /// first, which is also the one `EPUBWrite` plans for.
     ///
     /// **Only the index changes.** `byteSize`, `sha256` and `modifiedAt` are
     /// properties of the file itself, re-derivable from it at any time —
@@ -308,10 +327,15 @@ extension EPUBFileReplacement {
     /// can be.
     @discardableResult
     public static func commit(
-        _ newContent: Data, to entry: LibraryEntry, library: Library, index: LibraryIndex,
-        disposal: FolderDisposal = .trash, makeHasher: HasherFactory = PortableSHA256Hasher.factory
+        _ newContent: Data, to entry: LibraryEntry, fileName: String? = nil, plannedFrom: String? = nil,
+        library: Library, index: LibraryIndex, disposal: FolderDisposal = .trash,
+        makeHasher: HasherFactory = PortableSHA256Hasher.factory
     ) async throws -> Commit {
-        guard let epub = entry.formats.first(where: { $0.format == .epub }) else {
+        guard
+            let epub = entry.formats.first(where: {
+                $0.format == .epub && (fileName == nil || $0.fileName == fileName)
+            })
+        else {
             return .refused(.notAnEPUB)
         }
         let beforeSHA256 = epub.sha256
@@ -321,14 +345,20 @@ extension EPUBFileReplacement {
         let result: Result
         do {
             result = try replace(
-                with: newContent, at: url, bookID: entry.book.id, disposal: disposal, makeHasher: makeHasher)
+                with: newContent, at: url, bookID: entry.book.id, plannedFrom: plannedFrom, disposal: disposal,
+                makeHasher: makeHasher)
         } catch let refusal as Refusal {
             return .refused(refusal)
         }
 
         var updated = entry
-        updated.formats = entry.formats.map { $0.format == .epub ? result.format : $0 }
-        try await index.save(updated)
+        updated.formats = entry.formats.map { $0.fileName == epub.fileName ? result.format : $0 }
+        do {
+            try await index.save(updated)
+        } catch {
+            return .wroteWithoutIndex(
+                beforeSHA256: beforeSHA256, result: result, reason: error.localizedDescription)
+        }
         return .wrote(updated, beforeSHA256: beforeSHA256, result: result)
     }
 }

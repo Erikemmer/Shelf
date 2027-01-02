@@ -87,7 +87,8 @@ struct WriteIntoBookSheet: View {
                     "Only the EPUB file is written to. PDF, MOBI and AZW3 stay exactly as they are. "
                         + "Each book's current EPUB file moves to the Trash — not gone for good, but "
                         + "⌘Z will not bring it back. Anyone who needs it can get it back from the "
-                        + "Trash themselves.")
+                        + "Trash themselves. On a drive without a Trash it stays in a hidden folder "
+                        + "beside the book.")
             )
             .font(.caption)
             .foregroundStyle(Slate.textSecondary)
@@ -197,7 +198,7 @@ struct WriteIntoBookSheet: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(Array(report.failures.enumerated()), id: \.offset) { _, failure in
-                            Text(verbatim: "\(failure.title): \(failure.reason)")
+                            Text(verbatim: "\(failure.title): \(Loc.core(failure.reason))")
                                 .font(.caption2)
                                 .foregroundStyle(Slate.accent)
                         }
@@ -207,7 +208,7 @@ struct WriteIntoBookSheet: View {
             }
             if report.notAttempted > 0 {
                 Text(
-                    report.failed > 0
+                    report.failed > 0 || !report.withoutIndex.isEmpty
                         ? Loc.string("Stopped after a failure — the books after it were left untouched.")
                         : Loc.string("Stopped at your own request — the books after it were left untouched.")
                 )
@@ -215,9 +216,14 @@ struct WriteIntoBookSheet: View {
                 .foregroundStyle(Slate.textSecondary)
             }
             if report.succeeded > 0 {
-                Text(Loc.string("No ⌘Z for this. Each original is in the Trash and can be dragged back from there."))
-                    .font(.caption2)
-                    .foregroundStyle(Slate.textSecondary)
+                whereTheOriginalsAre(report)
+                if !report.withoutIndex.isEmpty {
+                    note(
+                        Loc.string(
+                            "These books were written into, but the index could not be brought up to date. "
+                                + "Library ▸ Rebuild Index from Folders puts that right:"),
+                        about: report.withoutIndex)
+                }
                 if let library = model.library {
                     Text(Loc.string("A record of every change is in “%@”.", EPUBWriteManifest.url(in: library).path))
                         .font(.caption2)
@@ -226,6 +232,51 @@ struct WriteIntoBookSheet: View {
                 }
             }
         }
+    }
+
+    /// The way back, said of each original as it really is: "in the Trash" only
+    /// for those that are.
+    @ViewBuilder
+    private func whereTheOriginalsAre(_ report: EPUBWrite.Report) -> some View {
+        if report.keptBeside.isEmpty {
+            Text(Loc.string("No ⌘Z for this. Each original is in the Trash and can be dragged back from there."))
+                .font(.caption2)
+                .foregroundStyle(Slate.textSecondary)
+        } else {
+            note(
+                Loc.string(
+                    "The Trash would not take these originals. Each is kept in a hidden folder inside its "
+                        + "book's folder (⇧⌘. shows it in the Finder), and Shelf does not delete it:"),
+                about: report.keptBeside.map { "\($0.title): \($0.name)" })
+            if report.succeeded > report.keptBeside.count {
+                Text(
+                    Loc.string(
+                        "No ⌘Z for this. Every other original is in the Trash and can be dragged back from there.")
+                )
+                .font(.caption2)
+                .foregroundStyle(Slate.textSecondary)
+            }
+        }
+    }
+
+    /// A sentence and the books it is about, each on its own line.
+    private func note(_ sentence: String, about lines: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(sentence)
+                .foregroundStyle(Slate.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                        Text(verbatim: line).foregroundStyle(Slate.textSecondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: 80)
+        }
+        .font(.caption2)
+        .textSelection(.enabled)
     }
 
     // MARK: One book, one field

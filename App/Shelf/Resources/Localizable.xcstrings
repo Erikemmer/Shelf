@@ -5377,6 +5377,40 @@
         }
       }
     },
+    "No ⌘Z for this. Every other original is in the Trash and can be dragged back from there.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dafür gibt es kein ⌘Z. Jedes andere Original liegt im Papierkorb und kann von dort zurückgeholt werden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No ⌘Z for this. Every other original is in the Trash and can be dragged back from there."
+          }
+        }
+      }
+    },
+    "Only the EPUB file is written to. PDF, MOBI and AZW3 stay exactly as they are. Each book's current EPUB file moves to the Trash — not gone for good, but ⌘Z will not bring it back. Anyone who needs it can get it back from the Trash themselves. On a drive without a Trash it stays in a hidden folder beside the book.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geschrieben wird nur in die EPUB-Datei. PDF, MOBI und AZW3 bleiben genau, wie sie sind. Die bisherige EPUB-Datei jedes Buchs wandert in den Papierkorb – sie ist also nicht endgültig weg, aber ⌘Z holt sie nicht zurück. Wer sie braucht, holt sie selbst aus dem Papierkorb. Auf einem Laufwerk ohne Papierkorb bleibt sie in einem versteckten Ordner neben dem Buch."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the EPUB file is written to. PDF, MOBI and AZW3 stay exactly as they are. Each book's current EPUB file moves to the Trash — not gone for good, but ⌘Z will not bring it back. Anyone who needs it can get it back from the Trash themselves. On a drive without a Trash it stays in a hidden folder beside the book."
+          }
+        }
+      }
+    },
     "Left alone, because a file this export did not write is already there:": {
       "extractionState": "manual",
       "localizations": {
@@ -7335,23 +7369,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "One flat folder"
-          }
-        }
-      }
-    },
-    "Only the EPUB file is written to. PDF, MOBI and AZW3 stay exactly as they are. Each book's current EPUB file moves to the Trash — not gone for good, but ⌘Z will not bring it back. Anyone who needs it can get it back from the Trash themselves.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geschrieben wird nur in die EPUB-Datei. PDF, MOBI und AZW3 bleiben genau, wie sie sind. Die bisherige EPUB-Datei jedes Buchs wandert in den Papierkorb – sie ist also nicht endgültig weg, aber ⌘Z holt sie nicht zurück. Wer sie braucht, holt sie selbst aus dem Papierkorb."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Only the EPUB file is written to. PDF, MOBI and AZW3 stay exactly as they are. Each book's current EPUB file moves to the Trash — not gone for good, but ⌘Z will not bring it back. Anyone who needs it can get it back from the Trash themselves."
           }
         }
       }
@@ -9641,6 +9658,23 @@
         }
       }
     },
+    "The book's file has changed since the list was made, so nothing was written. Start again to see it as it is now.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Buchdatei hat sich geändert, seit die Liste entstanden ist, deshalb wurde nichts geschrieben. Ein neuer Aufruf zeigt sie, wie sie jetzt ist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The book's file has changed since the list was made, so nothing was written. Start again to see it as it is now."
+          }
+        }
+      }
+    },
     "The books stay in the library. Only the shelf goes.": {
       "extractionState": "manual",
       "localizations": {
@@ -9964,6 +9998,23 @@
         }
       }
     },
+    "The Trash would not take these originals. Each is kept in a hidden folder inside its book's folder (⇧⌘. shows it in the Finder), and Shelf does not delete it:": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Originale nahm der Papierkorb nicht an. Jedes liegt in einem versteckten Ordner im Buchordner (⇧⌘. zeigt ihn im Finder), und Shelf löscht es nicht:"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Trash would not take these originals. Each is kept in a hidden folder inside its book's folder (⇧⌘. shows it in the Finder), and Shelf does not delete it:"
+          }
+        }
+      }
+    },
     "There is already a shelf called “%@”.": {
       "extractionState": "manual",
       "localizations": {
@@ -9977,6 +10028,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "There is already a shelf called “%@”."
+          }
+        }
+      }
+    },
+    "These books were written into, but the index could not be brought up to date. Library ▸ Rebuild Index from Folders puts that right:": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Bücher wurden beschrieben, aber der Index ließ sich nicht nachziehen. „Index aus den Ordnern neu aufbauen“ im Menü „Bibliothek“ behebt das:"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These books were written into, but the index could not be brought up to date. Library ▸ Rebuild Index from Folders puts that right:"
           }
         }
       }

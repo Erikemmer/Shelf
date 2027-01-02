@@ -3,6 +3,24 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — the original of an EPUB is never lost · 28 December 2026
+
+"Write into the Book File", ADR 0021 addendum of today.
+
+- **An original the Trash refused was deleted by the next write** in the same
+  folder, while the sheet said it was in the Trash. It is now kept in a hidden
+  folder beside the book, offered to the Trash again, never deleted, and named
+  in the summary. The test that demanded the sweeping has been turned round.
+- **A crash between the two renames left a book without its EPUB.** Opening the
+  library, a rebuild and the command itself put it back.
+- **A file changed after the list was shown** is refused, not written over.
+- **A book with two EPUBs** was written and reported as failed. Only the row of
+  the file written changes now, and "written, but not in the index" is its own
+  answer. Reasons for a failure are shown in German too.
+
+Not checked: a real network drive (the tests use a Trash that refuses), a real
+crash (its leftovers are laid out by hand), and the sheet's new lines on screen.
+
 ## Docs — the README says what is true again · 28 December 2026
 
 - **Book files:** an EPUB can be changed, on command only (ADR 0021). The README
