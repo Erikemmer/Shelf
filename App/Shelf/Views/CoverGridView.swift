@@ -178,47 +178,59 @@ struct BookCell: View {
 
     @State private var cover: NSImage?
 
+    private var coverHeight: CGFloat {
+        (side / Theme.coverAspectRatio).rounded()
+    }
+
     var body: some View {
-        SlateGridCell(
-            side: side,
-            title: entry.book.title,
-            // What a reader who cannot see the cell is told. The badges are
-            // drawn over the picture and, since SlateKit 0.4.0, hidden from the
-            // accessibility tree behind this one label — so what they mean has
-            // to be said here or not at all. `BookCell.spokenLabel` is in the
-            // core's order: name first, then who wrote it, then the facts.
-            label: Self.spokenLabel(for: entry, isOnDevice: model.booksOnDevice.contains(entry.id)),
-            // `selection`, not `selectedBookID`. The latter is the *anchor* —
-            // where the arrow keys are and what the inspector leads with — and
-            // asking it meant a grid with eight books selected drew one border.
-            // The inspector said "8 books selected" the whole time, so the
-            // feature worked and only the picture of it was missing; found by
-            // looking at a screenshot, which no test would have done.
-            isSelected: model.selection.contains(entry.id)
-        ) {
-            coverImage
-        } topLeading: {
-            // On a reader that is plugged in right now. A badge rather than a
-            // column, because it is true of the moment and not of the book —
-            // and in the one corner `SlateGridCell` leaves free, so the shared
-            // package keeps the shape both apps already draw.
-            if model.booksOnDevice.contains(entry.id) {
-                SlateBadgePlate { Image(systemName: "ipad.and.iphone").font(.caption2) }
+        let isSelected = model.selection.contains(entry.id)
+        let spoken = Self.spokenLabel(for: entry, isOnDevice: model.booksOnDevice.contains(entry.id))
+
+        VStack(spacing: 6) {
+            ZStack {
+                RoundedRectangle(cornerRadius: Slate.cornerRadius)
+                    .fill(Slate.panelBackground)
+                coverImage
             }
-        } topTrailing: {
-            if entry.book.isRead {
-                SlateBadgePlate { Image(systemName: "checkmark").font(.caption2) }
+            .frame(width: side, height: coverHeight)
+            .clipShape(RoundedRectangle(cornerRadius: Slate.cornerRadius))
+            .overlay(alignment: .topLeading) {
+                if model.booksOnDevice.contains(entry.id) {
+                    SlateBadgePlate { Image(systemName: "ipad.and.iphone").font(.caption2) }
+                        .padding(5)
+                }
             }
-        } bottomLeading: {
-            if let drm = entry.drm {
-                SlateBadgePlate { Text(Loc.core(drm.label)).font(.caption2) }
-            } else if !entry.drmWasFullyExamined {
-                // At least one of this book's files is a format Shelf never
-                // opens (KFX today) – an empty corner here would say "no
-                // DRM" about a file nobody checked (Sprint 17, Teil A).
-                SlateBadgePlate { Text(Loc.string("DRM unknown")).font(.caption2) }
+            .overlay(alignment: .topTrailing) {
+                if entry.book.isRead {
+                    SlateBadgePlate { Image(systemName: "checkmark").font(.caption2) }
+                        .padding(5)
+                }
             }
+            .overlay(alignment: .bottomLeading) {
+                if let drm = entry.drm {
+                    SlateBadgePlate { Text(Loc.core(drm.label)).font(.caption2) }
+                        .padding(5)
+                } else if !entry.drmWasFullyExamined {
+                    SlateBadgePlate { Text(Loc.string("DRM unknown")).font(.caption2) }
+                        .padding(5)
+                }
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: Slate.cornerRadius)
+                    .stroke(
+                        isSelected ? Slate.accent : Slate.separator.opacity(0.45),
+                        lineWidth: isSelected ? 2 : 0.5)
+            }
+            Text(entry.book.title)
+                .font(.caption2)
+                .foregroundStyle(isSelected ? Slate.textPrimary : Slate.textSecondary)
+                .lineLimit(1)
         }
+        .frame(width: side)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .contentShape(Rectangle())
         .onTapGesture {
             // ⇧ extends, ⌘ adds or removes, neither replaces. Read off
@@ -280,7 +292,7 @@ struct BookCell: View {
     }
 
     private var size: CoverSize {
-        CoverSize.forCell(points: side, scale: NSScreen.main?.backingScaleFactor ?? 2)
+        CoverSize.forCell(points: coverHeight, scale: NSScreen.main?.backingScaleFactor ?? 2)
     }
 
     @ViewBuilder
@@ -288,7 +300,9 @@ struct BookCell: View {
         if let cover {
             Image(nsImage: cover)
                 .resizable()
-                .aspectRatio(contentMode: .fit)
+                .aspectRatio(contentMode: .fill)
+                .frame(width: side, height: coverHeight)
+                .clipped()
         } else {
             // A cover-shaped placeholder rather than a spinner: with a disk
             // cache the wait is a few milliseconds, and a spinner that flashes

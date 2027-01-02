@@ -24,15 +24,17 @@ struct CancellableDetachedTests {
                 return Task.isCancelled
             }
         }
-        // Blocks a background thread, not the cooperative pool, until the work
-        // has really started.
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            DispatchQueue.global().async {
-                started.wait()
-                continuation.resume()
-            }
+        // Cancel from a thread of our own, not from this test's body and not
+        // from `DispatchQueue.global()`: the body must first be resumed on the
+        // cooperative pool, and the global queue draws on the same limited
+        // set of threads. On a small runner other tests' blocking work can
+        // hold all of them — then the cancel never comes and the work's own
+        // deadline ends the wait (macOS CI, 29 Nov 2026). A `Thread` needs
+        // neither, and `Task.cancel()` is safe from any thread.
+        Thread.detachNewThread {
+            started.wait()
+            task.cancel()
         }
-        task.cancel()
         #expect(await task.value)
     }
 

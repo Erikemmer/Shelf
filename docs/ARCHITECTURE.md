@@ -472,6 +472,27 @@ what "Verified" means in the report.
 **Deleting is not in this picture at all**, and cannot be reached from it
 ([ADR 0014](adr/0014-deleting-on-a-device-needs-a-named-confirmation.md)).
 
+### Over Wi-Fi
+
+KOReader connects to Shelf rather than the other way round
+([ADR 0024](adr/0024-a-wireless-reader-is-asked-in-and-read-back.md)).
+
+```
+UDP "hello" ──▶ WirelessDeviceServer (app: sockets, off by default)
+TCP 9090   ──▶ WirelessAdmission (core: one at a time, asked in by a person)
+                    │ NetworkTransport
+                    ▼
+            WirelessConversation (core: one question at a time)
+              send ▸ ask for the file back ▸ hash ▸ compare
+              delete ▸ ask for the file ▸ gone?
+                    │ TransferReport
+                    ▼
+            DeviceSyncResult ──▶ the sheet, SavedDevice.syncedDigests
+```
+
+There is no manifest on such a device: KOReader takes books and nothing else.
+What a saved device holds is remembered in `library.json` instead.
+
 ## Data flow: asking the net about a book
 
 ```

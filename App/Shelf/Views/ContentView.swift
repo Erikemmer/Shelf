@@ -29,11 +29,14 @@ struct ContentView: View {
         // "My Library — Shelf" while one is open, plain "Shelf" before.
         .navigationTitle(model.library.map { "\($0.name) — Shelf" } ?? "Shelf")
         .toolbar { toolbarContent }
+        .toolbarBackground(Slate.panelBackground, for: .windowToolbar)
+        .toolbarBackground(.visible, for: .windowToolbar)
         .overlay(alignment: .top) { banners }
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
             FolderDrop.handle(providers, into: model)
         }
         .modifier(WorkflowSheets(undoManager: undoManager))
+        .modifier(WirelessGuestAlert())
         .onAppear {
             editingKeys.start(handleWindowKey)
             focus = model.focusTarget
@@ -122,6 +125,7 @@ struct ContentView: View {
                     .frame(width: Theme.inspectorWidth)
             }
         }
+        .clipped()
     }
 
     /// The middle column: the strip, and under it whichever view is chosen.
@@ -338,6 +342,15 @@ private struct DeviceAndReaderSheets: ViewModifier {
                     set: { model.devices.isSendSheetPresented = $0 })
             ) {
                 SendToDeviceSheet().environment(model)
+            }
+            .sheet(
+                isPresented: Binding(
+                    get: { model.syncingSavedDeviceID != nil },
+                    set: { if !$0 { model.syncingSavedDeviceID = nil } })
+            ) {
+                if let savedID = model.syncingSavedDeviceID {
+                    DeviceSyncSheet(savedDeviceID: savedID).environment(model)
+                }
             }
             .sheet(
                 isPresented: Binding(
