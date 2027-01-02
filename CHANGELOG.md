@@ -3,6 +3,21 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — writing into an EPUB with unusual contents · 28 December 2026
+
+"Write into the Book File", for files that are legal and rare.
+
+- **A field somebody commented out** was the one written, and the real one stayed
+  as it was. Comments and quoted markup are passed over now.
+- **Markup inside a description** could end the app. Where one field really lies
+  inside another, the book is refused.
+- **A new field is valid XML** also in a book that declares its namespace on each
+  element alone.
+- **File names from before UTF-8** inside the book stay exactly as they are, so
+  its chapters are still found. A name too long for a ZIP is refused.
+
+Not checked: real books of these kinds; the tests build their own.
+
 ## Fix — changing the library no longer mixes two of them · 28 December 2026
 
 - **A library cannot be changed or closed while its books are being worked on**:

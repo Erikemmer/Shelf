@@ -34,6 +34,10 @@ public struct ZipReader: Sendable {
         /// wants exactly these bits back, not a `Date` re-encoded from them.
         public var modTime: UInt16
         public var modDate: UInt16
+        /// The name as stored, when it is not UTF-8 and `path` is therefore
+        /// only a likeness of it. A writer carrying the entry forward needs
+        /// these bytes: the book's own chapters refer to them.
+        public var nameBytes: Data?
 
         /// Whether the entry is a folder marker rather than a file.
         public var isDirectory: Bool { path.hasSuffix("/") }
@@ -214,9 +218,14 @@ public struct ZipReader: Sendable {
                 throw Failure.zip64NotSupported
             }
 
+            // Bit 11 of the flags says the name is UTF-8; without it the
+            // standard says CP437, but in practice everything that writes EPUBs
+            // writes UTF-8, so UTF-8 is tried first either way.
+            let name = Data(bytes[nameStart..<(nameStart + nameLength)])
+            let utf8Name = String(data: name, encoding: .utf8)
             result.append(
                 Entry(
-                    path: name(bytes, nameStart, nameLength, flags: uint16(bytes, offset + 8)),
+                    path: utf8Name ?? String(decoding: name, as: UTF8.self),
                     compressedSize: compressed,
                     uncompressedSize: uncompressed,
                     method: Method(uint16(bytes, offset + 10)),
@@ -224,20 +233,11 @@ public struct ZipReader: Sendable {
                     crc32: uint32(bytes, offset + 16),
                     isEncrypted: uint16(bytes, offset + 8) & 0x0001 != 0,
                     modTime: uint16(bytes, offset + 12),
-                    modDate: uint16(bytes, offset + 14)))
+                    modDate: uint16(bytes, offset + 14),
+                    nameBytes: utf8Name == nil ? name : nil))
             offset = nameStart + nameLength + extraLength + commentLength
         }
         return result
-    }
-
-    /// An entry's name. Bit 11 of the flags says the name is UTF-8; without it
-    /// the standard says CP437, but in practice everything that writes EPUBs
-    /// writes UTF-8, so UTF-8 is tried first either way and only a name that
-    /// is not valid UTF-8 falls back.
-    private static func name(_ bytes: [UInt8], _ start: Int, _ length: Int, flags: UInt16) -> String {
-        let slice = Data(bytes[start..<(start + length)])
-        if let utf8 = String(data: slice, encoding: .utf8) { return utf8 }
-        return String(decoding: slice, as: UTF8.self)
     }
 
     private struct EndOfCentralDirectory {

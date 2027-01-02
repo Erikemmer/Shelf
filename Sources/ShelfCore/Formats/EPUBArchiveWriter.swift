@@ -99,7 +99,7 @@ public enum EPUBArchiveWriter {
             return ZipArchiveWriter.Entry.passthrough(
                 path: entry.path, compressedData: compressed, method: entry.method,
                 uncompressedSize: entry.uncompressedSize, crc32: entry.crc32, modTime: entry.modTime,
-                modDate: entry.modDate)
+                modDate: entry.modDate, nameBytes: entry.nameBytes)
         }
     }
 }

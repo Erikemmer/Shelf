@@ -54,6 +54,9 @@ public enum EPUBOPFPatch {
         /// (`dc:creator` and `Creator`, say) — rare enough that guessing
         /// which occurrence is which is riskier than refusing.
         case ambiguousElementSpelling(String)
+        /// Two of the places to write lie inside one another, so writing one
+        /// would remove the other. Refused; there is no right order for it.
+        case nestedFields
         /// The archive announces DRM (`META-INF/encryption.xml`). Refused
         /// before the OPF is even read, in the core – not a check a future
         /// window adds, the one place a "write into the book" command must
@@ -171,7 +174,7 @@ public enum EPUBOPFPatch {
             replacements.append((body, OPFDocument.escaped(Self.renderModified(now))))
         }
 
-        return Result(text: Self.splice(opfText, with: replacements), unwritten: unwritten)
+        return Result(text: try Self.splice(opfText, with: replacements), unwritten: unwritten)
     }
 
     /// Where a new `dc:publisher`/`dc:language`/`dc:date`/`dc:description`
@@ -189,7 +192,9 @@ public enum EPUBOPFPatch {
             let insertionPoint = Self.rawOccurrences(of: metadataElement.qualifiedName, in: text).first?.bodyRange?
                 .upperBound
         else { return nil }
-        let newElement = "    <\(prefix)\(localName)>\(OPFDocument.escaped(value))</\(prefix)\(localName)>\n  "
+        let declaration = Self.missingDeclaration(of: prefix, root: root, metadata: metadataElement)
+        let newElement =
+            "    <\(prefix)\(localName)\(declaration)>\(OPFDocument.escaped(value))</\(prefix)\(localName)>\n  "
         return (insertionPoint..<insertionPoint, newElement)
     }
 
@@ -199,12 +204,35 @@ public enum EPUBOPFPatch {
     /// assumed: a file that writes `<title>` rather than `<dc:title>` gets
     /// a new `<publisher>`, not a `<dc:publisher>` that jars beside it.
     private static func dublinCorePrefix(_ root: XMLTree.Element) -> String? {
-        guard
-            let sample = (root.descendants(named: "identifier").first ?? root.descendants(named: "title").first)?
-                .qualifiedName
-        else { return nil }
+        guard let sample = Self.dublinCoreSample(root)?.qualifiedName else { return nil }
         guard let colon = sample.firstIndex(of: ":") else { return "" }
         return String(sample[...colon])
+    }
+
+    private static func dublinCoreSample(_ root: XMLTree.Element) -> XMLTree.Element? {
+        root.descendants(named: "identifier").first ?? root.descendants(named: "title").first
+    }
+
+    /// The namespace declaration a new element has to bring along, or nothing
+    /// when it is already in force at the end of `<metadata>`. Some files declare
+    /// Dublin Core on each element alone; a new one without it would be invalid,
+    /// and a strict reader may then refuse the whole book.
+    private static func missingDeclaration(
+        of prefix: String, root: XMLTree.Element, metadata: XMLTree.Element
+    ) -> String {
+        // `XMLTree` keeps attributes by local name: `xmlns:dc` as `dc`, and a
+        // default namespace as `xmlns`.
+        let key = prefix.isEmpty ? "xmlns" : String(prefix.dropLast())
+        let inForce = metadata.attribute(key) ?? root.attribute(key)
+        let own = Self.dublinCoreSample(root)?.attribute(key)
+        if prefix.isEmpty {
+            // No declaration on the file's own elements either: written alike.
+            guard let own, own != inForce else { return "" }
+            return " xmlns=\"\(OPFDocument.escapedAttribute(own))\""
+        }
+        guard inForce == nil else { return "" }
+        let uri = own ?? "http://purl.org/dc/elements/1.1/"
+        return " xmlns:\(key)=\"\(OPFDocument.escapedAttribute(uri))\""
     }
 
     /// Every entry of `archive`, unchanged, except one: the OPF, patched
@@ -418,19 +446,38 @@ public enum EPUBOPFPatch {
         named qualifiedName: String, in text: String, from start: String.Index
     ) -> String.Index? {
         let needle = "<\(qualifiedName)"
+        return Self.nextMarkup(in: text, from: start) { markup in
+            guard markup.hasPrefix(needle) else { return false }
+            guard let next = markup.dropFirst(needle.count).first else { return true }
+            return next.isWhitespace || next == ">" || next == "/"
+        }
+    }
+
+    /// The next `<` that begins real markup and satisfies `isWanted`. What a
+    /// comment, a CDATA block or a processing instruction holds only looks like
+    /// markup and is passed over, as the XML parser passes over it — a title
+    /// somebody commented out is not the book's title.
+    private static func nextMarkup(
+        in text: String, from start: String.Index, where isWanted: (Substring) -> Bool
+    ) -> String.Index? {
         var searchFrom = start
-        while let range = text.range(of: needle, range: searchFrom..<text.endIndex) {
-            if range.upperBound == text.endIndex {
-                return range.lowerBound
+        while let open = text.range(of: "<", range: searchFrom..<text.endIndex)?.lowerBound {
+            let markup = text[open...]
+            if let quoted = Self.quotedSections.first(where: { markup.hasPrefix($0.opening) }) {
+                let inside = text.index(open, offsetBy: quoted.opening.count)
+                guard let end = text.range(of: quoted.closing, range: inside..<text.endIndex) else { return nil }
+                searchFrom = end.upperBound
+                continue
             }
-            let next = text[range.upperBound]
-            if next.isWhitespace || next == ">" || next == "/" {
-                return range.lowerBound
-            }
-            searchFrom = range.upperBound
+            if isWanted(markup) { return open }
+            searchFrom = text.index(after: open)
         }
         return nil
     }
+
+    private static let quotedSections = [
+        (opening: "<!--", closing: "-->"), (opening: "<![CDATA[", closing: "]]>"), (opening: "<?", closing: "?>"),
+    ]
 
     /// Walks forward from a tag's own `<`, respecting quoted attribute
     /// values (where `>` is legal and not the tag's end), to the index just
@@ -465,9 +512,13 @@ public enum EPUBOPFPatch {
     )
         -> Range<String.Index>?
     {
-        guard let nameRange = text.range(of: "</\(qualifiedName)", range: point..<text.endIndex) else { return nil }
-        guard let closeAngle = text.range(of: ">", range: nameRange.upperBound..<text.endIndex) else { return nil }
-        return nameRange.lowerBound..<closeAngle.upperBound
+        let needle = "</\(qualifiedName)"
+        let start = Self.nextMarkup(in: text, from: point) { markup in
+            guard markup.hasPrefix(needle), let next = markup.dropFirst(needle.count).first else { return false }
+            return next.isWhitespace || next == ">"
+        }
+        guard let start, let closeAngle = text.range(of: ">", range: start..<text.endIndex) else { return nil }
+        return start..<closeAngle.upperBound
     }
 
     /// Attributes of one opening tag, from `<name` up to (but not
@@ -523,12 +574,13 @@ public enum EPUBOPFPatch {
     /// with each other, because nothing here mutates in place.
     private static func splice(
         _ text: String, with replacements: [(range: Range<String.Index>, text: String)]
-    ) -> String {
+    ) throws -> String {
         let sorted = replacements.sorted { $0.range.lowerBound < $1.range.lowerBound }
         var result = ""
         result.reserveCapacity(text.count)
         var cursor = text.startIndex
         for replacement in sorted {
+            guard replacement.range.lowerBound >= cursor else { throw Failure.nestedFields }
             result += text[cursor..<replacement.range.lowerBound]
             result += replacement.text
             cursor = replacement.range.upperBound
