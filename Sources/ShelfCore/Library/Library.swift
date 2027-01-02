@@ -25,6 +25,8 @@ public struct Library: Equatable, Sendable {
 
     public var privateFolder: URL { root.appendingPathComponent(Self.privateFolderName, isDirectory: true) }
     public var descriptorURL: URL { privateFolder.appendingPathComponent(Self.descriptorFileName) }
+    /// What `library.json` said before the last write (`LibraryRepair`).
+    var backupURL: URL { privateFolder.appendingPathComponent(Self.descriptorFileName + ".bak") }
     public var indexURL: URL { privateFolder.appendingPathComponent(Self.indexFileName) }
     public var coversFolder: URL { privateFolder.appendingPathComponent(Self.coversFolderName, isDirectory: true) }
     public var reportURL: URL { privateFolder.appendingPathComponent(Self.reportFileName) }
@@ -47,6 +49,11 @@ public struct Library: Equatable, Sendable {
         /// drop fields this version does not know about, so it is refused
         /// rather than risked.
         case newerSchema(found: Int, supported: Int)
+        /// `library.json` is there and makes no sense. `LibraryRepair` can help.
+        case damaged(String)
+        /// `library.json` is there and cannot be read at all: rights, or a disk.
+        /// Not damage, so no repair is offered for it.
+        case cannotRead(String)
     }
 
     /// Whether this folder is a Shelf library.
@@ -88,10 +95,6 @@ public struct Library: Equatable, Sendable {
         let library = Library(root: url)
         guard isLibrary(url) else { throw Failure.notALibrary(url.lastPathComponent) }
         let descriptor = try library.readDescriptor()
-        guard descriptor.schemaVersion <= LibraryDescriptor.currentSchemaVersion else {
-            throw Failure.newerSchema(
-                found: descriptor.schemaVersion, supported: LibraryDescriptor.currentSchemaVersion)
-        }
         // A library restored from a backup may have lost the empty covers
         // folder; recreating it is cheaper than a failure the user cannot act on.
         try? FileManager.default.createDirectory(at: library.coversFolder, withIntermediateDirectories: true)
@@ -99,10 +102,32 @@ public struct Library: Equatable, Sendable {
     }
 
     public func readDescriptor() throws -> LibraryDescriptor {
-        guard let data = try? Data(contentsOf: descriptorURL),
-            let descriptor = try? LibraryDescriptor.decoder.decode(LibraryDescriptor.self, from: data)
-        else { throw Failure.notALibrary(name) }
+        guard Self.isLibrary(root) else { throw Failure.notALibrary(name) }
+        guard let data = try? Data(contentsOf: descriptorURL) else { throw Failure.cannotRead(name) }
+
+        // The version on its own first. A newer file may have changed what any
+        // other field looks like, and that is not damage.
+        struct Version: Decodable { let schemaVersion: Int }
+        if let version = try? LibraryDescriptor.decoder.decode(Version.self, from: data),
+            version.schemaVersion > LibraryDescriptor.currentSchemaVersion
+        {
+            throw Failure.newerSchema(
+                found: version.schemaVersion, supported: LibraryDescriptor.currentSchemaVersion)
+        }
+        guard let descriptor = try? LibraryDescriptor.decoder.decode(LibraryDescriptor.self, from: data)
+        else { throw Failure.damaged(name) }
         return descriptor
+    }
+
+    /// Keeps the file as it is now before it is replaced, so that a later
+    /// damaged one has something to go back to. Only a file that can be read:
+    /// damage must not push out the good copy. Failing here does not stop the
+    /// write it goes before.
+    private func keepPreviousDescriptor() {
+        guard let data = try? Data(contentsOf: descriptorURL),
+            (try? LibraryDescriptor.decoder.decode(LibraryDescriptor.self, from: data)) != nil
+        else { return }
+        try? data.write(to: backupURL, options: .atomic)
     }
 
     /// Writes `library.json` atomically. It holds the shelves the user built by
@@ -111,6 +136,7 @@ public struct Library: Equatable, Sendable {
         do {
             try FileManager.default.createDirectory(at: privateFolder, withIntermediateDirectories: true)
             let data = try keepingUnknownFields(LibraryDescriptor.encoder.encode(descriptor))
+            keepPreviousDescriptor()
             try data.write(to: descriptorURL, options: .atomic)
         } catch {
             throw Failure.cannotWriteDescriptor(name)
@@ -334,11 +360,12 @@ public struct LibraryViewSettings: Codable, Equatable, Sendable {
     }
 
     public init(from decoder: any Decoder) throws {
+        // Each on its own and none of them fatal: a sort order from a newer
+        // Shelf must not keep somebody out of their library.
         let values = try decoder.container(keyedBy: CodingKeys.self)
-        mode = try values.decodeIfPresent(Mode.self, forKey: .mode) ?? .grid
-        order = try values.decodeIfPresent(BookOrder.self, forKey: .order) ?? .byTitle
-        tableColumns = try values.decodeIfPresent(String.self, forKey: .tableColumns)
-        hiddenSidebarSections =
-            try values.decodeIfPresent([String].self, forKey: .hiddenSidebarSections) ?? []
+        mode = (try? values.decode(Mode.self, forKey: .mode)) ?? .grid
+        order = (try? values.decode(BookOrder.self, forKey: .order)) ?? .byTitle
+        tableColumns = try? values.decode(String.self, forKey: .tableColumns)
+        hiddenSidebarSections = (try? values.decode([String].self, forKey: .hiddenSidebarSections)) ?? []
     }
 }

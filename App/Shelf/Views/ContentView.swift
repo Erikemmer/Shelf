@@ -42,6 +42,7 @@ struct ContentView: View {
         }
         .modifier(WorkflowSheets(undoManager: undoManager))
         .modifier(WirelessGuestAlert())
+        .modifier(LibraryRepairDialog())
         .onAppear {
             editingKeys.start(handleWindowKey)
             focus = model.focusTarget

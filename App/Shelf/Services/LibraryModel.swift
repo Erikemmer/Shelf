@@ -610,9 +610,30 @@ final class LibraryModel {
                 let source = URL(fileURLWithPath: sourcePath, isDirectory: true)
                 Task { await self.autoImportForProof(from: source) }
             }
+        } catch Library.Failure.damaged {
+            pendingRepair = Library(root: url)
         } catch {
             show(error, doing: Loc.string("open %@", url.lastPathComponent))
         }
+    }
+
+    /// A library whose `library.json` is damaged, waiting for an answer to
+    /// `LibraryRepairDialog`. Nothing in it is written before that.
+    var pendingRepair: Library?
+
+    /// Repairs the file, opens the library and rebuilds its index, which brings
+    /// back every shelf a book stands on.
+    func repair(_ damaged: Library) async {
+        do {
+            try LibraryRepair.run(on: damaged)
+        } catch {
+            show(error, doing: Loc.string("repair “%@”", damaged.name))
+            return
+        }
+        await load(damaged.root)
+        // Another library may still be the open one when this one would not open.
+        guard library?.root == damaged.root else { return }
+        await rebuildIndex()
     }
 
     /// Starts watching for devices. Called once, when the window appears: a
@@ -3577,6 +3598,12 @@ final class LibraryModel {
             return Loc.string(
                 "it was written by a newer Shelf (format %1$@; this one reads %2$@). Update Shelf "
                     + "to open it.", String(found), String(supported))
+        case .damaged(let name):
+            return Loc.string("library.json in “%@” is damaged. Open the library again to repair it.", name)
+        case .cannotRead(let name):
+            return Loc.string(
+                "library.json in “%@” could not be read. Is the disk connected, and may you open the file?",
+                name)
         }
     }
 
