@@ -129,7 +129,9 @@ enum Summaries {
     // MARK: Exporting (Sprint 8)
 
     static func line(for plan: ExportPlan) -> String {
-        guard !plan.operations.isEmpty else { return Loc.string("Nothing to export") }
+        guard !plan.operations.isEmpty || !plan.occupied.isEmpty else {
+            return Loc.string("Nothing to export")
+        }
         var parts = [Loc.count("%lld books", plan.bookCount)]
         if plan.count(of: .new) > 0 { parts.append(Loc.count("%lld new", plan.count(of: .new))) }
         if plan.count(of: .changed) > 0 {
@@ -143,6 +145,9 @@ enum Summaries {
         }
         if !plan.stale.isEmpty {
             parts.append(Loc.count("%lld no longer wanted", plan.stale.count))
+        }
+        if !plan.occupied.isEmpty {
+            parts.append(Loc.count("%lld names already taken", plan.occupied.count))
         }
         if !plan.skipped.isEmpty { parts.append(Loc.count("%lld left out", plan.skipped.count)) }
         return joined(parts)

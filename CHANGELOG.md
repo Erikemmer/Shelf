@@ -3,6 +3,24 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — an export leaves alone what is not its own · 28 December 2026
+
+- **An unsuitable folder is refused as a destination**: the library, a folder
+  inside or around it, another Shelf library, a Calibre library. Folders are
+  compared by what they are, so a symlink to the library is refused too.
+- **A file the export did not write is never replaced.** The dialogue, the
+  result and the report name it. A file from a run that was cut short is
+  recognised by its contents.
+- **A book never takes the place of another book's earlier export**, for
+  example when only a selection is exported into a flat folder.
+- **Paths in an export's manifest have to stay inside the destination**, by
+  their spelling and through symlinks.
+- The manifest keeps the files of runs with other options, because it is what
+  tells Shelf's own files from everybody else's.
+
+Checked with core tests on real temporary folders. Not checked: the dialogue by
+hand, and a destination on a FAT or network volume.
+
 ## Fix — a release signs every program and checks each step · 28 December 2026
 
 For the next signed release; nothing was released.

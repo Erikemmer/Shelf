@@ -60,12 +60,16 @@ public struct ExportReport: Equatable, Sendable {
     /// Ones it would have taken away and did not, because they are no longer
     /// the size it wrote them — somebody has changed them.
     public var keptBack: [String]
+    /// Paths that were not written because a file this export did not write
+    /// was already there.
+    public var occupied: [String]
 
     public init(
         libraryName: String, destination: URL, startedAt: Date, duration: TimeInterval,
         written: [Written], unchanged: Int, skipped: [SkippedExport], failures: [Failure],
         copiedBytes: Int64, hardLinkCount: Int, options: ExportOptions,
-        removed: [String] = [], keptBack: [String] = []
+        removed: [String] = [], keptBack: [String] = [],
+        occupied: [String] = []
     ) {
         self.libraryName = libraryName
         self.destination = destination
@@ -80,6 +84,7 @@ public struct ExportReport: Equatable, Sendable {
         self.options = options
         self.removed = removed
         self.keptBack = keptBack
+        self.occupied = occupied
     }
 
     public var bookCount: Int {
@@ -92,6 +97,7 @@ public struct ExportReport: Equatable, Sendable {
         let changed = written.count { $0.state == .changed }
         return "Written · \(new) new · \(changed) changed · \(unchanged) unchanged · "
             + "Failed: \(failures.count)"
+            + (occupied.isEmpty ? "" : " · Names already taken: \(occupied.count)")
     }
 
     public func rendered() -> String {
@@ -152,6 +158,13 @@ public struct ExportReport: Equatable, Sendable {
             lines.append("")
             lines.append("Left alone, because they are not the size this export wrote them: \(keptBack.count)")
             for path in keptBack { lines.append("  \(path)") }
+        }
+
+        if !occupied.isEmpty {
+            lines.append("")
+            lines.append(
+                "NOT WRITTEN, because a file this export did not write is already there: \(occupied.count)")
+            for path in occupied { lines.append("  \(path)") }
         }
 
         if !skipped.isEmpty {

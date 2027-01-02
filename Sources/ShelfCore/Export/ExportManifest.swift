@@ -78,6 +78,12 @@ public struct ExportManifest: Equatable, Sendable, Codable {
         Dictionary(entries.map { ($0.path, $0) }, uniquingKeysWith: { _, second in second })
     }
 
+    /// The same, without regard to case: whose file it is does not depend on a
+    /// capital letter, and on most disks neither does which file it is.
+    var byCaselessPath: [String: Entry] {
+        Dictionary(entries.map { ($0.path.lowercased(), $0) }, uniquingKeysWith: { _, second in second })
+    }
+
     public mutating func record(_ entry: Entry) {
         entries.removeAll { $0.path == entry.path }
         entries.append(entry)
@@ -93,9 +99,12 @@ public struct ExportManifest: Equatable, Sendable, Codable {
     /// is simply one that gets written in full.
     public static func read(at destination: URL) -> ExportManifest {
         guard let data = try? Data(contentsOf: url(at: destination)),
-            let manifest = try? decoder.decode(ExportManifest.self, from: data),
+            var manifest = try? decoder.decode(ExportManifest.self, from: data),
             manifest.version <= currentVersion
         else { return ExportManifest() }
+        // The file may have come with a stick from anywhere, and its paths
+        // decide what is replaced and removed.
+        manifest.entries.removeAll { !ExportDestination.isPlainRelativePath($0.path) }
         return manifest
     }
 

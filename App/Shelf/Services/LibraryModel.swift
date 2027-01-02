@@ -2827,6 +2827,8 @@ final class LibraryModel {
 
     enum ExportPhase: Equatable {
         case choosing
+        /// The chosen folder must not be written into, and why.
+        case refused(ExportDestination.Refusal)
         case planning
         case ready(ExportPlan)
         case running(ExportRunner.Progress)
@@ -2850,13 +2852,17 @@ final class LibraryModel {
     /// the count under the button has to be the count the button executes.
     func planExport() async {
         guard let library, let destination = exportDestination else { return }
+        if let refusal = ExportDestination.refusal(for: destination, libraryRoot: library.root) {
+            exportPhase = .refused(refusal)
+            return
+        }
         exportPhase = .planning
         let entries = exportsSelectionOnly ? selectedEntries : self.entries
         let options = exportOptions
         let root = library.root
         let plan = await Task.detached(priority: .userInitiated) {
             ExportPlanner.plan(
-                entries: entries, libraryRoot: root, options: options,
+                entries: entries, libraryRoot: root, destination: destination, options: options,
                 manifest: ExportManifest.read(at: destination))
         }.value
         exportPhase = .ready(plan)
@@ -2881,6 +2887,8 @@ final class LibraryModel {
                             manifest: ExportManifest.read(at: destination), progress: onProgress)
                 }.value
                 exportPhase = .done(outcome.report)
+            } catch ExportRunner.Failure.unsuitableDestination(let refusal) {
+                exportPhase = .refused(refusal)
             } catch {
                 exportPhase = nil
                 show(error, doing: Loc.string("export the library"))

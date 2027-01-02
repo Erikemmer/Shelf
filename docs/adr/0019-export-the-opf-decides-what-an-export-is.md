@@ -125,3 +125,20 @@ reasonably.
 * − A hard-linked export is not a backup. It is one copy of the bytes with two
   names, so a disk failure takes both. The report says how many links it made,
   so the difference is visible rather than assumed.
+
+## Addendum, 28 December 2026: what is not the export's own is left alone
+
+Decision 5 limited what an export *removes* to its own files. The same now holds
+for what it *writes over*, which this ADR had taken for granted:
+
+* A path is written only when it is free, or when the manifest says the file
+  there is this same book's earlier export. Anything else is left alone and
+  named. After a run that was cut short the manifest can be missing rows, so a
+  file with exactly the contents that would be written counts as Shelf's own.
+* The library, a folder inside or around it, another Shelf library and a Calibre
+  library are refused as destinations (`ExportDestination`). The planner's
+  callers ask, and the runner asks again.
+* The manifest is input. Its paths have to be plain relative paths that stay
+  inside the destination.
+
+Decision 4 stands: an exported OPF somebody has edited is still overwritten.

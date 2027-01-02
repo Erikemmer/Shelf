@@ -101,6 +101,23 @@ public struct SkippedExport: Equatable, Sendable, Identifiable {
     }
 }
 
+/// A file that will not be written, because something the export did not write
+/// is already lying at its path.
+public struct OccupiedExport: Equatable, Sendable, Identifiable {
+    public var bookID: UUID
+    public var title: String
+    /// Relative to the destination folder.
+    public var path: String
+
+    public var id: String { path }
+
+    public init(bookID: UUID, title: String, path: String) {
+        self.bookID = bookID
+        self.title = title
+        self.path = path
+    }
+}
+
 /// The counting protocol: what an export would write, before it writes it.
 public struct ExportPlan: Equatable, Sendable {
     /// The same 5 % headroom the import and the transfer use.
@@ -108,6 +125,11 @@ public struct ExportPlan: Equatable, Sendable {
 
     public var operations: [ExportOperation]
     public var skipped: [SkippedExport]
+    /// Paths where somebody else's file is lying. Named, and never written.
+    public var occupied: [OccupiedExport]
+    /// The library this was planned from, so the runner can refuse to write
+    /// into it whoever calls it.
+    public var libraryRoot: URL?
     public var options: ExportOptions
     /// Files a previous run of *this* export wrote that this one no longer
     /// produces — a book whose title has changed since, and whose file
@@ -133,11 +155,14 @@ public struct ExportPlan: Equatable, Sendable {
 
     public init(
         operations: [ExportOperation] = [], skipped: [SkippedExport] = [],
+        occupied: [OccupiedExport] = [], libraryRoot: URL? = nil,
         options: ExportOptions = ExportOptions(), stale: [ExportManifest.Entry] = [],
         optionsChanged: Bool = false
     ) {
         self.operations = operations
         self.skipped = skipped
+        self.occupied = occupied
+        self.libraryRoot = libraryRoot
         self.options = options
         self.stale = stale
         self.optionsChanged = optionsChanged
@@ -165,13 +190,14 @@ public struct ExportPlan: Equatable, Sendable {
 
     /// "412 books · 37 new · 4 changed · 371 unchanged · 1.2 GB to write".
     public func summary() -> String {
-        guard !operations.isEmpty else { return "Nothing to export" }
+        guard !operations.isEmpty || !occupied.isEmpty else { return "Nothing to export" }
         var parts = ["\(bookCount) book\(bookCount == 1 ? "" : "s")"]
         for state in ExportOperation.State.allCases where count(of: state) > 0 {
             parts.append("\(count(of: state)) \(state.label)")
         }
         if bytesToWrite > 0 { parts.append("\(ByteCount.format(bytesToWrite)) to write") }
         if !stale.isEmpty { parts.append("\(stale.count) no longer wanted") }
+        if !occupied.isEmpty { parts.append("\(occupied.count) names already taken") }
         if !skipped.isEmpty { parts.append("\(skipped.count) left out") }
         return parts.joined(separator: " · ")
     }
@@ -192,6 +218,8 @@ public enum ExportPlanner {
     public static func plan(
         entries: [LibraryEntry],
         libraryRoot: URL,
+        /// The folder it would go into. It need not exist yet.
+        destination: URL,
         options: ExportOptions,
         /// What a previous export left at the destination.
         manifest: ExportManifest = ExportManifest(),
@@ -199,9 +227,15 @@ public enum ExportPlanner {
         fileExists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) },
         /// The cover in a book's folder, if it has one. Its own closure
         /// because "which of six extensions is it" is a disk question.
-        coverFile: (URL) -> URL? = { CoverFile.url(in: $0) }
+        coverFile: (URL) -> URL? = { CoverFile.url(in: $0) },
+        /// What already lies at a path in the destination; `nil` asks the disk.
+        occupant: ((String) -> ExportDestination.Occupant)? = nil
     ) -> ExportPlan {
+        let folderAtDestination = ExportDestination(destination)
+        let ownership = Ownership(
+            manifest: manifest, occupant: occupant ?? { folderAtDestination.occupant(at: $0) })
         var operations: [ExportOperation] = []
+        var occupied: [OccupiedExport] = []
         var skipped: [SkippedExport] = []
         var takenPaths: Set<String> = []
 
@@ -209,6 +243,23 @@ public enum ExportPlanner {
         // destination, so nothing in it can be believed about this one.
         let optionsChanged = !manifest.isEmpty && manifest.options != options
         let known = optionsChanged ? [:] : manifest.byPath
+
+        func add(_ operation: ExportOperation) {
+            guard ownership.mayWrite(operation) else {
+                occupied.append(
+                    .init(
+                        bookID: operation.bookID, title: operation.title,
+                        path: operation.destinationPath))
+                return
+            }
+            operations.append(operation)
+        }
+        func path(_ folder: String, _ name: String, for book: Book) -> String {
+            let isFlat = options.structure == .flat
+            return unique(join(folder, name), avoiding: &takenPaths) {
+                isFlat && ownership.isHeldByAnotherBook($0, than: book.id)
+            }
+        }
 
         for entry in entries.sorted(by: { $0.book.title < $1.book.title }) {
             let book = entry.book
@@ -229,8 +280,8 @@ public enum ExportPlanner {
             for format in present.sorted(by: { $0.format < $1.format }) {
                 let name = NamePattern.name(
                     for: entry, pattern: options.namePattern, extension: format.format.fileExtension)
-                let path = unique(join(bookFolder, name), avoiding: &takenPaths)
-                operations.append(
+                let path = path(bookFolder, name, for: book)
+                add(
                     .init(
                         bookID: book.id, title: book.title, kind: .bookFile,
                         source: folder.appendingPathComponent(format.fileName),
@@ -249,9 +300,9 @@ public enum ExportPlanner {
                         for: entry, pattern: options.namePattern,
                         extension: cover.pathExtension)
                     : "\(CoverFile.baseName).\(cover.pathExtension)"
-                let path = unique(join(bookFolder, name), avoiding: &takenPaths)
+                let path = path(bookFolder, name, for: book)
                 let facts = FileFacts.of(cover)
-                operations.append(
+                add(
                     .init(
                         bookID: book.id, title: book.title, kind: .cover, source: cover,
                         destinationPath: path, byteSize: facts?.byteSize ?? 0,
@@ -267,20 +318,19 @@ public enum ExportPlanner {
             }
 
             if options.includesOPF {
-                let path = unique(
-                    join(
-                        bookFolder,
-                        options.structure == .flat
-                            ? NamePattern.name(for: entry, pattern: options.namePattern, extension: "opf")
-                            : OPFDocument.fileName),
-                    avoiding: &takenPaths)
+                let path = path(
+                    bookFolder,
+                    options.structure == .flat
+                        ? NamePattern.name(for: entry, pattern: options.namePattern, extension: "opf")
+                        : OPFDocument.fileName,
+                    for: book)
                 let text = opfText(for: entry, options: options)
                 // Portable rather than CryptoKit: the planner is pure core
                 // and builds on Linux, and this digest is only ever compared
                 // with another one this same code made.
                 let digest = FileDigest.sha256(
                     of: Data(text.utf8), makeHasher: PortableSHA256Hasher.factory)
-                operations.append(
+                add(
                     .init(
                         bookID: book.id, title: book.title, kind: .opf, source: nil,
                         destinationPath: path, byteSize: Int64(text.utf8.count), sha256: digest,
@@ -288,15 +338,55 @@ public enum ExportPlanner {
             }
         }
 
-        // Whatever the last run wrote and this one does not.
-        let wanted = Set(operations.map(\.destinationPath))
+        // Whatever the last run wrote and this one does not. Without regard to
+        // case, because on most disks "emma.epub" *is* "Emma.epub", and taking
+        // the old name away would take the new file.
+        let wanted = Set((operations.map(\.destinationPath) + occupied.map(\.path)).map { $0.lowercased() })
         let stale = manifest.entries
-            .filter { !wanted.contains($0.path) }
+            .filter { !wanted.contains($0.path.lowercased()) }
             .sorted { $0.path < $1.path }
 
         return ExportPlan(
-            operations: operations, skipped: skipped, options: options, stale: stale,
-            optionsChanged: optionsChanged)
+            operations: operations, skipped: skipped, occupied: occupied, libraryRoot: libraryRoot,
+            options: options, stale: stale, optionsChanged: optionsChanged)
+    }
+
+    /// Whose file lies where at the destination, as far as the manifest knows.
+    struct Ownership {
+        /// By path without regard to case, like `unique`.
+        private let entries: [String: ExportManifest.Entry]
+        private let occupant: (String) -> ExportDestination.Occupant
+
+        init(
+            manifest: ExportManifest, occupant: @escaping (String) -> ExportDestination.Occupant
+        ) {
+            entries = manifest.byCaselessPath
+            self.occupant = occupant
+        }
+
+        /// Whether the path is free, or holds this very book's earlier export.
+        ///
+        /// A file the manifest does not name but that has the right size may be
+        /// Shelf's own from a run that was cut short. The runner compares the
+        /// contents; the plan does not, because it is made on every keystroke.
+        func mayWrite(_ operation: ExportOperation) -> Bool {
+            switch occupant(operation.destinationPath) {
+            case .nothing: return true
+            case .somethingElse: return false
+            case .file(let byteSize):
+                guard let entry = entries[operation.destinationPath.lowercased()] else {
+                    return byteSize == operation.byteSize
+                }
+                return entry.bookID == operation.bookID
+            }
+        }
+
+        /// A flat export of a selection must not give this book the name an
+        /// earlier run gave to another one.
+        func isHeldByAnotherBook(_ path: String, than bookID: UUID) -> Bool {
+            guard let entry = entries[path.lowercased()], entry.bookID != bookID else { return false }
+            return occupant(path) != .nothing
+        }
     }
 
     /// The OPF text one book gets in the export. Rendered rather than copied,
@@ -326,8 +416,11 @@ public enum ExportPlanner {
     ///
     /// Case-insensitively, because the destination may be a FAT card and two
     /// names differing only in case would be one file there.
-    static func unique(_ path: String, avoiding taken: inout Set<String>) -> String {
-        guard taken.contains(path.lowercased()) else {
+    static func unique(
+        _ path: String, avoiding taken: inout Set<String>,
+        isHeld: (String) -> Bool = { _ in false }
+    ) -> String {
+        guard taken.contains(path.lowercased()) || isHeld(path) else {
             taken.insert(path.lowercased())
             return path
         }
@@ -338,7 +431,7 @@ public enum ExportPlanner {
         repeat {
             candidate = ext.isEmpty ? "\(stem) (\(attempt))" : "\(stem) (\(attempt)).\(ext)"
             attempt += 1
-        } while taken.contains(candidate.lowercased())
+        } while taken.contains(candidate.lowercased()) || isHeld(candidate)
         taken.insert(candidate.lowercased())
         return candidate
     }

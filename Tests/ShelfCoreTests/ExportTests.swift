@@ -28,6 +28,8 @@ struct ExportTests {
     }
 
     private let root = URL(fileURLWithPath: "/library")
+    /// Not there, so nothing in it can be in the way.
+    private let out = URL(fileURLWithPath: "/no-such-export")
 
     // MARK: The name pattern
 
@@ -132,7 +134,7 @@ struct ExportTests {
         let entries = [entry("Emma", number: 1), entry("Persuasion", number: 2)]
         let options = ExportPreset.archive.options
         let first = ExportPlanner.plan(
-            entries: entries, libraryRoot: root, options: options, fileExists: { _ in true },
+            entries: entries, libraryRoot: root, destination: out, options: options, fileExists: { _ in true },
             coverFile: { _ in nil })
         #expect(first.count(of: .new) == 4)  // two books, two OPFs
 
@@ -145,7 +147,7 @@ struct ExportTests {
         }
 
         let second = ExportPlanner.plan(
-            entries: entries, libraryRoot: root, options: options, manifest: manifest,
+            entries: entries, libraryRoot: root, destination: out, options: options, manifest: manifest,
             fileExists: { _ in true }, coverFile: { _ in nil })
         #expect(second.count(of: .unchanged) == 4)
         #expect(second.isEmpty)
@@ -160,7 +162,7 @@ struct ExportTests {
     func staleFilesAreFound() {
         let options = ExportPreset.archive.options
         let before = ExportPlanner.plan(
-            entries: [entry("Ancilary Justice", number: 1)], libraryRoot: root, options: options,
+            entries: [entry("Ancilary Justice", number: 1)], libraryRoot: root, destination: out, options: options,
             fileExists: { _ in true }, coverFile: { _ in nil })
         var manifest = ExportManifest(options: options)
         for operation in before.operations {
@@ -172,7 +174,7 @@ struct ExportTests {
 
         // The typo is corrected, so both the folder and the file are renamed.
         let after = ExportPlanner.plan(
-            entries: [entry("Ancillary Justice", number: 1)], libraryRoot: root, options: options,
+            entries: [entry("Ancillary Justice", number: 1)], libraryRoot: root, destination: out, options: options,
             manifest: manifest, fileExists: { _ in true }, coverFile: { _ in nil })
         #expect(after.count(of: .new) == 2)
         #expect(after.stale.count == 2)
@@ -184,7 +186,7 @@ struct ExportTests {
         var manifest = ExportManifest(options: ExportPreset.archive.options)
         manifest.record(.init(path: "x", bookID: UUID(), sha256: "a", byteSize: 1))
         let plan = ExportPlanner.plan(
-            entries: [entry("Emma")], libraryRoot: root, options: ExportPreset.booksOnly.options,
+            entries: [entry("Emma")], libraryRoot: root, destination: out, options: ExportPreset.booksOnly.options,
             manifest: manifest, fileExists: { _ in true }, coverFile: { _ in nil })
         #expect(plan.optionsChanged)
         #expect(plan.count(of: .unchanged) == 0)
@@ -195,7 +197,7 @@ struct ExportTests {
         var options = ExportPreset.archive.options
         options.structure = .flat
         let plan = ExportPlanner.plan(
-            entries: [entry("Emma", number: 1), entry("Emma", number: 2)], libraryRoot: root,
+            entries: [entry("Emma", number: 1), entry("Emma", number: 2)], libraryRoot: root, destination: out,
             options: options, fileExists: { _ in true }, coverFile: { _ in nil })
         let epubs = plan.operations.filter { $0.kind == .bookFile }.map(\.destinationPath)
         #expect(Set(epubs).count == 2)
@@ -208,7 +210,7 @@ struct ExportTests {
         var options = ExportPreset.archive.options
         options.formats = [.pdf]
         let plan = ExportPlanner.plan(
-            entries: [entry("Emma")], libraryRoot: root, options: options,
+            entries: [entry("Emma")], libraryRoot: root, destination: out, options: options,
             fileExists: { _ in true }, coverFile: { _ in nil })
         #expect(plan.operations.isEmpty)
         #expect(plan.skipped.first?.reason == .noChosenFormat)
@@ -266,7 +268,7 @@ struct ExportTests {
     @Test("the OPF that is written is the very text that was hashed")
     func opfTextIsCarried() throws {
         let plan = ExportPlanner.plan(
-            entries: [entry("Emma", shelves: ["Fiction"], isRead: true)], libraryRoot: root,
+            entries: [entry("Emma", shelves: ["Fiction"], isRead: true)], libraryRoot: root, destination: out,
             options: ExportPreset.forCalibre.options, fileExists: { _ in true },
             coverFile: { _ in nil })
         let opf = try #require(plan.operations.first { $0.kind == .opf })
@@ -299,7 +301,8 @@ struct ExportTests {
 
         let destination = try temporary.folder("out")
         let plan = ExportPlanner.plan(
-            entries: [entry], libraryRoot: library.root, options: ExportPreset.archive.options,
+            entries: [entry], libraryRoot: library.root, destination: destination,
+            options: ExportPreset.archive.options,
             coverFile: { _ in nil })
         let outcome = try await ExportRunner(makeHasher: PortableSHA256Hasher.factory)
             .run(.init(destination: destination, plan: plan, libraryName: "Test"))
