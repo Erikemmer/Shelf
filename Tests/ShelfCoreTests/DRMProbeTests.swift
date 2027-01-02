@@ -267,7 +267,7 @@ struct DRMProbeTests {
                 ImportCandidate(
                     source: url, byteSize: Int64(data.count), format: format,
                     sha256: try FileDigest.sha256(of: url, makeHasher: hasher()),
-                    book: read.book, cover: read.cover, coverName: read.coverName, drm: read.drm))
+                    book: read.book, cover: read.cover.map { _ in .bookFile }, drm: read.drm))
         }
 
         let plan = ImportPlanner.plan(candidates: candidates)
@@ -332,7 +332,7 @@ struct DRMProbeTests {
             ImportCandidate(
                 source: url, byteSize: Int64(data.count), format: .epub,
                 sha256: try FileDigest.sha256(of: url, makeHasher: hasher()),
-                book: read.book, cover: read.cover, drm: read.drm)
+                book: read.book, cover: read.cover.map { _ in .bookFile }, drm: read.drm)
         ])
         let outcome = try await ImportRunner(makeHasher: hasher())
             .run(.init(library: library, plan: plan, sourceDescription: "test"))

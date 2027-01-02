@@ -29,7 +29,7 @@ struct OrphanedFoldersTests {
             return ImportCandidate(
                 source: url, byteSize: Int64(epub.count), format: .epub,
                 sha256: try FileDigest.sha256(of: url, makeHasher: hasher()),
-                book: read.book, cover: read.cover, coverName: read.coverName)
+                book: read.book, cover: read.cover.map { _ in .bookFile })
         }
     }
 

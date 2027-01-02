@@ -31,7 +31,7 @@ struct IndexRebuilderTests {
                 ImportCandidate(
                     source: url, byteSize: Int64(epub.count), format: .epub,
                     sha256: try FileDigest.sha256(of: url, makeHasher: PortableSHA256Hasher.factory),
-                    book: read.book, cover: read.cover, coverName: read.coverName))
+                    book: read.book, cover: read.cover.map { _ in .bookFile }))
         }
         let plan = ImportPlanner.plan(candidates: candidates, startingNumber: 1)
         let outcome = try await ImportRunner(makeHasher: PortableSHA256Hasher.factory)

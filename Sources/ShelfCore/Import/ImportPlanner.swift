@@ -14,8 +14,9 @@ public struct ImportCandidate: Equatable, Sendable {
     public var sha256: String
     /// What the file says about itself, or what its name says.
     public var book: Book
-    public var cover: Data?
-    public var coverName: String?
+    /// Where the cover is, not the cover: the plan holds every candidate until
+    /// the sheet is closed.
+    public var cover: CoverSource?
     public var drm: DRMKind?
     /// `nil` defers to the format's own `drmIsExaminable` at `BookFormat`
     /// construction – see `BookFileReader.Result.drmExamined`, which this is
@@ -31,8 +32,7 @@ public struct ImportCandidate: Equatable, Sendable {
         format: BookFileFormat,
         sha256: String,
         book: Book,
-        cover: Data? = nil,
-        coverName: String? = nil,
+        cover: CoverSource? = nil,
         drm: DRMKind? = nil,
         drmExamined: Bool? = nil,
         modifiedAt: Date = Date(),
@@ -44,7 +44,6 @@ public struct ImportCandidate: Equatable, Sendable {
         self.sha256 = sha256
         self.book = book
         self.cover = cover
-        self.coverName = coverName
         self.drm = drm
         self.drmExamined = drmExamined
         self.modifiedAt = modifiedAt

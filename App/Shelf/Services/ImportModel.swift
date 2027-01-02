@@ -379,7 +379,9 @@ final class ImportModel {
             errorMessage = Self.describe(error)
             return
         }
-        let runner = ImportRunner(makeHasher: SHA256Hasher.factory)
+        let runner = ImportRunner(
+            makeHasher: SHA256Hasher.factory,
+            readFile: { FileReader.read(url: $0, format: $1) })
         let options = ImportRunner.Options(
             library: library, plan: plan, sourceDescription: sourceDescription)
         phase = .running(

@@ -16,11 +16,16 @@ import Foundation
 public struct ImportRunner: Sendable {
     private let makeHasher: HasherFactory
     private let freeSpace: FreeSpaceProbe
+    private let readFile: ImportReading.FileReading
 
+    /// - Parameter readFile: the reader the candidates were read with. The run
+    ///   asks it for a cover that is inside a book file.
     public init(
         makeHasher: @escaping HasherFactory,
-        freeSpace: @escaping FreeSpaceProbe = FileManager.defaultFreeSpaceProbe
+        freeSpace: @escaping FreeSpaceProbe = FileManager.defaultFreeSpaceProbe,
+        readFile: @escaping ImportReading.FileReading = { BookFileReader.read(url: $0, format: $1) }
     ) {
+        self.readFile = readFile
         self.makeHasher = makeHasher
         self.freeSpace = freeSpace
     }
@@ -314,7 +319,7 @@ public struct ImportRunner: Sendable {
             byteSize: candidate.byteSize, sha256: digest, modifiedAt: candidate.modifiedAt, drm: candidate.drm,
             drmExamined: candidate.drmExamined)
 
-        writeCover(candidate, into: folder)
+        writeCover(candidate, fileName: operation.fileName, into: folder, at: operation.folder, warnings: &warnings)
         // A failed OPF is a warning, not a failed import: the book file is
         // already in place and verified, and the OPF can be rewritten from the
         // index at any time. Losing the book over its metadata file would be
@@ -370,7 +375,7 @@ public struct ImportRunner: Sendable {
         // A cover only if the folder has none: the first format's cover stays
         // the book's cover, so adding an AZW3 does not silently change it.
         if CoverFile.url(in: folder) == nil {
-            writeCover(candidate, into: folder)
+            writeCover(candidate, fileName: operation.fileName, into: folder, at: folderPath, warnings: &warnings)
         }
         return entry
     }
@@ -416,12 +421,24 @@ public struct ImportRunner: Sendable {
     ///
     /// The image is never re-encoded: the core has no image code and must not
     /// grow any, and re-encoding would lose quality for nothing.
-    private func writeCover(_ candidate: ImportCandidate, into folder: URL) {
-        guard let cover = candidate.cover, !cover.isEmpty else { return }
-        // A missing cover is a cosmetic problem and never worth failing an
-        // import for, so this swallows its errors; what was missing is already
-        // in the report through the candidate's own warnings.
-        try? cover.write(to: folder.appendingPathComponent(CoverFile.name(for: cover)), options: .atomic)
+    ///
+    /// Read only now, and out of the copy just verified rather than the source,
+    /// which may be on a slow drive. Never worth failing an import for, but the
+    /// plan promised a cover, so a missing one is in the report.
+    private func writeCover(
+        _ candidate: ImportCandidate, fileName: String, into folder: URL, at path: String,
+        warnings: inout [ImportReport.Warning]
+    ) {
+        guard let source = candidate.cover else { return }
+        let isWritten = withAutoreleasePool { () -> Bool in
+            let book = folder.appendingPathComponent(fileName)
+            guard let cover = source.data(bookFile: book, format: candidate.format, readBook: readFile),
+                !cover.isEmpty
+            else { return false }
+            let target = folder.appendingPathComponent(CoverFile.name(for: cover))
+            return (try? cover.write(to: target, options: .atomic)) != nil
+        }
+        if !isWritten { warnings.append(.init(path: path, message: "the cover could not be taken over")) }
     }
 
     // MARK: Copying

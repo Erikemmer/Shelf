@@ -90,17 +90,13 @@ public enum SidecarMetadata {
     /// It is the cover somebody chose, and it outranks the one in the book file.
     /// Only bytes that are a picture: a damaged file must not displace a good
     /// cover.
-    static func cover(beside opf: URL) -> Data? {
+    static func cover(beside opf: URL) -> URL? {
         let folder = opf.deletingLastPathComponent()
         let isShared = opf.lastPathComponent == OPFDocument.fileName
         let stem = isShared ? CoverFile.baseName : opf.deletingPathExtension().lastPathComponent
-        for ext in CoverFile.extensions {
-            let url = folder.appendingPathComponent("\(stem).\(ext)")
-            guard let data = try? Data(contentsOf: url), CoverFile.fileExtension(for: data) != nil
-            else { continue }
-            return data
-        }
-        return nil
+        return CoverFile.extensions
+            .map { folder.appendingPathComponent("\(stem).\($0)") }
+            .first(where: CoverSource.isPicture)
     }
 
     /// Reads it, or `nil` — a sidecar that will not parse is not a reason to

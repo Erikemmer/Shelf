@@ -28,6 +28,13 @@ struct ImportReadingTests {
         ).data()
     }
 
+    /// The picture a run would write.
+    private static func cover(of candidate: ImportCandidate) -> Data? {
+        candidate.cover?.data(
+            bookFile: candidate.source, format: candidate.format,
+            readBook: { BookFileReader.read(url: $0, format: $1) })
+    }
+
     // MARK: Whose metadata.opf it is
 
     @Test("one metadata.opf in a folder of several books names none of them")
@@ -68,8 +75,8 @@ struct ImportReadingTests {
         #expect(emma.book.id == record.id)
         #expect(emma.book.rating == 8)
         #expect(emma.book.shelves == ["Classics/English"])
-        #expect(emma.cover == chosen)
-        #expect(read.first?.cover != chosen)
+        #expect(Self.cover(of: emma) == chosen)
+        #expect(read.first?.cover == .bookFile)
     }
 
     @Test("a book's own folder: the record and the chosen cover win over the file")
@@ -86,7 +93,7 @@ struct ImportReadingTests {
 
         let read = Self.read(files).candidates
         #expect(read.map(\.book.id) == [record.id, record.id])
-        #expect(read.allSatisfy { $0.book.isRead && $0.cover == chosen })
+        #expect(read.allSatisfy { $0.book.isRead && Self.cover(of: $0) == chosen })
     }
 
     @Test("a cover beside a book nobody described is not believed")
@@ -95,7 +102,29 @@ struct ImportReadingTests {
         try folder.write("cover.png", data: MinimalPNG.cover(width: 9, height: 9, seed: 7))
         let file = try folder.write("Emma.epub", data: Self.epub("Emma", coverSeed: 3))
         let read = try #require(Self.read([file]).candidates.first)
-        #expect(read.cover == MinimalPNG.cover(width: 8, height: 12, seed: 3))
+        #expect(Self.cover(of: read) == MinimalPNG.cover(width: 8, height: 12, seed: 3))
+    }
+
+    // MARK: What a candidate holds
+
+    /// A plan is kept until the sheet is closed, with every candidate in it.
+    @Test("a candidate holds no picture, wherever the cover comes from")
+    func holdsNoPicture() throws {
+        let folder = try TemporaryFolder()
+        try OPFDocument.write(Book(title: "Emma", authors: []), to: folder.url)
+        try folder.write("cover.png", data: MinimalPNG.cover(width: 9, height: 9, seed: 7))
+        let beside = try folder.write("Emma.epub", data: Self.epub("Emma"))
+        let inside = try folder.write("sub/Dune.epub", data: Self.epub("Dune"))
+
+        let read = Self.read([beside, inside]).candidates
+        #expect(read.count == 2)
+        #expect(read.allSatisfy { Self.dataBytes(in: $0) == 0 })
+    }
+
+    /// Every byte of `Data` anywhere inside a value.
+    private static func dataBytes(in value: Any) -> Int {
+        if let data = value as? Data { return data.count }
+        return Mirror(reflecting: value).children.reduce(0) { $0 + dataBytes(in: $1.value) }
     }
 
     // MARK: Out and back in
@@ -190,6 +219,23 @@ struct ImportReadingTests {
     }
 
     // MARK: What the runner could not write
+
+    @Test("a cover that is gone when the run gets to it is a warning, not a lost book")
+    func coverGone() async throws {
+        let temporary = try TemporaryFolder()
+        let file = try temporary.write("source/Emma.epub", data: Self.epub("Emma"))
+        try OPFDocument.write(Book(title: "Emma", authors: []), to: temporary.url.appendingPathComponent("source"))
+        let picture = try temporary.write("source/cover.png", data: MinimalPNG.cover(width: 9, height: 9, seed: 7))
+        let (library, _) = try Library.create(at: try temporary.folder("Lib"))
+        let plan = ImportPlanner.plan(candidates: Self.read([file]).candidates)
+        try FileManager.default.removeItem(at: picture)
+
+        let report = try await ImportRunner(makeHasher: PortableSHA256Hasher.factory)
+            .run(.init(library: library, plan: plan, sourceDescription: "test")).report
+        #expect(report.failures.isEmpty)
+        #expect(report.newBooks == 1)
+        #expect(report.warnings.contains { $0.message.contains("cover") })
+    }
 
     @Test("a metadata.opf that could not be written is a warning in the report")
     func opfNotWritten() async throws {

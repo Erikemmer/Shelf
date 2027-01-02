@@ -62,7 +62,7 @@ public struct CalibreImportSource: Sendable {
 
         for entry in library.books {
             if Task.isCancelled { return result }
-            let cover = coverData(for: entry, in: library.folder)
+            let cover = coverFile(for: entry, in: library.folder)
             for file in entry.files {
                 // Whoever closed the sheet no longer wants the answer.
                 if Task.isCancelled { return result }
@@ -105,8 +105,7 @@ public struct CalibreImportSource: Sendable {
                         // what the user has been curating for years; the EPUB
                         // inside it may still say whatever the shop wrote in 2011.
                         book: entry.book,
-                        cover: cover,
-                        coverName: cover.map(CoverFile.name(for:)),
+                        cover: cover.map(CoverSource.file),
                         // The database does not say. Asked of the file here,
                         // as every other import does, or a protected book
                         // counts as free until the next rebuild.
@@ -126,11 +125,11 @@ public struct CalibreImportSource: Sendable {
     /// it here, and reading the EPUB again would quietly undo that.
     /// `CoverFile.name(for:)` then names the file after what the bytes actually
     /// are, which is why a Calibre PNG called `cover.jpg` arrives as `cover.png`.
-    func coverData(for entry: CalibreBook, in folder: URL) -> Data? {
+    func coverFile(for entry: CalibreBook, in folder: URL) -> URL? {
         guard entry.claimsCover, !entry.folder.isEmpty,
             let url = Self.url(of: entry.folder + "/cover.jpg", in: folder)
         else { return nil }
-        return try? Data(contentsOf: url)
+        return FileManager.default.isReadableFile(atPath: url.path) ? url : nil
     }
 
     /// A path out of the database, or `nil` when it leads out of the library.
