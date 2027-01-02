@@ -37,12 +37,52 @@ final class FillMissingFieldsModel {
     /// way — never blocking the online-only path a person can still take.
     private(set) var calibreMessage: String?
     private let fetcher: MetadataFetcher
-    private let coverTransport = URLSessionTransport()
+    /// Loads a picture's bytes. Handed in, so the model can be tested without a
+    /// network.
+    private let loadImage: @Sendable (URL) async throws -> Data
     private let libraryRoot: URL
+    /// What the open sheet is waiting for: a Calibre library being read, the
+    /// search, or the writing with its cover downloads. One at a time.
+    @ObservationIgnored private var running: Task<Void, Never>?
 
-    init(fetcher: MetadataFetcher, libraryRoot: URL) {
+    init(
+        fetcher: MetadataFetcher, libraryRoot: URL, loadImage: @escaping @Sendable (URL) async throws -> Data
+    ) {
         self.fetcher = fetcher
         self.libraryRoot = libraryRoot
+        self.loadImage = loadImage
+    }
+
+    /// Back to the first question, with nothing running. Called when the sheet
+    /// opens, so that it never shows the run before, and when it closes, so
+    /// that nothing goes on asking two services for a preview nobody will see.
+    func reset() {
+        running?.cancel()
+        running = nil
+        phase = .choosingSource
+        calibreLibrary = nil
+        calibreMessage = nil
+    }
+
+    /// Runs one step of the sheet and forgets the one before it. **Every step
+    /// checks `Task.isCancelled` after each `await`** before it touches `phase`:
+    /// by then the sheet may be closed and open again.
+    private func start(_ step: @escaping @MainActor () async -> Void) {
+        running?.cancel()
+        running = Task { await step() }
+    }
+
+    /// Waits for the step that is running, for a test.
+    func finishRunning() async { await running?.value }
+
+    func chooseCalibreSource(_ folder: URL) {
+        start { await self.readCalibre(folder) }
+    }
+
+    /// The Apply button. `write` is the library's part and is cancelled with the
+    /// sheet as long as it is still loading covers.
+    func apply(_ write: @escaping @MainActor () async -> Void) {
+        start(write)
     }
 
     /// Teil B4: "Calibre-Bibliothek als Quelle wählen…". `folder` is
@@ -51,7 +91,7 @@ final class FillMissingFieldsModel {
     /// availability check (`CalibreSourceAvailability`) says the file is
     /// fully local: choosing a cloud-sync placeholder never starts a
     /// download, it says so and leaves the online-only path open.
-    func chooseCalibreSource(_ folder: URL) async {
+    private func readCalibre(_ folder: URL) async {
         phase = .readingCalibre
         switch CalibreSourceAvailability.status(ofMetadataDB: folder) {
         case .missing:
@@ -73,6 +113,7 @@ final class FillMissingFieldsModel {
         let outcome = await Task.detached(priority: .userInitiated) { () -> Result<CalibreLibrary, any Error> in
             Result { try CalibreReader().read(folder: folder, cacheDirectory: cache) }
         }.value
+        guard !Task.isCancelled else { return }
 
         switch outcome {
         case .failure:
@@ -99,14 +140,29 @@ final class FillMissingFieldsModel {
     /// first for every book (`FillMissingFields.plan`'s own priority rule).
     func begin(over entries: [LibraryEntry]) {
         phase = .searching(done: 0, total: entries.count)
-        Task {
-            let result = await FillMissingFields.plan(
-                over: entries, fetcher: fetcher, calibreLibrary: calibreLibrary,
-                progress: { [weak self] done, total in
-                    Task { @MainActor in self?.phase = .searching(done: done, total: total) }
-                })
-            phase = .ready(result)
+        start {
+            // The numbers arrive through a stream, not each in a task of its
+            // own: one of those could land after the result, or after a reset,
+            // and turn the sheet back into a progress bar.
+            let (steps, report) = AsyncStream.makeStream(of: Int.self, bufferingPolicy: .bufferingNewest(1))
+            async let search = self.plan(over: entries, reporting: report)
+            for await done in steps {
+                guard !Task.isCancelled else { break }
+                self.phase = .searching(done: done, total: entries.count)
+            }
+            let result = await search
+            guard !Task.isCancelled else { return }
+            self.phase = .ready(result)
         }
+    }
+
+    private func plan(
+        over entries: [LibraryEntry], reporting report: AsyncStream<Int>.Continuation
+    ) async -> FillMissingFields.Result {
+        defer { report.finish() }
+        return await FillMissingFields.plan(
+            over: entries, fetcher: fetcher, calibreLibrary: calibreLibrary,
+            progress: { done, _ in report.yield(done) })
     }
 
     func markDone(booksFilled: Int, coversFilled: Int) {
@@ -136,11 +192,9 @@ final class FillMissingFieldsModel {
     func fetchCovers(for gaps: [LibraryEntry]) async -> [(entry: LibraryEntry, data: Data)] {
         var found: [(entry: LibraryEntry, data: Data)] = []
         for entry in gaps {
-            guard case .isbn(let isbn) = MetadataQuery.about(entry.book) else { continue }
-            let result = await fetcher.candidates(for: .isbn(isbn))
-            guard let url = result.ranked.first?.candidate.coverURL else { continue }
-            guard let raw = try? await coverTransport.image(at: url, userAgent: NetworkPolicy.standard.userAgent)
-            else { continue }
+            guard !Task.isCancelled else { break }
+            guard let url = await FillMissingFields.coverURL(for: entry.book, fetcher: fetcher) else { continue }
+            guard let raw = try? await loadImage(url) else { continue }
             guard case .success(let prepared) = CoverImage.prepare(raw) else { continue }
             found.append((entry, prepared))
         }

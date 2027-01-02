@@ -3,6 +3,28 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — Fill Missing Fields fills in only what belongs to the book · 28 December 2026
+
+- **An answer about another book is dropped.** A service that does not know an
+  ISBN may answer with a similar book, and its publisher, date or cover was taken.
+  Now the ISBN has to agree, and an answer without one has to carry the book's
+  title. An ISBN-10 and an ISBN-13 of the same edition agree. In "Fetch
+  Metadata…" such an answer is still listed, with a score of 0.
+- **The sheet starts over each time it opens.** It used to show the last result
+  until the library was opened again. The chosen Calibre library is forgotten too.
+- **Cancel stops the search**, and also stops Apply as long as it is still loading
+  covers; nothing is written then.
+- **Apply keeps what was edited since the search**, a cover included.
+- **Commands over many books filter the window once, at the end**, not once per
+  book: Standardize Fields, Similar Spellings, shelves, ratings and tags across a
+  selection. Each is still one undo step.
+- **Organize, Merge and Write into the Book File wait for edits that are still
+  being written** before they plan.
+
+A field and a cover written to one book at the same time: 200 tries, none lost
+(`PendingWritesTests`). **Not checked:** the real services, the running app, and
+how long Standardize Fields now takes over 5 000 books.
+
 ## Fix — "read back" reads the disk, not the Mac's memory · 28 December 2026
 
 - A file just copied is still in the Mac's memory, and the check that followed

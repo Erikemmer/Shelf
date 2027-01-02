@@ -634,4 +634,98 @@ struct FillMissingFieldsTests {
             fetcher: fetcher([answer(emptyOpenLibrary), answer(emptyGoogleBooks), answer("")]))
         #expect(result.unchanged.first?.reason == .noAnswer)
     }
+
+    // MARK: - An answer has to be about this book (review H22)
+
+    private func volume(title: String, isbn: String?, publisher: String = "Verlag X") -> String {
+        let identifiers = isbn.map { "[{\"type\": \"ISBN_13\", \"identifier\": \"\($0)\"}]" } ?? "[]"
+        return """
+            {"items": [{"id": "gb1", "volumeInfo": {"title": "\(title)", "authors": ["A. Autor"],
+            "publisher": "\(publisher)", "industryIdentifiers": \(identifiers),
+            "imageLinks": {"thumbnail": "https://books.google.com/cover.jpg"}}}]}
+            """
+    }
+
+    /// One book, one Google Books answer, and what the run makes of them: the
+    /// publisher it would write and the cover it would load.
+    private func offered(_ book: LibraryEntry, _ json: String) async -> (publisher: String?, cover: URL?) {
+        let answers = [answer(emptyOpenLibrary), answer(json)]
+        let result = await FillMissingFields.plan(over: [book], fetcher: fetcher(answers))
+        let cover = await FillMissingFields.coverURL(for: book.book, fetcher: fetcher(answers))
+        return (result.plans.first?.change.after.publisher, cover)
+    }
+
+    @Test("an answer that names another ISBN fills nothing, neither a field nor a cover")
+    func anotherISBNIsNoAnswer() async {
+        for title in ["Sturmlicht", "Kochen für zwei"] {
+            let got = await offered(entry(isbn: "9780306406157"), volume(title: title, isbn: "9780441013593"))
+            #expect(got.publisher == nil)
+            #expect(got.cover == nil)
+        }
+    }
+
+    @Test("the ISBN-10 and the ISBN-13 of one edition are the same answer")
+    func tenIsThirteen() async {
+        for (ours, theirs) in [("0306406152", "9780306406157"), ("9780306406157", "0-306-40615-2")] {
+            let got = await offered(entry(isbn: ours), volume(title: "Another Spelling", isbn: theirs))
+            #expect(got.publisher == "Verlag X")
+            #expect(got.cover != nil)
+        }
+    }
+
+    @Test("an answer without a usable ISBN counts only when the title is the book's")
+    func silentAnswerNeedsTheTitle() async {
+        for isbn in [nil, "9780306406158"] {
+            for title in ["Sturmlicht", "STURMLICHT: Roman", "Sturmlicht (German Edition)"] {
+                let got = await offered(entry(isbn: "9780306406157"), volume(title: title, isbn: isbn))
+                #expect(got.publisher == "Verlag X", "\(title)")
+                #expect(got.cover != nil, "\(title)")
+            }
+            let other = await offered(entry(isbn: "9780306406157"), volume(title: "Sturmwarnung", isbn: isbn))
+            #expect(other.publisher == nil)
+            #expect(other.cover == nil)
+        }
+        let volumes = await offered(
+            entry(title: "Saga: Band 1", isbn: "9780306406157"), volume(title: "Saga: Band 2", isbn: nil))
+        #expect(volumes.publisher == nil)
+    }
+
+    // MARK: - Cancelling, and applying later (review M9)
+
+    @Test("a cancelled run asks nothing more")
+    func cancelledRunStops() async {
+        let transport = ScriptedTransport([])
+        let fetcher = MetadataFetcher(transport: transport)
+        let books = (1...5).map { entry(isbn: "9780306406157", number: $0) }
+        let run = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await FillMissingFields.plan(over: books, fetcher: fetcher)
+        }
+        #expect(await run.value.plans.isEmpty)
+        #expect(await transport.asked.isEmpty)
+    }
+
+    @Test("a field that was filled in meanwhile keeps what was typed")
+    func typedMeanwhile() throws {
+        let old = entry(isbn: "9780306406157")
+        let change = MetadataChange.make(from: old.book) {
+            $0.publisher = "Verlag X"
+            $0.language = "de"
+        }
+        var typed = old
+        typed.book.publisher = "Typed"
+        typed.book.stars = 4
+        typed.folder = "moved"
+
+        let still = try #require(FillMissingFields.stillOpen([(old, change)], among: [typed]).first)
+        #expect(still.entry == typed)
+        #expect(still.change.before == typed.book)
+        #expect(still.change.fields == [.language])
+        #expect(still.change.after.publisher == "Typed")
+        #expect(still.change.after.stars == 4)
+
+        typed.book.language = "en"
+        #expect(FillMissingFields.stillOpen([(old, change)], among: [typed]).isEmpty)
+        #expect(FillMissingFields.stillOpen([(old, change)], among: []).isEmpty)
+    }
 }

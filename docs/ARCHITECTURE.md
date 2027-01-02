@@ -300,7 +300,10 @@ nothing; opening, switching or closing a library drops the model's steps. Redo
 exists only for a step registered while `UndoManager` is still undoing, so
 `UndoSteps.record` registers the opposite itself and only the write is a `Task`.
 The writes run one after another (`PendingWrites`), because each one reads
-`metadata.opf` before it writes it. `MetadataEditor.apply` never makes a book's
+`metadata.opf` before it writes it. Planning an organise, a merge or a write into
+an EPUB waits for that line first. A command over many books is **one** write and
+one undo step (`beginBatch`): the index is asked and the window filtered once, at
+the end, not once per book. `MetadataEditor.apply` never makes a book's
 folder: a folder that is not there is an error. A sheet has no undo manager in
 its environment; it is handed the window's.
 
@@ -573,6 +576,13 @@ What a saved device holds is remembered in `library.json` instead.
       undo first, then metadata.opf, then the index — the Sprint 2a chain,
       unchanged
 ```
+
+"Fill Missing Fields…" asks the same way with nobody choosing, so it also drops
+every answer that is not about this book (`EditionMatch.answers`, ADR 0015), for
+the fields and for the cover. `FillMissingFieldsModel` starts over whenever its
+sheet opens, and closing the sheet stops the search or the cover downloads.
+Applying writes only fields that nobody has edited since the search
+(`FillMissingFields.stillOpen`).
 
 **Everything that can be wrong is in the core and is tested without a socket.**
 Which URL, how often, what a 503 means and what a 429 means, whether this was

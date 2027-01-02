@@ -516,8 +516,12 @@ final class LibraryModel {
             self.loader = loader
             importModel = ImportModel(library: library, index: index)
             onlineMetadata = OnlineMetadataModel(libraryRoot: library.root)
+            fillMissingFields?.reset()
             fillMissingFields = FillMissingFieldsModel(
-                fetcher: onlineMetadata!.fetcher, libraryRoot: library.root)
+                fetcher: onlineMetadata!.fetcher, libraryRoot: library.root,
+                loadImage: { url in
+                    try await URLSessionTransport().image(at: url, userAgent: NetworkPolicy.standard.userAgent)
+                })
             errorMessage = nil
             syncWarning = library.syncWarning
             warmer.reset()
@@ -652,6 +656,8 @@ final class LibraryModel {
         loader = nil
         importModel = nil
         onlineMetadata = nil
+        fillMissingFields?.reset()
+        fillMissingFields = nil
         entries = []
         visible = []
         selectedBookID = nil
@@ -1327,6 +1333,7 @@ final class LibraryModel {
     }
 
     private func planMerge(groups: [MergeGroup]) async {
+        await pendingWrites.finish()
         guard let library, let index else { return }
         do {
             let allEntries = try await index.allEntries()
@@ -1668,7 +1675,14 @@ final class LibraryModel {
     /// the network questions run only once the sheet's own button starts them.
     func presentFillMissingFields() {
         guard library != nil else { return }
+        fillMissingFields?.reset()
         isFillMissingFieldsSheetPresented = true
+    }
+
+    /// Closing the sheet stops what it was doing, whichever way it was closed.
+    func dismissFillMissingFields() {
+        isFillMissingFieldsSheetPresented = false
+        fillMissingFields?.reset()
     }
 
     func beginFillMissingFieldsSearch() {
@@ -1688,7 +1702,7 @@ final class LibraryModel {
         panel.message = Loc.string(
             "Choose your Calibre library – the folder that holds metadata.db. Shelf only reads it.")
         guard panel.runModal() == .OK, let folder = panel.url else { return }
-        Task { await fillMissingFields?.chooseCalibreSource(folder) }
+        fillMissingFields?.chooseCalibreSource(folder)
     }
 
     /// Writes every book's plan and fetches every gap's cover, as **one**
@@ -1696,29 +1710,46 @@ final class LibraryModel {
     /// Spellings…` already keep: the value shown is the value written, and
     /// undoing the whole run is one ⌘Z regardless of how many books or
     /// covers it touched.
-    func applyFillMissingFields(_ result: FillMissingFields.Result, undoManager: UndoManager?) async {
+    ///
+    /// Cancelling while the covers are still loading writes nothing at all.
+    /// What was edited since the search is left as it is
+    /// (`FillMissingFields.stillOpen`).
+    func applyFillMissingFields(_ result: FillMissingFields.Result, undoManager: UndoManager?) {
+        fillMissingFields?.apply { await self.writeMissingFields(result, undoManager: undoManager) }
+    }
+
+    private func writeMissingFields(_ result: FillMissingFields.Result, undoManager: UndoManager?) async {
         guard let fillMissingFields, let library else { return }
         let gaps = fillMissingFields.coverGaps(among: entries)
-        let covers = await fillMissingFields.fetchCovers(for: gaps)
-        // The download took a while; these plans belong to one library.
-        guard self.library == library else { return }
+        let loaded = await fillMissingFields.fetchCovers(for: gaps)
+        // An edit still on its way to the disk counts as made.
+        await pendingWrites.finish()
+        // All of that took a while; these plans belong to one library.
+        guard !Task.isCancelled, self.library == library else { return }
 
-        guard !result.plans.isEmpty || !covers.isEmpty else {
+        let changes = FillMissingFields.stillOpen(
+            result.plans.map { ($0.entry, $0.change) }, among: entries)
+        let stillWithout = Set(fillMissingFields.coverGaps(among: entries).map(\.id))
+        let covers = loaded.filter { stillWithout.contains($0.entry.id) }
+        guard !changes.isEmpty || !covers.isEmpty else {
             fillMissingFields.markDone(booksFilled: 0, coversFilled: 0)
             return
         }
         // The group is opened and closed without an `await` in between: while
         // one is open, a ⌘Z or another edit in the window would end up in it.
         undoManager?.beginUndoGrouping()
-        for plan in result.plans { apply(plan.change, to: plan.entry, undoManager: undoManager) }
-        let writes = covers.compactMap { cover in
+        let actionName = Loc.string("Fill Missing Fields")
+        let fields = beginBatch(changes, actionName: actionName, undoManager: undoManager)
+        let pictures = covers.compactMap { cover in
             let current = entries.first { $0.id == cover.entry.id } ?? cover.entry
             return beginCoverChange(cover.data, to: current, undoManager: undoManager)
         }
-        undoManager?.setActionName(Loc.string("Fill Missing Fields"))
+        undoManager?.setActionName(actionName)
         undoManager?.endUndoGrouping()
-        for write in writes { await write.value }
-        fillMissingFields.markDone(booksFilled: result.plans.count, coversFilled: covers.count)
+        await fields?.value
+        for picture in pictures { await picture.value }
+        guard !Task.isCancelled else { return }
+        fillMissingFields.markDone(booksFilled: changes.count, coversFilled: covers.count)
     }
 
     /// Downloads the cover the sheet is showing and puts it beside the book.
@@ -2524,13 +2555,9 @@ final class LibraryModel {
             return true
         }
         write(tree)
-        for (entry, change) in changes {
-            apply(change, to: entry, undoManager: undoManager)
-        }
-        undoManager?.setActionName(
-            changes.count > 1
-                ? Loc.string("%1$@ (%2$@)", actionName, Loc.count("%lld books", changes.count))
-                : actionName)
+        let named = Self.actionName(actionName, books: changes.count)
+        beginBatch(changes, actionName: named, undoManager: undoManager)
+        undoManager?.setActionName(named)
         undoManager?.endUndoGrouping()
         errorMessage = nil
     }
@@ -2572,7 +2599,7 @@ final class LibraryModel {
     /// One edit across any number of books, as one thing on the undo stack.
     ///
     /// The shape every multiple-selection action uses: build a change per book,
-    /// skip the ones it changes nothing for, and wrap the lot in an undo group
+    /// skip the ones it changes nothing for, and write the lot as one batch,
     /// named for how many books it touched — "Add to Shelf (12 books)" says
     /// what ⌘Z is about to undo.
     func edit(
@@ -2583,14 +2610,13 @@ final class LibraryModel {
             let made = MetadataChange.make(from: entry.book, change)
             return made.isEmpty ? nil : (entry, made)
         }
-        guard !changes.isEmpty else { return }
-        undoManager?.beginUndoGrouping()
-        for (entry, made) in changes { apply(made, to: entry, undoManager: undoManager) }
-        undoManager?.setActionName(
-            changes.count > 1
-                ? Loc.string("%1$@ (%2$@)", actionName, Loc.count("%lld books", changes.count))
-                : actionName)
-        undoManager?.endUndoGrouping()
+        beginBatch(
+            changes, actionName: Self.actionName(actionName, books: changes.count), undoManager: undoManager)
+    }
+
+    /// "Rating", or "Rating (12 books)": what ⌘Z is about to undo.
+    private static func actionName(_ name: String, books: Int) -> String {
+        books > 1 ? Loc.string("%1$@ (%2$@)", name, Loc.count("%lld books", books)) : name
     }
 
     // MARK: Renaming and merging names (Sprint 8)
@@ -2647,14 +2673,14 @@ final class LibraryModel {
         // The same frame every edit across a selection uses, so the count is
         // pluralised by the catalogue and the sentence is German in a German
         // window (ADR 0016).
-        await applyBatch(
+        await beginBatch(
             plan.changes,
             actionName: plan.bookCount > 1
                 ? Loc.string(
                     "%1$@ (%2$@)", Loc.core(merge.actionName),
                     Loc.count("%lld books", plan.bookCount))
                 : Loc.core(merge.actionName),
-            undoManager: undoManager)
+            undoManager: undoManager)?.value
         mergeReport = Loc.count("%lld books changed", plan.bookCount)
         organizeSuggestion = plan.bookCount
     }
@@ -2662,22 +2688,24 @@ final class LibraryModel {
     /// Writes a batch of changes one after another, as **one** step on the undo
     /// stack.
     ///
-    /// Not the `apply`-per-book that `edit` uses across a selection. That shape
-    /// starts one detached task per book, and each of those asks the index for
-    /// the totals and for three facet lists when it lands: fine for the fifty
-    /// books a selection holds, wrong for a merge, which can touch every book
-    /// by one author. Here the writes are sequential and the index is asked
-    /// once, at the end.
+    /// Not one `apply` per book. Each of those asks the index for the totals and
+    /// filters the whole library again when it lands, which over 5 000 books is
+    /// 5 000 times the work. Here the writes are sequential, and the index is
+    /// asked and the window filtered once, at the end.
     ///
     /// Undo is registered **before** the first write, as everywhere else — once
     /// the file is written nobody can ask it what it used to say — and its redo
     /// the moment ⌘Z is pressed. It used to be registered from the `Task` that
     /// does the writing, which is too late: ⇧⌘Z did nothing (`UndoSteps`).
-    private func applyBatch(
+    ///
+    /// Returns the write it started, for a caller that has to wait for it. Not
+    /// `async` itself: `Fill Missing Fields` calls it inside an open undo group.
+    @discardableResult
+    private func beginBatch(
         _ changes: [(entry: LibraryEntry, change: MetadataChange)], actionName: String,
         undoManager: UndoManager?
-    ) async {
-        guard !changes.isEmpty else { return }
+    ) -> Task<Void, Never>? {
+        guard !changes.isEmpty else { return nil }
         // The name is translated by the caller already: it is a finished
         // sentence, because the count in it has to be pluralised where the
         // count is known.
@@ -2690,7 +2718,7 @@ final class LibraryModel {
             model.startWriting(current)
             return true
         }
-        await startWriting(changes)?.value
+        return startWriting(changes)
     }
 
     @discardableResult
@@ -2705,6 +2733,8 @@ final class LibraryModel {
         _ changes: [(entry: LibraryEntry, change: MetadataChange)], library: Library, index: LibraryIndex
     ) async {
         let editor = MetadataEditor(library: library)
+        let startedAt = ContinuousClock.now
+        var failed = false
         for (entry, change) in changes {
             do {
                 // The entry may be stale by a field, and that is safe: the
@@ -2713,10 +2743,15 @@ final class LibraryModel {
                 let updated = try await editor.apply(change, to: latest(entry, in: index), in: index)
                 if self.index === index { replace(updated) }
             } catch {
+                failed = true
                 show(error, doing: Loc.string("save the change to “%@”", entry.book.title))
             }
         }
+        if changes.count == 1, !failed {
+            TimingLog.shared.metadataWritten(changes[0].change.actionName, since: startedAt)
+        }
         guard self.index === index else { return }
+        if !failed { errorMessage = nil }
         totals = (try? await index.totals(coversOnDisk: coversOnDisk)) ?? totals
         await refreshFacets()
         refilter()
@@ -2798,14 +2833,10 @@ final class LibraryModel {
             fieldStandardizationPhase = nil
             return
         }
-        undoManager?.beginUndoGrouping()
-        for (entry, change) in plan.changes { apply(change, to: entry, undoManager: undoManager) }
-        undoManager?.setActionName(
-            plan.bookCount > 1
-                ? Loc.string(
-                    "%1$@ (%2$@)", Loc.string("Standardize Fields"), Loc.count("%lld books", plan.bookCount))
-                : Loc.string("Standardize Fields"))
-        undoManager?.endUndoGrouping()
+        beginBatch(
+            plan.changes,
+            actionName: Self.actionName(Loc.string("Standardize Fields"), books: plan.bookCount),
+            undoManager: undoManager)
         fieldStandardizationPhase = .done(plan.bookCount)
         organizeSuggestion = plan.bookCount
     }
@@ -2857,6 +2888,9 @@ final class LibraryModel {
     }
 
     private func planOrganize() async {
+        // The folder names are planned from what the books say, and an edit may
+        // still be on its way to the disk.
+        await pendingWrites.finish()
         guard let library, let index else { return }
         do {
             let entries = try await index.allEntries()
@@ -3084,7 +3118,9 @@ final class LibraryModel {
         Task { await planEPUBWrite(books) }
     }
 
-    private func planEPUBWrite(_ books: [LibraryEntry]) async {
+    private func planEPUBWrite(_ asked: [LibraryEntry]) async {
+        await pendingWrites.finish()
+        let books = asked.compactMap { book in entries.first { $0.id == book.id } }
         guard let library else { return }
         let plan = await Task.detached(priority: .userInitiated) {
             EPUBWrite.plan(for: books, library: library, makeHasher: SHA256Hasher.factory)
