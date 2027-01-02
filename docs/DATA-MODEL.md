@@ -382,6 +382,9 @@ Notes:
   than five triggers that have to stay in step. A book's search row is deleted
   and reinserted on every save, because FTS5 has no useful `UPDATE` and a stale
   search row shows up as "I renamed it and search still finds the old name".
+  Its `rowid` is `books.number`, so it is found without reading the table; before
+  migration 6, **`v6-search-row-is-the-book-number`**, every save read all of it.
+  Not `books.rowid`: `VACUUM` may hand those out anew.
 * **`formats.drm_examined`** says whether anybody looked for DRM in the file at
   all, so "not looked at" is not shown as "free". Migration 4,
   **`v4-drm-examined`**, adds it as true, and corrects it to false for KFX,
@@ -421,8 +424,11 @@ separate thing (`BookOrder`), so every one of them works both ways round.
 
 Rules that are easy to get wrong and are therefore written down:
 
-* `COLLATE NOCASE` wherever a person's eye reads the column — a library that
-  puts "Zola" before "adams" is unscannable.
+* `sort_key(…)` wherever a person's eye reads the column — a library that puts
+  "Zola" before "adams" or "Özdamar" is unscannable. It is a function Shelf adds
+  to every connection (`SortKey`): no case, no accents, ß as ss. A function and
+  not a collation, because SQLite calls it once per row and a collation once per
+  comparison. It is not in the schema, so other SQLite tools still open the file.
 * By series, books *without* one sort last **in both directions**: a `NULL`
   sorts before everything in SQLite, so a plain `DESC` would move them to the
   front.

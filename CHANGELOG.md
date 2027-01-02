@@ -3,6 +3,30 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — umlauts sort with their letter, and saving stays fast · 28 December 2026
+
+- **Ärger stands between Apfel and Zorn**, in the grid, the table and the
+  sidebar. SQLite's `NOCASE` knows ASCII only and put every other letter behind
+  Z. An umlaut now sorts as its letter and ß as ss, on every Mac alike.
+- **Saving a book no longer reads the whole search table.** Its search row has
+  the book's number as its own. Migration 6 numbers the rows of an existing index
+  once, on the first opening.
+
+Measured on this Mac, debug build, other builds running beside it, synthetic
+books in blocks of 1 000:
+
+| | before | now |
+|---|---|---|
+| filling 10 000 books | 16.6 s | – |
+| filling 50 000 books | – | 26.9 s |
+| the 10th block | 2.9 s | about 0.4 s |
+| sorting 50 000 titles in SQL | 0.08 s | 0.23 s |
+
+`PRAGMA quick_check`, new on every opening, took 0.06 s at 10 000 books and 0.3 s
+at 50 000.
+
+Not measured: a release build, a real import, and the migration of a large index.
+
 ## Fix — clicks, keys and the search act on what is on screen · 28 December 2026
 
 - **The context menu acts on the book under the pointer.** "Toggle Read" and
