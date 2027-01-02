@@ -81,7 +81,7 @@ public enum OPFDocument {
             titleSort: metas["calibre:title_sort"] ?? TitleSort.of(title),
             authors: authors.names,
             series: readSeries(root, metas: metas),
-            rating: metas["calibre:rating"].flatMap { Int(Double($0) ?? 0) } ?? 0,
+            rating: rating(metas["calibre:rating"]),
             isRead: metas["shelf:read"] == "true",
             publisher: root.firstText(named: "publisher"),
             published: root.descendants(named: "date").map(\.text).compactMap(OPFDate.parse).first,
@@ -106,13 +106,21 @@ public enum OPFDocument {
         // Absent means zero, which is every book that has never had its cover
         // replaced — and so every book in every library written before
         // Sprint 9. A value that will not parse is zero too: the worst it
-        // costs is one cover decoded again.
-        book.coverGeneration = metas["shelf:cover_generation"].flatMap(Int.init) ?? 0
+        // costs is one cover decoded again. So is one too large to count on
+        // from: the next replacement adds one to it.
+        book.coverGeneration = metas["shelf:cover_generation"].flatMap(Int32.init).map(Int.init) ?? 0
 
         return Parsed(
             book: book,
             coverPath: coverPath(root),
             unmappedMetas: metas.unmapped)
+    }
+
+    /// Calibre's 0…10, whatever the file says. The same limits the Calibre
+    /// reader applies to `metadata.db`.
+    private static func rating(_ content: String?) -> Int {
+        guard let value = content.flatMap(NumberText.position) else { return 0 }
+        return min(10, max(0, NumberText.whole(value) ?? 0))
     }
 
     /// The shelves a book is on, as a JSON array.
@@ -212,7 +220,7 @@ public enum OPFDocument {
     /// case this has to be right for.
     private static func readSeries(_ root: XMLTree.Element, metas: Metas) -> SeriesRef? {
         if let name = metas["calibre:series"], !name.isEmpty {
-            return SeriesRef(name: name, index: metas["calibre:series_index"].flatMap(Double.init))
+            return SeriesRef(name: name, index: metas["calibre:series_index"].flatMap(NumberText.position))
         }
         // EPUB 3: <meta property="belongs-to-collection" id="c1">Name</meta>
         // plus <meta refines="#c1" property="group-position">3</meta>
@@ -224,7 +232,7 @@ public enum OPFDocument {
                 .first { $0.attribute("refines") == "#\(id)" && $0.attribute("property") == "group-position" }
                 .map(\.text)
         }
-        return SeriesRef(name: collection.text, index: position.flatMap(Double.init))
+        return SeriesRef(name: collection.text, index: position.flatMap(NumberText.position))
     }
 
     /// Where the cover image sits inside the EPUB.
@@ -376,7 +384,7 @@ public enum OPFDocument {
         if let series = book.series {
             lines.append("    <meta name=\"calibre:series\" content=\"\(escapedAttribute(series.name))\"/>")
             if let index = series.index {
-                lines.append("    <meta name=\"calibre:series_index\" content=\"\(number(index))\"/>")
+                lines.append("    <meta name=\"calibre:series_index\" content=\"\(NumberText.short(index))\"/>")
             }
         }
         if book.rating > 0 {
@@ -441,22 +449,45 @@ public enum OPFDocument {
     /// hand-written version used `FileManager.replaceItemAt`, which is not
     /// implemented in swift-corelibs-foundation, so every second write of an OPF
     /// failed on Linux. The Linux CI job found it; no Mac would have.
+    ///
+    /// **A file that is there and cannot be understood is never written over
+    /// silently.** It may hold what nothing else does – Calibre's own columns –
+    /// and one stray `&` from a text editor is enough to make it unreadable. One
+    /// that does not parse is copied to `metadata.opf.damaged-<date>` first; one
+    /// that cannot even be opened (permissions, a file still in iCloud) refuses
+    /// the write, because its content is probably fine.
     public static func write(
         _ book: Book, to folder: URL, unmappedMetas: [String: String] = [:]
     ) throws {
         let text = render(book, unmappedMetas: unmappedMetas)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try keepIfDamaged(in: folder)
             try Data(text.utf8).write(to: folder.appendingPathComponent(fileName), options: .atomic)
         } catch {
             throw Failure.cannotWrite(folder.lastPathComponent)
         }
     }
 
-    /// `3` rather than `3.0`, `3.5` as itself – the way Calibre writes it.
-    private static func number(_ value: Double) -> String {
-        let rounded = value.rounded()
-        return abs(value - rounded) < 0.001 ? String(Int(rounded)) : String(format: "%g", value)
+    /// Between the name of the file and the day it was found damaged.
+    static let damagedMarker = ".damaged-"
+
+    /// Copies a sidecar that does not parse to a name of its own. A copy and not
+    /// a rename, so the book is never without a `metadata.opf` in between.
+    private static func keepIfDamaged(in folder: URL) throws {
+        let url = folder.appendingPathComponent(fileName)
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        let data = try Data(contentsOf: url)
+        guard (try? XMLTree.parse(data)) == nil else { return }
+
+        let base = fileName + damagedMarker + String(OPFDate.render(Date()).prefix(10))
+        var name = base
+        var suffix = 2
+        while FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path) {
+            name = "\(base)-\(suffix)"
+            suffix += 1
+        }
+        try FileManager.default.copyItem(at: url, to: folder.appendingPathComponent(name))
     }
 
     /// The five XML entities, for text between tags. All five, always: an
@@ -476,6 +507,8 @@ public enum OPFDocument {
     /// matches a Windows line break, and the literal CRLF went into the file
     /// and came back as a bare LF. Written down because the code reads
     /// identically either way and only the test tells them apart.
+    ///
+    /// What XML 1.0 forbids is left out (`isAllowed`).
     public static func escaped(_ text: String) -> String {
         var result = ""
         result.reserveCapacity(text.utf8.count)
@@ -487,10 +520,22 @@ public enum OPFDocument {
             case "\"": result += "&quot;"
             case "'": result += "&apos;"
             case "\r": result += "&#13;"
-            default: result.unicodeScalars.append(scalar)
+            default: if isAllowed(scalar) { result.unicodeScalars.append(scalar) }
             }
         }
         return result
+    }
+
+    /// Whether XML 1.0 can hold this character at all. The control characters
+    /// below a space cannot be written even as a reference, and one of them –
+    /// a vertical tab out of a MOBI title or a paste – makes the *whole file*
+    /// unreadable. Leaving it out costs a character nobody can see.
+    static func isAllowed(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x09, 0x0A, 0x0D: return true
+        case ..<0x20, 0xFFFE, 0xFFFF: return false
+        default: return true
+        }
     }
 
     /// The same, for a value inside an attribute – where three more characters
@@ -521,7 +566,7 @@ public enum OPFDocument {
             case "\t": result += "&#9;"
             case "\n": result += "&#10;"
             case "\r": result += "&#13;"
-            default: result.unicodeScalars.append(scalar)
+            default: if isAllowed(scalar) { result.unicodeScalars.append(scalar) }
             }
         }
         return result

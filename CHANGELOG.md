@@ -65,6 +65,23 @@ success.
 happened to is not repaired by the fix: "Rebuild Index" finds the books. Not
 checked: the windows by hand.
 
+## Fix — a damaged `metadata.opf` is kept, and nonsense in a file is survived · 28 December 2026
+
+- **An unreadable `metadata.opf` was written over by the next edit**, and with it
+  everything only that file knew, Calibre's own columns first. It is now copied to
+  `metadata.opf.damaged-<date>` beforehand; one that cannot be opened at all
+  refuses the edit and says so.
+- **A control character in a title made the file unreadable** for everybody,
+  Shelf included. Characters XML does not allow are left out on writing.
+- **A number no field can hold ended the app** when it stood in a book file, a
+  sidecar, a comic, a Kobo's database or a Calibre column. All of them now go
+  through one conversion, `NumberText`. A rating is held to Calibre's 0…10.
+- **XML nested deeper than 200 levels** is refused as unreadable.
+
+`DamagedMetadataTests` was red for each point first. Not checked: a file really
+evicted to iCloud (the test takes the read permission away instead), and how the
+new message looks in the window.
+
 ## Refactor — `shelf-tool` in fourteen files instead of one · 27 December 2026
 
 `Sources/shelf-tool/main.swift` (3 387 lines) keeps the usage text and the

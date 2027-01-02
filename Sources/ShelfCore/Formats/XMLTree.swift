@@ -91,6 +91,11 @@ public struct XMLTree: Sendable {
         case notXML(String)
     }
 
+    /// How deep a document may be nested. Building and walking the tree
+    /// recurses once per level, so a file nested thousands deep would end the
+    /// app; no OPF, container or `ComicInfo.xml` comes near this.
+    static let maximumDepth = 200
+
     /// Parses a document and hands back its root element.
     public static func parse(_ data: Data) throws -> Element {
         let builder = Builder()
@@ -102,7 +107,7 @@ public struct XMLTree: Sendable {
         parser.shouldProcessNamespaces = false
         parser.shouldResolveExternalEntities = false
 
-        guard parser.parse(), let root = builder.root else {
+        guard parser.parse(), !builder.tooDeep, let root = builder.root else {
             throw Failure.notXML(builder.errorDescription ?? "the file is not readable XML")
         }
         return root
@@ -118,6 +123,7 @@ public struct XMLTree: Sendable {
 private final class Builder: NSObject, XMLParserDelegate {
     private(set) var root: XMLTree.Element?
     private(set) var errorDescription: String?
+    private(set) var tooDeep = false
 
     /// The elements currently open, outermost first. Text and children are
     /// accumulated into the last one.
@@ -127,6 +133,11 @@ private final class Builder: NSObject, XMLParserDelegate {
         _ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
         qualifiedName: String?, attributes: [String: String]
     ) {
+        guard open.count < XMLTree.maximumDepth else {
+            tooDeep = true
+            parser.abortParsing()
+            return
+        }
         var localAttributes: [String: String] = [:]
         localAttributes.reserveCapacity(attributes.count)
         for (key, value) in attributes {

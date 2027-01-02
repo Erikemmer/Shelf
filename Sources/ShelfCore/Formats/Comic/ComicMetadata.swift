@@ -145,7 +145,7 @@ enum ComicInfo {
         }
 
         let series = text("Series")
-        let number = text("Number").flatMap(Double.init)
+        let number = text("Number").flatMap(NumberText.position)
         let issueTitle = text("Title")
 
         // Nothing at all in the file: not a usable ComicInfo, so the caller
@@ -198,8 +198,8 @@ enum ComicInfo {
         if let year = text("Year").flatMap(Int.init), (1800...2099).contains(year) {
             var components = DateComponents()
             components.year = year
-            components.month = text("Month").flatMap(Int.init) ?? 1
-            components.day = text("Day").flatMap(Int.init) ?? 1
+            components.month = text("Month").flatMap(Int.init).flatMap { (1...12).contains($0) ? $0 : nil } ?? 1
+            components.day = text("Day").flatMap(Int.init).flatMap { (1...31).contains($0) ? $0 : nil } ?? 1
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
             book.published = calendar.date(from: components)
