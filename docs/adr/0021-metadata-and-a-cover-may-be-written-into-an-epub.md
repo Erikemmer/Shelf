@@ -203,3 +203,24 @@ and the next write in that folder swept it away for good. So:
 4. **The first EPUB of a book is the one written**, and only its own row in the
    index changes. A file written while the index refused is reported as exactly
    that, and stops the run.
+
+## Addendum – 28 December 2026: what goes in is checked against the plan
+
+Point 4 above asked whether a title, an author and a cover came back. A file can
+pass that and still be wrong, so four things are stricter now:
+
+1. **The result is compared with the plan.** Every field that was to be written
+   reads back as planned, every other one as before, the cover is the planned
+   one, and every other part of the book is there byte for byte. White space, the
+   time of day in a date and characters XML cannot carry are not differences.
+   Anything else is refused and the original has not moved.
+2. **The package file is decoded as the encoding it declares**, or the book is
+   refused by name. It is written as UTF-8 and says so.
+3. **Only an image is a cover.** A book that names a page is read on to the real
+   image, and its page is never written over. A file declared an image that holds
+   none is refused.
+4. **Only a declared cover is replaced.** This takes back the rule of Sprint 11
+   that a write replaces whatever a read would show: the reader also guesses by
+   name. Where the book declares none, the new cover is added and declared, and
+   the guessed picture stays. A cover page of the book's own still shows the old
+   picture then.

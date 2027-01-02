@@ -212,6 +212,11 @@ extension Loc {
             return string(
                 "This book's file and Shelf disagree on how many authors it has (%1$lld against %2$lld) "
                     + "— Shelf does not add or remove authors, so it is left alone.", existing, new)
+        case .uncertainEncoding:
+            return string(
+                "Shelf cannot tell for certain which characters this book's file uses, so it is left alone.")
+        case .coverIsNotAnImage:
+            return string("What this book's file names as its cover is not an image, so it is left alone.")
         case .cannotPrepare(let why):
             return string("This book could not be prepared: %@", why)
         }

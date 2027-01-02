@@ -159,10 +159,10 @@ public enum EPUBFileReplacement {
     ///    crash stranded goes back to its place, one the Trash refused is
     ///    offered again (`EPUBOriginals.swift`). Then preflight — see above.
     /// 2. `newContent` is written under a `.part` name, in the same folder.
-    /// 3. **Read back with Shelf's own reader.** The title, the author and
-    ///    the cover it names all have to come back, and the archive itself
-    ///    has to parse — `EPUBMetadata.read`, the same reader an import
-    ///    uses. Only once this passes does the new file count for anything.
+    /// 3. **Read back with Shelf's own reader** and compared with `expecting`,
+    ///    what the plan said: every field, the cover, and every other part of
+    ///    the book unchanged (`EPUBReadBack.swift`). Only once this passes
+    ///    does the new file count for anything.
     /// 4. The bytes on disk are hashed and checked against `newContent`'s own
     ///    hash — the same "copy, verify, then trust" ADR 0002 already asks
     ///    of everything else that lands on disk, applied to a file that was
@@ -190,16 +190,13 @@ public enum EPUBFileReplacement {
     @discardableResult
     public static func replace(
         with newContent: Data, at url: URL, bookID: UUID, plannedFrom: String? = nil,
-        disposal: FolderDisposal = .trash, makeHasher: HasherFactory = PortableSHA256Hasher.factory
+        expecting: Expectation? = nil, disposal: FolderDisposal = .trash,
+        makeHasher: HasherFactory = PortableSHA256Hasher.factory
     ) throws -> Result {
         let folder = url.deletingLastPathComponent()
         restoreStranded(in: folder, expecting: url.lastPathComponent)
         try preflight(url)
-        // What the original had, so the read-back below can ask for the
-        // same shape of book back rather than merely "something parsed" —
-        // an EPUB with a title and no author is ordinary; one that had an
-        // author and comes back without one is a book that lost data.
-        let before = try EPUBMetadata.read(url: url)
+        let original = try ZipReader(url: url)
 
         sweepPartials(in: folder)
         disposeOfKeptOriginals(in: folder, disposal: disposal)
@@ -212,10 +209,10 @@ public enum EPUBFileReplacement {
         }
 
         do {
-            try Self.verifyReadBack(part, expecting: before)
+            try Self.verify(try ZipReader(url: part), against: original, expecting: expecting)
         } catch {
             try? FileManager.default.removeItem(at: part)
-            throw Refusal.readBackFailed(String(describing: error))
+            throw error as? Refusal ?? Refusal.readBackFailed(String(describing: error))
         }
 
         let expectedDigest = FileDigest.sha256(of: newContent, makeHasher: makeHasher)
@@ -272,24 +269,6 @@ public enum EPUBFileReplacement {
         return Result(
             written: url, displacedOriginal: originalName, format: format, originalDisposal: originalDisposal)
     }
-
-    /// Reopens a candidate file with Shelf's own reader and checks it holds
-    /// the same shape of book `expecting` did: a title always (a book
-    /// without one does not happen), an author if the original had one, a
-    /// cover if the original had one. Never the window's reader, never a
-    /// second implementation: the same `EPUBMetadata` an import trusts.
-    private static func verifyReadBack(_ url: URL, expecting before: EPUBMetadata.Result) throws {
-        let read = try EPUBMetadata.read(url: url)
-        guard !read.book.title.isEmpty else {
-            throw Refusal.readBackFailed("no title read back")
-        }
-        guard before.book.authors.isEmpty || !read.book.authors.isEmpty else {
-            throw Refusal.readBackFailed("the author did not come back")
-        }
-        guard before.cover == nil || read.cover != nil else {
-            throw Refusal.readBackFailed("the cover did not come back")
-        }
-    }
 }
 
 extension EPUBFileReplacement {
@@ -328,7 +307,7 @@ extension EPUBFileReplacement {
     @discardableResult
     public static func commit(
         _ newContent: Data, to entry: LibraryEntry, fileName: String? = nil, plannedFrom: String? = nil,
-        library: Library, index: LibraryIndex, disposal: FolderDisposal = .trash,
+        expecting: Expectation? = nil, library: Library, index: LibraryIndex, disposal: FolderDisposal = .trash,
         makeHasher: HasherFactory = PortableSHA256Hasher.factory
     ) async throws -> Commit {
         guard
@@ -345,8 +324,8 @@ extension EPUBFileReplacement {
         let result: Result
         do {
             result = try replace(
-                with: newContent, at: url, bookID: entry.book.id, plannedFrom: plannedFrom, disposal: disposal,
-                makeHasher: makeHasher)
+                with: newContent, at: url, bookID: entry.book.id, plannedFrom: plannedFrom, expecting: expecting,
+                disposal: disposal, makeHasher: makeHasher)
         } catch let refusal as Refusal {
             return .refused(refusal)
         }
