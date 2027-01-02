@@ -3,6 +3,26 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — what the fixes did to one another · 28 December 2026
+
+The fixes below were made side by side. Read again as one, four did not fit:
+
+- **Changing the sort order during an import no longer takes away the shelves and
+  columns the import has just registered.** The window saved its own, older copy
+  of `library.json`. It now changes only its own part of the file.
+- **Quitting during a rebuild no longer waits 15 seconds.** Quitting waits for
+  edits, and a rebuild stands in the same line. It is now stopped; the index
+  stays as it was.
+- **Books that Organize finds in another folder can be edited after its preview
+  is closed.** The index was put right and the window was not, and an edit is
+  refused when the folder is not there.
+- Repairing a damaged `library.json` reads the folders once. When the index was
+  damaged as well, a second reading took away the message that says so.
+
+Red first with core tests: the saved settings, and a stopped rebuild, which gave
+back half a library as if it were all of it. **Not checked:** the window's part
+of all four, in the running app.
+
 ## Fix — commands and undo steps no longer get in each other's way · 28 December 2026
 
 - **⌘Z and ⇧⌘Z during a rebuild keep what they did.** A book or a file brought

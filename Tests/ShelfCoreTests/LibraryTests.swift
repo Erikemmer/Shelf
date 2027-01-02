@@ -189,6 +189,42 @@ struct LibraryTests {
         }
         #expect(created.lowerBound < name.lowerBound)
     }
+
+    /// An import writes its shelves and columns while the window holds an older
+    /// copy, and "Sort By" is one menu away the whole time.
+    @Test("saving the view keeps the shelves and columns an import has registered meanwhile")
+    func updateKeepsWhatOthersWrote() async throws {
+        let temporary = try TemporaryFolder()
+        let (library, remembered) = try Library.create(at: try temporary.folder("Lib"))
+        let index = try LibraryIndex(library: library)
+        var imported = remembered
+        imported.customColumns = [CalibreCustomColumn(number: 1, label: "owner", name: "Owner", kind: .text)]
+        try library.write(imported)
+        _ = try await ShelfRegistration.register(
+            ["Fiction/Classics"], in: library, descriptor: library.readDescriptor(), index: index)
+
+        let answer = try library.update(remembered) { $0.view.order = BookOrder(.author) }
+
+        let stored = try library.readDescriptor()
+        #expect(stored.shelves.map(\.name).sorted() == ["Classics", "Fiction"])
+        #expect(stored.customColumns.map(\.label) == ["owner"])
+        #expect(stored.view.order == BookOrder(.author))
+        #expect(answer.shelves == stored.shelves)
+    }
+
+    @Test("without a readable file, what the window knows is saved")
+    func updateFallsBack() throws {
+        let temporary = try TemporaryFolder()
+        var (library, remembered) = try Library.create(at: try temporary.folder("Lib"))
+        remembered.shelves = [Shelf(name: "Fiction")]
+        try Data("{".utf8).write(to: library.descriptorURL)
+
+        _ = try library.update(remembered) { $0.view.mode = .table }
+
+        let stored = try library.readDescriptor()
+        #expect(stored.shelves.map(\.name) == ["Fiction"])
+        #expect(stored.view.mode == .table)
+    }
 }
 
 @Suite("What the file system says about a file")

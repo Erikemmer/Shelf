@@ -143,6 +143,22 @@ public struct Library: Equatable, Sendable {
         }
     }
 
+    /// Changes one part of `library.json` and leaves the rest as the *file* has
+    /// it, not as the caller remembers it. An import registers shelves and
+    /// columns there while the window is open, and the window saving its sort
+    /// order must not take them out again.
+    ///
+    /// `known` stands in when the file cannot be read. Answers with what is in
+    /// the file now.
+    public func update(
+        _ known: LibraryDescriptor, _ change: (inout LibraryDescriptor) -> Void
+    ) throws -> LibraryDescriptor {
+        var stored = (try? readDescriptor()) ?? known
+        change(&stored)
+        try write(stored)
+        return stored
+    }
+
     /// Carries over what a newer Shelf wrote and this one has no name for. A
     /// new field does not always raise `schemaVersion`, and an older app on a
     /// second Mac must not lose it by renaming a shelf.

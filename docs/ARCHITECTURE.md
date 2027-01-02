@@ -410,7 +410,8 @@ and hands what the walk found to `IndexRebuilder.store`, which replaces the
 index in one transaction (`LibraryIndex.replaceAll`) and then writes
 `library.json`. A failure leaves both as they were. It runs in the line of
 `PendingWrites`, after the edits still being written, and the window is locked
-meanwhile (`LibraryModel.isRebuilding`). Digests are reused for files
+meanwhile (`LibraryModel.isRebuilding`). Quitting stops the walk instead of
+waiting for it; a stopped walk throws and never gives half a library. Digests are reused for files
 whose size and modification date are unchanged, so a rebuild is not a re-hash of
 the whole library. Folders that hold no readable book are *reported*, never
 removed, and so are folders with the UUID of a book that is in another folder:
