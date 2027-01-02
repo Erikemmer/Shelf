@@ -7,10 +7,11 @@ import Foundation
 ///
 /// The direction is one-way and stays one-way. This file records what Shelf
 /// *wrote*; it is never consulted to find out what a book is. Somebody who
-/// edits an exported OPF has edited a copy, and the next export overwrites it
-/// without ceremony. That is the difference between an export and a sync, and
-/// Shelf is not offering a sync: two authorities that can disagree is the
-/// failure this whole program is arranged to prevent.
+/// edits an exported OPF has edited a copy; the next export leaves that copy
+/// alone and names it, and takes nothing from it. That is the difference
+/// between an export and a sync, and Shelf is not offering a sync: two
+/// authorities that can disagree is the failure this whole program is arranged
+/// to prevent.
 ///
 /// ("Never reads back" is not in tension with copy-verify-then-trust. The
 /// runner absolutely reads back the file it has just written, to hash it —
@@ -46,17 +47,31 @@ public struct ExportManifest: Equatable, Sendable, Codable {
         /// Whether this one was linked rather than copied, so a report can
         /// say how much space was really used.
         public var isHardLink: Bool
+        /// Of the bytes at the destination, which is how a file somebody has
+        /// worked on since is told from one that is still Shelf's to replace.
+        /// `nil` in a manifest from before 28 December 2026.
+        public var writtenSHA256: String?
 
         public var id: String { path }
 
+        /// What the file held when it was written, or `nil` when nobody can
+        /// say. In an older manifest `sha256` answers for a book and an OPF; for
+        /// a cover it is a size and a date, which prove nothing about contents.
+        var contentDigest: String? {
+            if let writtenSHA256 { return writtenSHA256 }
+            return sha256.isEmpty || sha256.contains("-") ? nil : sha256
+        }
+
         public init(
-            path: String, bookID: UUID, sha256: String, byteSize: Int64, isHardLink: Bool = false
+            path: String, bookID: UUID, sha256: String, byteSize: Int64, isHardLink: Bool = false,
+            writtenSHA256: String? = nil
         ) {
             self.path = path
             self.bookID = bookID
             self.sha256 = sha256
             self.byteSize = byteSize
             self.isHardLink = isHardLink
+            self.writtenSHA256 = writtenSHA256
         }
     }
 

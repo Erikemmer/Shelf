@@ -185,7 +185,7 @@ extension Commands {
         let previous = ExportManifest.read(at: destination)
         let plan = ExportPlanner.plan(
             entries: entries, libraryRoot: library.root, destination: destination, options: options,
-            manifest: previous)
+            manifest: previous, coversWholeLibrary: true)
         print("preset: \(preset.label)")
         print("plan: \(plan.summary())")
         if plan.optionsChanged { print("  (the options differ from last time — everything is written again)") }
@@ -196,6 +196,8 @@ extension Commands {
                 manifest: previous)
         print(outcome.report.headline)
         print("copied \(ByteCount.format(outcome.report.copiedBytes)) · hard links \(outcome.report.hardLinkCount)")
+        for path in outcome.report.removed { print("  TO THE TRASH \(path)") }
+        for path in outcome.report.notTrashed + outcome.report.keptBack { print("  KEPT \(path)") }
         for path in outcome.report.occupied { print("  NAME TAKEN \(path)") }
         for failure in outcome.report.failures { print("  FAILED \(failure.title): \(failure.message)") }
     }

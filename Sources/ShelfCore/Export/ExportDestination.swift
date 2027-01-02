@@ -89,6 +89,11 @@ public struct ExportDestination: Sendable {
         /// A folder, a symlink, or a path that leads out of the destination.
         /// An export writes none of these, so it is somebody else's.
         case somethingElse
+
+        var byteSize: Int64? {
+            if case .file(let byteSize) = self { return byteSize }
+            return nil
+        }
     }
 
     public func occupant(at path: String) -> Occupant {

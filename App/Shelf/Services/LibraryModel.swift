@@ -2944,6 +2944,8 @@ final class LibraryModel {
     var exportOptions = ExportPreset.archive.options
     /// Whether only the selected books go, rather than the whole library.
     var exportsSelectionOnly = false
+    /// Lets only the plan that was asked for last reach the button.
+    private var exportGate = ExportPlanGate()
 
     func beginExport(selectionOnly: Bool) {
         exportsSelectionOnly = selectionOnly && !selectedEntries.isEmpty
@@ -2952,22 +2954,35 @@ final class LibraryModel {
 
     /// What would be written. Asked again whenever an option changes, because
     /// the count under the button has to be the count the button executes.
-    func planExport() async {
+    ///
+    /// Not `async`: the old plan has to be gone before this returns, or ⏎ still
+    /// runs it.
+    func planExport() {
         guard let library, let destination = exportDestination else { return }
+        guard let ticket = exportGate.begin(exportOptions) else {
+            exportPhase = .choosing
+            return
+        }
         if let refusal = ExportDestination.refusal(for: destination, libraryRoot: library.root) {
             exportPhase = .refused(refusal)
             return
         }
         exportPhase = .planning
-        let entries = exportsSelectionOnly ? selectedEntries : self.entries
+        let selectionOnly = exportsSelectionOnly
+        let entries = selectionOnly ? selectedEntries : self.entries
         let options = exportOptions
         let root = library.root
-        let plan = await Task.detached(priority: .userInitiated) {
-            ExportPlanner.plan(
-                entries: entries, libraryRoot: root, destination: destination, options: options,
-                manifest: ExportManifest.read(at: destination))
-        }.value
-        exportPhase = .ready(plan)
+        Task {
+            let plan = await Task.detached(priority: .userInitiated) {
+                ExportPlanner.plan(
+                    entries: entries, libraryRoot: root, destination: destination, options: options,
+                    manifest: ExportManifest.read(at: destination),
+                    coversWholeLibrary: !selectionOnly)
+            }.value
+            // The sheet may have been closed meanwhile, or asked for another.
+            guard exportGate.admits(ticket), exportPhase == .planning else { return }
+            exportPhase = .ready(plan)
+        }
     }
 
     func runExport(_ plan: ExportPlan) {

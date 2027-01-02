@@ -55,21 +55,23 @@ public struct ExportReport: Equatable, Sendable {
     public var hardLinkCount: Int
     public var options: ExportOptions
     /// Files an earlier run of this export wrote that this one replaced with
-    /// differently named ones, and took away.
+    /// differently named ones, and moved to the Trash.
     public var removed: [String]
     /// Ones it would have taken away and did not, because they are no longer
-    /// the size it wrote them — somebody has changed them.
+    /// what it wrote — somebody has changed them.
     public var keptBack: [String]
-    /// Paths that were not written because a file this export did not write
-    /// was already there.
+    /// Paths that were not written because the file there is not what this
+    /// export wrote: somebody else's, or its own and changed since.
     public var occupied: [String]
+    /// Ones that should have gone to the Trash and could not, so they stayed.
+    public var notTrashed: [String]
 
     public init(
         libraryName: String, destination: URL, startedAt: Date, duration: TimeInterval,
         written: [Written], unchanged: Int, skipped: [SkippedExport], failures: [Failure],
         copiedBytes: Int64, hardLinkCount: Int, options: ExportOptions,
         removed: [String] = [], keptBack: [String] = [],
-        occupied: [String] = []
+        occupied: [String] = [], notTrashed: [String] = []
     ) {
         self.libraryName = libraryName
         self.destination = destination
@@ -85,6 +87,7 @@ public struct ExportReport: Equatable, Sendable {
         self.removed = removed
         self.keptBack = keptBack
         self.occupied = occupied
+        self.notTrashed = notTrashed
     }
 
     public var bookCount: Int {
@@ -148,22 +151,28 @@ public struct ExportReport: Equatable, Sendable {
         if !removed.isEmpty {
             lines.append("")
             lines.append(
-                "Written by an earlier run of this export and no longer wanted — taken away: \(removed.count)")
+                "Written by an earlier run of this export under an old name — moved to the Trash: \(removed.count)")
             lines.append("  (a book whose title has changed has a new file name; the old one would")
             lines.append("   otherwise be imported back in preference to it)")
-            for path in removed.prefix(50) { lines.append("  \(path)") }
+            for path in removed { lines.append("  \(path)") }
         }
 
         if !keptBack.isEmpty {
             lines.append("")
-            lines.append("Left alone, because they are not the size this export wrote them: \(keptBack.count)")
+            lines.append("Old names left alone, because the files have been changed since: \(keptBack.count)")
             for path in keptBack { lines.append("  \(path)") }
+        }
+
+        if !notTrashed.isEmpty {
+            lines.append("")
+            lines.append("Could not be moved to the Trash, so still there under an old name: \(notTrashed.count)")
+            for path in notTrashed { lines.append("  \(path)") }
         }
 
         if !occupied.isEmpty {
             lines.append("")
             lines.append(
-                "NOT WRITTEN, because a file this export did not write is already there: \(occupied.count)")
+                "NOT WRITTEN, because the file there is not what this export wrote: \(occupied.count)")
             for path in occupied { lines.append("  \(path)") }
         }
 

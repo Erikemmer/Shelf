@@ -1007,14 +1007,19 @@ rubbish in it. What each field is for:
   a run that was cut short leaves behind. Rows from a run with other options are
   kept for the same reason. A row whose `path` is not a plain relative path, or
   leads out of the destination through a symlink, is not believed.
-* **What is no longer in `entries` gets removed.** A retitled book has a new
-  file name; the old file must go, or the destination holds the book twice and
-  the older copy wins the next import. Only paths the manifest names, only at
-  the size it recorded, and every removal named in the report.
+* **`writtenSHA256`** is the digest of the bytes at the *destination* (since 28
+  December 2026; optional, so older manifests still read). A file is replaced or
+  moved away only while it still has it. In an older manifest `sha256` stands in
+  for books and OPFs; a cover has nothing that can, and is left alone.
+* **An entry whose file has a new name goes to the Trash.** A retitled book has a
+  new file name; the old file must go, or the destination holds the book twice
+  and the older copy wins the next import. Only when the whole library is
+  exported, the same book gets a new file of the same kind, and every step of it
+  worked. An entry that is merely not in the plan stays, and so does its file.
 
 **The direction is one-way and stays one-way.** This file records what Shelf
 *wrote*. It is never consulted to find out what a book is: somebody who edits
-an exported OPF has edited a copy. That is the difference between an export and
+an exported OPF has edited a copy, which the next export leaves alone. That is the difference between an export and
 a sync, and Shelf does not offer a sync (ADR 0019).
 
 ### What an export writes, per preset

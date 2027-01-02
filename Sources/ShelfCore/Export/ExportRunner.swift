@@ -20,13 +20,16 @@ import Foundation
 public struct ExportRunner: Sendable {
     private let makeHasher: HasherFactory
     private let freeSpace: FreeSpaceProbe
+    private let disposal: FolderDisposal
 
     public init(
         makeHasher: @escaping HasherFactory,
-        freeSpace: @escaping FreeSpaceProbe = FileManager.defaultFreeSpaceProbe
+        freeSpace: @escaping FreeSpaceProbe = FileManager.defaultFreeSpaceProbe,
+        disposal: FolderDisposal = .trash
     ) {
         self.makeHasher = makeHasher
         self.freeSpace = freeSpace
+        self.disposal = disposal
     }
 
     public static let partialPrefix = ".shelf-export-"
@@ -104,6 +107,8 @@ public struct ExportRunner: Sendable {
         var failures: [ExportReport.Failure] = []
         var occupied = options.plan.occupied.map(\.path)
         var alreadyThere = 0
+        // Books with a step that did not work. Their old files stay.
+        var unfinished: Set<UUID> = []
         var linked = 0
         var bytes: Int64 = 0
         var done: Int64 = 0
@@ -124,8 +129,12 @@ public struct ExportRunner: Sendable {
                 let wasLinked = placement.isHardLink
                 rows[key] = .init(
                     path: operation.destinationPath, bookID: operation.bookID,
-                    sha256: operation.sha256, byteSize: operation.byteSize,
-                    isHardLink: wasLinked)
+                    sha256: operation.sha256,
+                    // What is really there, because the next run compares it
+                    // with what it finds.
+                    byteSize: folder.occupant(at: operation.destinationPath).byteSize
+                        ?? operation.byteSize,
+                    isHardLink: wasLinked, writtenSHA256: placement.digest)
                 guard placement.wasWritten else {
                     alreadyThere += 1
                     continue
@@ -137,8 +146,10 @@ public struct ExportRunner: Sendable {
                         path: operation.destinationPath, byteSize: operation.byteSize,
                         isHardLink: wasLinked))
             } catch CopyError.occupied {
+                unfinished.insert(operation.bookID)
                 occupied.append(operation.destinationPath)
             } catch {
+                unfinished.insert(operation.bookID)
                 failures.append(
                     .init(
                         title: operation.title, path: operation.destinationPath,
@@ -146,26 +157,34 @@ public struct ExportRunner: Sendable {
             }
         }
 
-        // What the last run wrote and this one does not want. Shelf's own
-        // output, at paths its own manifest names, and only while the file is
-        // still the size that manifest recorded.
+        // What this run has written under another name. The old file goes only
+        // when every step of its book has worked and the run was not stopped,
+        // only while it is byte for byte what was written, and only to the
+        // Trash: it may be the last good copy, and if this was wrong
+        // somebody has to be able to get it back.
         var removed: [String] = []
         var keptBack: [String] = []
-        for entry in options.plan.stale {
+        var notTrashed: [String] = []
+        let superseded =
+            Task.isCancelled ? [] : options.plan.stale.filter { !unfinished.contains($0.bookID) }
+        for entry in superseded {
             let key = entry.path.lowercased()
             let occupant = folder.occupant(at: entry.path)
             guard occupant != .nothing, let url = folder.locate(entry.path) else {
                 rows[key] = nil
                 continue
             }
-            guard occupant == .file(byteSize: entry.byteSize) else {
+            guard occupant == .file(byteSize: entry.byteSize), isAsWritten(url, by: entry) else {
                 // Somebody has changed it. It is theirs now.
                 keptBack.append(entry.path)
                 continue
             }
-            if (try? FileManager.default.removeItem(at: url)) != nil {
+            do {
+                _ = try disposal.dispose(url)
                 removed.append(entry.path)
                 rows[key] = nil
+            } catch {
+                notTrashed.append(entry.path)
             }
         }
 
@@ -206,7 +225,8 @@ public struct ExportRunner: Sendable {
             options: options.plan.options,
             removed: removed.sorted(),
             keptBack: keptBack.sorted(),
-            occupied: occupied.sorted())
+            occupied: occupied.sorted(),
+            notTrashed: notTrashed.sorted())
         if folder.occupant(at: ExportReport.fileName) != .somethingElse {
             try? report.append(at: destination)
         }
@@ -216,10 +236,10 @@ public struct ExportRunner: Sendable {
     // MARK: One file
 
     private enum Placement {
-        case copied
-        case linked
+        case copied(digest: String)
+        case linked(digest: String)
         /// The right file was there already, so nothing was written.
-        case alreadyThere(isHardLink: Bool)
+        case alreadyThere(isHardLink: Bool, digest: String)
 
         var wasWritten: Bool {
             if case .alreadyThere = self { return false }
@@ -229,7 +249,13 @@ public struct ExportRunner: Sendable {
             switch self {
             case .copied: return false
             case .linked: return true
-            case .alreadyThere(let isHardLink): return isHardLink
+            case .alreadyThere(let isHardLink, _): return isHardLink
+            }
+        }
+        /// Of the bytes at the destination.
+        var digest: String {
+            switch self {
+            case .copied(let digest), .linked(let digest), .alreadyThere(_, let digest): return digest
             }
         }
     }
@@ -261,7 +287,7 @@ public struct ExportRunner: Sendable {
         _ operation: ExportOperation, at target: URL, in folder: ExportDestination,
         previous: ExportManifest.Entry?, mayLink: Bool
     ) throws -> Placement? {
-        guard case .file(let byteSize) = folder.occupant(at: operation.destinationPath) else {
+        guard case .file = folder.occupant(at: operation.destinationPath) else {
             throw CopyError.occupied
         }
         if let previous, previous.bookID != operation.bookID { throw CopyError.occupied }
@@ -269,15 +295,31 @@ public struct ExportRunner: Sendable {
             // One file under two names. If it is even one *name*, the target is
             // the library's own file and there is no second copy to fall back on.
             guard !isSameName(source, target) else { throw CopyError.occupied }
-            return mayLink ? .alreadyThere(isHardLink: true) : nil
+            return mayLink
+                ? .alreadyThere(isHardLink: true, digest: try linkedDigest(operation, source)) : nil
         }
-        if previous != nil { return nil }
-        // Not in the manifest. A run that was cut short leaves such files, and
-        // the same contents are Shelf's own; anything else is not.
-        guard byteSize == operation.byteSize, try holdsTheSame(operation, as: target) else {
-            throw CopyError.occupied
-        }
-        return .alreadyThere(isHardLink: false)
+        // Read, and not judged by its size: what is replaced is gone, and an
+        // edit can leave the size as it was.
+        let digest = try FileDigest.sha256(of: target, makeHasher: makeHasher)
+        if let previous, previous.contentDigest == digest { return nil }
+        // Not what the manifest says. A run that was cut short leaves such
+        // files, and then the contents are the very ones to be written;
+        // anything else is somebody's own.
+        guard try digest == wantedDigest(operation) else { throw CopyError.occupied }
+        return .alreadyThere(isHardLink: false, digest: digest)
+    }
+
+    private func isAsWritten(_ url: URL, by entry: ExportManifest.Entry) -> Bool {
+        guard let written = entry.contentDigest else { return false }
+        return (try? FileDigest.sha256(of: url, makeHasher: makeHasher)) == written
+    }
+
+    /// The digest of a file that was linked. The index knows a book's, and
+    /// reading every book would cost what the link has just saved; a cover is
+    /// small and the index does not know it.
+    private func linkedDigest(_ operation: ExportOperation, _ source: URL) throws -> String {
+        if operation.kind == .bookFile, !operation.sha256.isEmpty { return operation.sha256 }
+        return try FileDigest.sha256(of: source, makeHasher: makeHasher)
     }
 
     private func isSameName(_ one: URL, _ other: URL) -> Bool {
@@ -286,15 +328,12 @@ public struct ExportRunner: Sendable {
                 == FileIdentity.of(other.deletingLastPathComponent().resolvingSymlinksInPath())
     }
 
-    private func holdsTheSame(_ operation: ExportOperation, as target: URL) throws -> Bool {
-        let wanted =
-            if let source = operation.source {
-                try FileDigest.sha256(of: source, makeHasher: makeHasher)
-            } else {
-                FileDigest.sha256(
-                    of: Data((operation.renderedText ?? "").utf8), makeHasher: makeHasher)
-            }
-        return try FileDigest.sha256(of: target, makeHasher: makeHasher) == wanted
+    private func wantedDigest(_ operation: ExportOperation) throws -> String {
+        guard let source = operation.source else {
+            return FileDigest.sha256(
+                of: Data((operation.renderedText ?? "").utf8), makeHasher: makeHasher)
+        }
+        return try FileDigest.sha256(of: source, makeHasher: makeHasher)
     }
 
     private func write(
@@ -307,7 +346,7 @@ public struct ExportRunner: Sendable {
             let partial = partialURL(beside: target)
             try Data((operation.renderedText ?? "").utf8).write(to: partial, options: .atomic)
             try settle(partial, at: target, replaces: replaces)
-            return .copied
+            return .copied(digest: try wantedDigest(operation))
         }
 
         let partial = partialURL(beside: target)
@@ -317,7 +356,7 @@ public struct ExportRunner: Sendable {
         // optimisation.
         if mayLink, (try? FileManager.default.linkItem(at: source, to: partial)) != nil {
             try settle(partial, at: target, replaces: replaces)
-            return .linked
+            return .linked(digest: try linkedDigest(operation, source))
         }
 
         let sourceDigest = try copy(from: source, to: partial)
@@ -327,7 +366,7 @@ public struct ExportRunner: Sendable {
             throw CopyError.checksumMismatch
         }
         try settle(partial, at: target, replaces: replaces)
-        return .copied
+        return .copied(digest: writtenDigest)
     }
 
     private func partialURL(beside target: URL) -> URL {

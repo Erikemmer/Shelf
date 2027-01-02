@@ -109,6 +109,8 @@ reasonably.
 
 ## Consequences
 
+*(Decisions 4 and 5 are amended by the addenda at the end.)*
+
 * + A library can leave Shelf at any moment and come back whole. That is
   checked rather than claimed: `Scripts/proof-run.sh` exports an archive,
   imports it into an empty library and compares titles, authors, ratings, read
@@ -141,4 +143,26 @@ for what it *writes over*, which this ADR had taken for granted:
 * The manifest is input. Its paths have to be plain relative paths that stay
   inside the destination.
 
-Decision 4 stands: an exported OPF somebody has edited is still overwritten.
+## Addendum, 28 December 2026: what an export takes away
+
+Decision 5 said "a book whose title has changed" and was built as "whatever this
+plan does not contain". Those are different sets, and the second one holds the
+last good copy of a book that is gone from the library. Erik's decision is the
+safe variant:
+
+* An old file goes only when its book is in this plan, the plan writes a file of
+  the same kind for that book, and every step of that book has worked. The kind
+  matters because a format missing from the library, or not chosen this time, is
+  not a renamed file.
+* **Nothing is taken away for a book that is not in the plan.** Books deleted
+  from the library stay in the archive; removing them would have to be a command
+  of its own. A selection, a skipped book, a failure and a cancelled run take
+  nothing away.
+* It goes to the Trash, never `removeItem`. Where there is no Trash it stays and
+  is named. The dialogue lists the names before anything is pressed.
+* A file is Shelf's to replace or move only while it is byte for byte what Shelf
+  wrote; the size decides in the plan and a digest right before the act. **This
+  amends decision 4**: an exported OPF somebody has edited is no longer
+  overwritten but left alone and named. It is still never read back.
+* "Unchanged" means the file is there, at its size. A missing one is written
+  again.
