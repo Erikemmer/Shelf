@@ -25,6 +25,7 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
+. "$HERE/own-folder.sh"
 ROOT="$(cd "$HERE/.." && pwd)"
 LANGUAGE="${SHELF_SHOT_LANGUAGE:-en}"
 CACHE="$HOME/Library/Caches/Shelf/write-into-book-cover-11"
@@ -108,6 +109,7 @@ sips -s format jpeg -z 525 350 "$ICON_DIR/icon_256x256@2x.png" --out "$COVERS/ad
 # its own fixture: "The Glass Almanac" actually gets its file replaced by
 # scene 4, so a second run against a stale library would start from a book
 # already changed.
+require_own_folder "$LIB" --library
 rm -rf "$LIB"
 FIXTURE_OUT=$("$TOOL" epub-cover-write-fixture "$LIB" "$COVERS/old.jpg" "$COVERS/new.jpg" "$COVERS/added.jpg" 2>&1) \
     || fail "epub-cover-write-fixture failed:
@@ -134,9 +136,7 @@ say "pid $PID"
 
 cleanup() {
     [ -n "${PID:-}" ] || return
-    osascript -e 'tell application "Shelf" to quit' >/dev/null 2>&1
-    sleep 2
-    kill -0 "$PID" 2>/dev/null && kill "$PID" 2>/dev/null
+    quit_own_shelf "$PID"
 }
 trap 'cleanup; restore_app_language' EXIT
 

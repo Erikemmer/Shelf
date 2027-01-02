@@ -47,7 +47,7 @@ mkdir -p "$OUT"
 for IMAGE in KOBOeReader Kindle tolino PocketBook; do
     rm -f "$CACHE/device-images/$IMAGE.dmg"
 done
-"$HERE/device-images.sh" make "$CACHE/device-images" >/dev/null 2>&1 || fail "could not make the disk images"
+"$HERE/device-images.sh" make "$CACHE/device-images" >/dev/null || fail "could not make the disk images"
 [ -d /Volumes/KINDLE ] || fail "the Kindle image did not mount"
 say "four readers mounted"
 
@@ -329,13 +329,7 @@ click "desc=Cancel" >/dev/null 2>&1
 # is this session's to do (CLAUDE.md), and ending it *properly* is the part
 # that was learned here.
 say "quitting the Shelf this script started"
-osascript -e 'tell application "Shelf" to quit' >/dev/null 2>&1
-WAITED=0
-while pgrep -x Shelf >/dev/null; do
-    WAITED=$((WAITED + 1))
-    [ "$WAITED" -lt 15 ] || { kill "$PID" 2>/dev/null; break; }
-    sleep 1
-done
+quit_own_shelf "$PID"
 sleep 2
 "$HERE/device-images.sh" unmount >/dev/null 2>&1
 say "done – $OUT"

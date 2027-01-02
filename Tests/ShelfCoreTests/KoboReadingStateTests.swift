@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 import Testing
 
 @testable import ShelfCore
@@ -19,6 +20,35 @@ struct KoboReadingStateTests {
         try SyntheticKoboDatabase(entries: entries)
             .write(to: volume.appendingPathComponent(KoboReadingState.relativePath))
         return volume
+    }
+
+    @Test("the fixture never replaces a database it did not write")
+    func aForeignDatabaseIsKept() throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.folder("volume").appendingPathComponent(KoboReadingState.relativePath)
+        try FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let theirs = try DatabaseQueue(path: url.path)
+        try theirs.write { try $0.execute(sql: "CREATE TABLE content (ContentID TEXT)") }
+        try theirs.close()
+        let before = try Data(contentsOf: url)
+
+        #expect(throws: SyntheticKoboDatabase.WriteError.self) {
+            try SyntheticKoboDatabase(entries: []).write(to: url)
+        }
+        #expect(try Data(contentsOf: url) == before)
+    }
+
+    @Test("its own database and the empty placeholder of a disk image are replaced")
+    func itsOwnDatabaseIsReplaced() throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.folder("volume").appendingPathComponent(KoboReadingState.relativePath)
+        try FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: url)
+
+        try SyntheticKoboDatabase(entries: []).write(to: url)
+        try SyntheticKoboDatabase(entries: []).write(to: url)
     }
 
     @Test("progress, read status and the device's own shelves come back")

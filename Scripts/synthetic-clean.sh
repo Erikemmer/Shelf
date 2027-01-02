@@ -7,15 +7,9 @@
 set -uo pipefail
 
 TARGET="${1:-$HOME/Library/Caches/Shelf/synthetic}"
-GUARD="$HOME/Library/Caches/Shelf"
-
-case "$TARGET" in
-    "$GUARD"/*) ;;
-    *)
-        echo "refusing: '$TARGET' is not under $GUARD" >&2
-        exit 2
-        ;;
-esac
+HERE="$(cd "$(dirname "$0")" && pwd)"
+. "$HERE/own-folder.sh"
+require_own_folder "$TARGET"
 
 if [ ! -d "$TARGET" ]; then
     echo "nothing to clean: $TARGET does not exist"

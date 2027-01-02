@@ -20,12 +20,16 @@
 #                                              a nearly full FAT32 Kindle, for
 #                                              the "no room" measurement
 #
-# It only ever detaches volumes whose names are in the table below — a session
-# never ends something it did not start (CLAUDE.md).
+# It only ever writes to and detaches volumes that `hdiutil` says are its own
+# images — a session never ends something it did not start (CLAUDE.md), and a
+# real reader of the same name is refused, not written to.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 CACHE="${DEVICE_IMAGE_DIR:-$HOME/Library/Caches/Shelf/measure-library-5/device-images}"
+# Only the self-test (test-own-folder.sh) points this somewhere else.
+VOLUMES="${SHELF_VOLUMES:-/Volumes}"
+. "$HERE/own-folder.sh"
 
 # name | file system | size | marker paths (space separated) | books folder
 #
@@ -53,9 +57,59 @@ volume_names() {
     for row in "${DEVICES[@]}"; do echo "${row%%|*}"; done
 }
 
+# Where the image at this path is mounted, or nothing. Asked of `hdiutil`,
+# because a volume's *name* proves nothing: these images carry the names real
+# readers mount under, so a reader on the desk answered every check by name —
+# and the proof run then wrote its books and its database onto it.
+mount_point_of() {
+    hdiutil info -plist 2>/dev/null | python3 -c '
+import os, plistlib, sys
+wanted = os.path.realpath(sys.argv[1])
+try:
+    images = plistlib.loads(sys.stdin.buffer.read()).get("images", [])
+except Exception:
+    sys.exit(1)
+for image in images:
+    if os.path.realpath(image.get("image-path", "")) == wanted:
+        for entity in image.get("system-entities", []):
+            if entity.get("mount-point"):
+                print(entity["mount-point"])
+                sys.exit(0)
+sys.exit(1)' "$1"
+}
+
+lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+
+# The volume is there, and it is the image at this path. FAT32 mounts under an
+# upper-case name, so the comparison ignores case like the file system does.
+is_own_volume() { # <name> <image>
+    local mounted
+    mounted="$(mount_point_of "$2")" || return 1
+    [ "$(lower "$mounted")" = "$(lower "$VOLUMES/$1")" ]
+}
+
+# Stops before anything is written when a volume of that name is something else.
+require_no_foreign_volume() { # <name> <image>
+    [ -d "$VOLUMES/$1" ] || return 0
+    is_own_volume "$1" "$2" && return 0
+    fail "$VOLUMES/$1 is not this script's disk image – a real reader? Eject it and run this again"
+}
+
+attach_own() { # <name> <image>
+    hdiutil attach "$2" -quiet || fail "could not mount $1"
+    is_own_volume "$1" "$2" || fail "$1 did not mount as $VOLUMES/$1 – is a real reader attached?"
+}
+
 make_images() {
+    local row name
+    # Every name first: half a set made beside a real reader helps nobody.
+    # "${DEVICES[@]}" is never empty under set -u: the literal table above.
+    for row in "${DEVICES[@]}"; do
+        name="${row%%|*}"
+        require_no_foreign_volume "$name" "$CACHE/$name.dmg"
+    done
     mkdir -p "$CACHE" || fail "cannot make $CACHE"
-    local row name fs size markers books image
+    local fs size markers books image
     # "${DEVICES[@]}" is never empty under set -u: the literal table above.
     for row in "${DEVICES[@]}"; do
         IFS='|' read -r name fs size markers books <<< "$row"
@@ -79,12 +133,13 @@ mount_images() {
         name="${row%%|*}"
         image="$CACHE/$name.dmg"
         [ -f "$image" ] || { say "no $name.dmg yet – run 'make' first"; continue; }
-        if [ -d "/Volumes/$name" ]; then
+        require_no_foreign_volume "$name" "$image"
+        if [ -d "$VOLUMES/$name" ]; then
             say "$name is already mounted"
             continue
         fi
-        hdiutil attach "$image" -quiet || fail "could not mount $name"
-        say "mounted /Volumes/$name"
+        attach_own "$name" "$image"
+        say "mounted $VOLUMES/$name"
     done
 }
 
@@ -95,37 +150,50 @@ lay_out() {
     # "${DEVICES[@]}" is never empty under set -u: the literal table above.
     for row in "${DEVICES[@]}"; do
         IFS='|' read -r name fs size markers books <<< "$row"
-        [ -d "/Volumes/$name" ] || continue
+        is_own_volume "$name" "$CACHE/$name.dmg" || continue
         for marker in $markers; do
             # `.kobo` is a file marker on a Kobo (`.kobo/KoboReader.sqlite`),
             # and the database itself is written by `shelf-tool kobo-synthesise`
             # once there are books to describe. The folder is what goes here.
-            mkdir -p "/Volumes/$name/$marker" || fail "could not make $marker on $name"
+            mkdir -p "$VOLUMES/$name/$marker" || fail "could not make $marker on $name"
         done
         # A Kobo is recognised by its database, not by the folder, so an empty
         # placeholder goes in until the synthetic one replaces it.
-        if [ "$name" = "KOBOeReader" ] && [ ! -f "/Volumes/$name/.kobo/KoboReader.sqlite" ]; then
-            : > "/Volumes/$name/.kobo/KoboReader.sqlite"
+        if [ "$name" = "KOBOeReader" ] && [ ! -f "$VOLUMES/$name/.kobo/KoboReader.sqlite" ]; then
+            : > "$VOLUMES/$name/.kobo/KoboReader.sqlite"
         fi
-        [ -n "$books" ] && mkdir -p "/Volumes/$name/$books"
+        [ -n "$books" ] && mkdir -p "$VOLUMES/$name/$books"
         say "laid out $name: $markers"
     done
 }
 
+# The images under ~/Library/Caches/Shelf that carry this name, wherever in
+# there they lie: `unmount` is not told the folder `make` was given.
+own_mount_points() { # <name>
+    hdiutil info -plist 2>/dev/null | python3 -c '
+import os, plistlib, sys
+cache = os.path.realpath(os.path.expanduser("~/Library/Caches/Shelf")) + os.sep
+try:
+    images = plistlib.loads(sys.stdin.buffer.read()).get("images", [])
+except Exception:
+    sys.exit(0)
+for image in images:
+    path = os.path.realpath(image.get("image-path", ""))
+    if path.startswith(cache) and os.path.basename(path) == sys.argv[1] + ".dmg":
+        for entity in image.get("system-entities", []):
+            if entity.get("mount-point"):
+                print(entity["mount-point"])' "$1"
+}
+
 unmount_images() {
-    local name
+    local name mounted
     while IFS= read -r name; do
-        [ -d "/Volumes/$name" ] || continue
-        # By name, and only the four this script makes: never end something
-        # this session did not start.
-        hdiutil detach "/Volumes/$name" -quiet 2>/dev/null \
-            && say "detached $name" \
-            || say "could not detach $name (in use?)"
-    done < <(volume_names)
-    local small
-    for small in /Volumes/KINDLESMALL /Volumes/KindleSmall; do
-        [ -d "$small" ] && hdiutil detach "$small" -quiet 2>/dev/null && say "detached $small"
-    done
+        while IFS= read -r mounted; do
+            hdiutil detach "$mounted" -quiet 2>/dev/null \
+                && say "detached $name" \
+                || say "could not detach $name (in use?)"
+        done < <(own_mount_points "$name")
+    done < <(volume_names; echo KindleSmall)
     return 0
 }
 
@@ -142,12 +210,12 @@ make_small() {
     local size_mb=40
     mkdir -p "$CACHE"
     local image="$CACHE/KindleSmall.dmg"
-    [ -d "/Volumes/KINDLESMALL" ] && hdiutil detach "/Volumes/KINDLESMALL" -quiet 2>/dev/null
+    require_no_foreign_volume KindleSmall "$image"
+    is_own_volume KindleSmall "$image" && hdiutil detach "$VOLUMES/KINDLESMALL" -quiet 2>/dev/null
     hdiutil create -size "${size_mb}m" -fs "MS-DOS FAT32" -volname "KindleSmall" -ov -quiet "$image" \
         || fail "could not make the small Kindle (FAT32 has a minimum size – try a larger one)"
-    hdiutil attach "$image" -quiet || fail "could not mount the small Kindle"
-    local mount="/Volumes/KINDLESMALL"
-    [ -d "$mount" ] || mount="/Volumes/KindleSmall"
+    attach_own KindleSmall "$image"
+    local mount="$VOLUMES/KINDLESMALL"
     mkdir -p "$mount/system" "$mount/documents"
 
     # Fill it, leaving room for the ballast file's own overhead.
@@ -156,6 +224,12 @@ make_small() {
     say "mounted $mount (${size_mb} MB FAT32, ~${free_mb} MB free after ballast)"
     df -m "$mount" | tail -1
 }
+
+case "${1:-make}" in
+    make | mount | small)
+        is_under_shelf_cache "${2:-$CACHE}" || fail "'${2:-$CACHE}' is not inside ~/Library/Caches/Shelf"
+        ;;
+esac
 
 case "${1:-make}" in
     make) CACHE="${2:-$CACHE}"; make_images ;;

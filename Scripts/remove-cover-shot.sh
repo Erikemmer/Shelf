@@ -94,9 +94,7 @@ say "pid $PID"
 
 cleanup() {
     [ -n "${PID:-}" ] || return
-    osascript -e 'tell application "Shelf" to quit' >/dev/null 2>&1
-    sleep 2
-    kill -0 "$PID" 2>/dev/null && kill "$PID" 2>/dev/null
+    quit_own_shelf "$PID"
 }
 trap 'cleanup; restore_app_language' EXIT
 

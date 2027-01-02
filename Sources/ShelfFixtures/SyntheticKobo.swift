@@ -44,14 +44,33 @@ public struct SyntheticKoboDatabase: Sendable {
         self.entries = entries
     }
 
+    public enum WriteError: Error, CustomStringConvertible {
+        case notOurDatabase(String)
+
+        public var description: String {
+            switch self {
+            case .notOurDatabase(let path):
+                return "\(path) was not written by this fixture – a real reader's reading history? Left alone."
+            }
+        }
+    }
+
     /// Writes the database to `url`, making its folder if it is not there.
+    ///
+    /// Replaces only an empty file or one it wrote itself. The volume it is
+    /// pointed at can be a real reader, whose database holds reading positions
+    /// and notes that exist nowhere else.
     public func write(to url: URL) throws {
         try FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? FileManager.default.removeItem(at: url)
+        if FileManager.default.fileExists(atPath: url.path) {
+            guard try Self.isReplaceable(url) else { throw WriteError.notOurDatabase(url.path) }
+            try FileManager.default.removeItem(at: url)
+        }
 
         let queue = try DatabaseQueue(path: url.path)
         try queue.write { db in
+            try db.execute(sql: "PRAGMA application_id = \(Self.applicationID)")
             // The columns Shelf reads, with the names and the underscore
             // prefixes a real device uses. The rest of a real `content` table
             // is another hundred columns, none of which this reads.
@@ -110,6 +129,20 @@ public struct SyntheticKoboDatabase: Sendable {
             }
         }
         try queue.close()
+    }
+
+    /// "SHLF", in the header field SQLite keeps for exactly this question.
+    static let applicationID: UInt32 = 0x5348_4C46
+
+    /// Read from the header's bytes rather than through SQLite, which would
+    /// touch a file that may be somebody's.
+    static func isReplaceable(_ url: URL) throws -> Bool {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let header = [UInt8](try handle.read(upToCount: 72) ?? Data())
+        if header.isEmpty { return true }
+        guard header.count == 72 else { return false }
+        return header[68..<72].reduce(UInt32(0)) { $0 << 8 | UInt32($1) } == applicationID
     }
 
     /// The date format a Kobo writes.

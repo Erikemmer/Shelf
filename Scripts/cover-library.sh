@@ -21,6 +21,7 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
+. "$HERE/own-folder.sh"
 ROOT="${1:-$HOME/Library/Caches/Shelf/cover-library-9}"
 SCRATCH="${SCRATCH:-$HOME/Library/Caches/Shelf/build}"
 TOOL="$SCRATCH/release/shelf-tool"
@@ -34,6 +35,7 @@ swift build -c release --scratch-path "$SCRATCH" >/dev/null || {
 SOURCE="$ROOT/source"
 LIBRARY="$ROOT/library"
 PICTURES="$ROOT/pictures"
+require_own_folder "$ROOT"
 rm -rf "$ROOT"
 mkdir -p "$ROOT" "$PICTURES"
 
