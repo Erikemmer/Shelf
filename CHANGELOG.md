@@ -3,6 +3,23 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Chore — the proof tool asks first, and the CI checks more · 28 December 2026
+
+- **`shelf-tool` no longer changes just any library.** The proof commands that
+  write into one (`bulk-edit`, `unshelve`, `edit`, `merge` and six more) refuse a
+  library outside `~/Library/Caches/Shelf` unless `--really` is given. The path
+  is resolved first, so `..` and a link are no way round. `shelf-proof.sh` and
+  `shots-2c.sh` ask the same before they start.
+- **The `epub-…` commands never write into the folder they read**, nor into a
+  library.
+- **The CI runs the script guards, their tests and the contrast check**, may only
+  read the repository, and stops a job that hangs.
+- **GRDB and Sparkle are pinned to one version** (7.12.0 and 2.11.1, the ones in
+  use). A range let the CI and a release take different ones.
+
+**Not in the CI:** the formatter. The runner's swift-format is older than this
+Mac's and would judge the same line differently; `make lint` here still runs it.
+
 ## Fix — merging copies of the same name, and taking a merge back · 28 December 2026
 
 Two copies of one book have the same title and author, so their files have the

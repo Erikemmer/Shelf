@@ -5,7 +5,23 @@ on:
     branches: [main]
   pull_request:
 
+# Every job only reads the repository. Nothing here may push, comment or
+# release, whatever a step or a dependency tries.
+permissions:
+  contents: read
+
 jobs:
+  # `make lint` on Linux and on the runner's Xcode would each bring their own
+  # swift-format, and two versions do not agree. So the formatter's job is the
+  # app's own Mac; the guards and the script tests run in both.
+  scripts:
+    name: Script guards
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - run: make lint-scripts
+
   # The core on Linux is the guard rail that keeps AppKit, ImageIO and PDFKit
   # out of `ShelfCore`. Every rule that can be wrong – the EPUB reader, the
   # index schema, duplicate detection, folder names – is verified here. On the
@@ -17,6 +33,7 @@ jobs:
     name: ShelfCore tests (Linux)
     runs-on: ubuntu-24.04
     container: swift:6.1
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       # GRDB reaches the system SQLite through a `systemLibrary` target on
@@ -33,6 +50,7 @@ jobs:
   core-macos:
     name: ShelfCore tests (macOS)
     runs-on: macos-15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - name: Select Xcode
@@ -53,6 +71,7 @@ jobs:
   app-macos:
     name: App build (macOS)
     runs-on: macos-15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - name: Select Xcode
@@ -67,6 +86,9 @@ jobs:
         run: >
           xcodebuild -project Shelf.xcodeproj -scheme Shelf -configuration Debug
           CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO build
+      # Here and not beside the script guards: it reads the palette out of the
+      # SlateKit checkout, which only a build has resolved.
+      - run: make contrast
       # ShelfAppTests (docs/adr/0023-…): the unhosted app-side unit tests, the
       # same `xcodebuild test` that `make test-app` runs. The count is printed
       # so a log can show the tests really ran and were not silently zero.

@@ -14,7 +14,7 @@ SCRATCH ?= $(HOME)/Library/Caches/Shelf/build
 CACHE ?= $(HOME)/Library/Caches/Shelf
 SYNTHETIC ?= $(CACHE)/synthetic
 
-.PHONY: help bootstrap test test-core test-app build lint format project app app-debug smoke synthetic synthetic-clean proof \
+.PHONY: help bootstrap test test-core test-app build lint lint-scripts format project app app-debug smoke synthetic synthetic-clean proof \
 	online-proof online-library online-shots german-shots contrast accessibility runbook \
 	organize-library organize-shots release release-dry clean
 
@@ -58,6 +58,9 @@ build: ## Build ShelfCore
 
 lint: ## Check formatting with swift-format, and that no script can start Shelf without the guard
 	swift format lint --recursive --strict Sources Tests App
+	@$(MAKE) lint-scripts
+
+lint-scripts: ## The part of lint that needs no swift-format: the script guards and their tests
 	Scripts/check-shelf-guard.sh
 	Scripts/check-current-app-guard.sh
 	Scripts/test-current-shelf-app.sh

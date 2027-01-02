@@ -254,9 +254,18 @@ let usage = """
     organise.
 
     Test material belongs under ~/Library/Caches/Shelf, never under ~/Documents.
+    A proof command that changes a library (bulk-edit, bulk-tag-undo, edit, shelve,
+    unshelve, set-author, make-collision, merge, the two epub-…-write-fixture)
+    refuses one anywhere else unless --really is given. The epub-… commands never
+    write into the folder they read, nor into a library.
     """
 
-let arguments = Array(CommandLine.arguments.dropFirst())
+let given = Array(CommandLine.arguments.dropFirst())
+if let command = given.first, let refusal = ProofGround.refusal(command, Array(given.dropFirst())) {
+    print("refused: \(refusal)")
+    exit(2)
+}
+let arguments = given.filter { $0 != ProofGround.override }
 
 switch arguments.first {
 case "synthesise": try Commands.synthesise(Array(arguments.dropFirst()))

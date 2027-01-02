@@ -11,7 +11,7 @@ options:
 packages:
   ShelfCore:
     path: .
-  # The look, shared with Selector. Pinned to a tag, never to a path: an edit in
+  # The look, Shelf's own since September 2026. Pinned to a tag, never to a path: an edit in
   # the SlateKit working copy must not silently change what this app builds.
   # Raising it is a deliberate step – see docs/HANDOFF.md.
   SlateKit:
@@ -22,7 +22,9 @@ packages:
   # Erikemmer/shelf-releases – see docs/adr/0022-updates-separate-delivery-sparkle.md.
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
-    from: 2.10.0
+    # One version, as for SlateKit: a release must not pick up a newer updater
+    # than the one that was tested.
+    exactVersion: 2.11.1
 
 settings:
   base:
