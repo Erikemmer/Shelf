@@ -51,6 +51,21 @@ struct MetadataMergeTests {
         #expect(try !line(lines, "title").isTickedByDefault)
     }
 
+    /// "3" is a place in *their* series. Beside the name of another one it
+    /// says something nobody claimed.
+    @Test("a number is offered for the series it belongs to, and for no other")
+    func seriesNumberNeedsItsSeries() {
+        var found = candidate()
+        found.series = SeriesRef(name: "Dune Chronicles", index: 3)
+        func offers(_ series: SeriesRef?) -> Bool {
+            MetadataMerge.proposals(for: Book(title: "Dune", series: series), from: found)
+                .contains { $0.targetID == "seriesIndex" }
+        }
+        #expect(!offers(SeriesRef(name: "My Series")))
+        #expect(offers(SeriesRef(name: "dune chronicles ")))
+        #expect(offers(nil))
+    }
+
     /// What the Sprint 6 screenshot of *Fantastic Mr Fox* showed: Open
     /// Library's search answers a **work**, and hands out one of its editions'
     /// publisher, language and year. For a Puffin paperback it offered

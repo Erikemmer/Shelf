@@ -219,7 +219,7 @@ public enum MetadataMerge {
         add(
             .field(.seriesIndex), BookField.seriesIndex.label,
             current: BookField.seriesIndex.text(of: book),
-            proposed: candidate.series?.index.map(BookField.number))
+            proposed: candidate.series.flatMap { $0.mayNumber(book.series) ? $0.index.map(BookField.number) : nil })
         add(
             .field(.publisher), BookField.publisher.label,
             current: BookField.publisher.text(of: book), proposed: candidate.publisher)

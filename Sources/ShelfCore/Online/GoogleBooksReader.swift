@@ -73,13 +73,10 @@ public enum GoogleBooksReader {
             let volumes = info["volumeSeries"] as? [[String: Any]],
             let first = volumes.first
         else { return nil }
-        // The API gives the series by id, not by name, in `volumeSeries`; the
-        // human name is in `bookDisplayNumber` only as a number. A series
-        // without a name is not a series, so this is deliberately narrow.
-        guard
-            let name = OpenLibraryReader.string(info["title"] as Any?)
-                ?? OpenLibraryReader.string(first["seriesId"])
-        else { return nil }
+        // `volumeSeries` names the series by an id of Google's own, which is
+        // not a name. A series without one is not a series, so this is
+        // deliberately narrow.
+        guard let name = OpenLibraryReader.string(info["title"] as Any?) else { return nil }
         let index = (first["orderNumber"] as? Int).map(Double.init)
         return SeriesRef(name: name, index: index)
     }

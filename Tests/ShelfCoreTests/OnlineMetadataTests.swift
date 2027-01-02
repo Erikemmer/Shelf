@@ -237,6 +237,16 @@ struct MetadataScoreTests {
         #expect(sequel < book)
     }
 
+    /// Google names the series by an id of its own. As a name it is noise.
+    @Test("a series without a name is no series")
+    func googleSeriesID() {
+        let volumes: [[String: Any]] = [["seriesId": "FY4sGwAAABAGzM", "orderNumber": 3]]
+        #expect(GoogleBooksReader.series(["volumeSeries": volumes]) == nil)
+        #expect(
+            GoogleBooksReader.series(["title": "Dune Chronicles", "volumeSeries": volumes])
+                == SeriesRef(name: "Dune Chronicles", index: 3))
+    }
+
     @Test("a different book by the same author scores the author and not the title")
     func wrongBook() {
         let query = MetadataQuery.titleAuthor(title: "The Left Hand of Darkness", author: "Ursula K. Le Guin")

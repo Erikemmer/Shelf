@@ -107,6 +107,15 @@ struct CalibreFieldSourceTests {
         #expect(result.proposals.isEmpty)
     }
 
+    @Test("the number of another series is not hung on this one") func seriesNumber() {
+        let match = calibreBook(series: SeriesRef(name: "Eine Reihe", index: 3))
+        let other = Book(title: "Ein Titel", authors: ["Eine Autorin"], series: SeriesRef(name: "Meine Reihe"))
+        #expect(CalibreFieldSource.fill(other, from: match).book.series == SeriesRef(name: "Meine Reihe"))
+
+        let same = Book(title: "Ein Titel", authors: ["Eine Autorin"], series: SeriesRef(name: "eine reihe"))
+        #expect(CalibreFieldSource.fill(same, from: match).book.series?.index == 3)
+    }
+
     @Test("tags are applied only when the book has none of its own") func tagsOnlyWhenNone() {
         let withNoTags = Book(title: "Ein Titel", authors: ["Eine Autorin"])
         let withTags = { () -> Book in

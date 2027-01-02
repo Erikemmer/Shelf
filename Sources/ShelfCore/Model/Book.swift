@@ -213,6 +213,18 @@ public struct SeriesRef: Equatable, Hashable, Sendable, Codable {
         self.index = index
     }
 
+    /// Whether this one's number means anything beside `other`: only when that
+    /// is the same series, or none yet. The third book of somebody else's
+    /// series is not the third of this one.
+    func mayNumber(_ other: SeriesRef?) -> Bool {
+        func key(_ name: String) -> String {
+            name.trimmingCharacters(in: .whitespacesAndNewlines)
+                .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        }
+        guard let other, !key(other.name).isEmpty else { return true }
+        return key(name) == key(other.name)
+    }
+
     /// "Mistborn #3" / "Mistborn #3.5" / "Mistborn" – the index without a
     /// trailing ".0", because nobody writes the third book as 3.0.
     public var display: String {

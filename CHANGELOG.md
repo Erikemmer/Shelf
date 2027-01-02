@@ -3,6 +3,14 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — a series number stays with its series · 28 December 2026
+
+- **Google's own id for a series was offered as its name.** Without a real name
+  nothing is offered.
+- **The number of another series was hung on the book's own**, from the net and
+  from Calibre ("My Series" became "My Series #3"). It is offered only where the
+  names agree, or where the book has no series yet.
+
 ## Fix — Calibre: the day a book was added, DRM, and columns · 28 December 2026
 
 - **Books were "added today".** Calibre writes microseconds into its times, and
