@@ -157,6 +157,11 @@ Full schema: [docs/DATA-MODEL.md](DATA-MODEL.md).
 4. `LibraryModel.reload()` reads everything the window shows in one pass: all
    entries in the current sort order, the totals, and the tag/author/series/
    format facets.
+   Inside `reload()`, `refreshCoversOnDisk` walks the book folders once —
+   `CoverReplacement.scan`, one `stat` per book. A book with **no** cover
+   additionally gets one directory listing, so a cover a crash stranded in a
+   hidden `.shelf-cover-aside-*` folder mid-swap is renamed back
+   (ADR 0020, addendum). Books that have a cover cost what they always did.
 5. The filter is applied in memory and the warmer starts in rings around the
    selection. The disk cache is trimmed once, in the background.
 

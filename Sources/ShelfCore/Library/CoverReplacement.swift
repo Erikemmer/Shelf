@@ -319,6 +319,58 @@ public enum CoverReplacement {
 }
 
 extension CoverReplacement {
+    /// What one pass over the book folders found about covers.
+    public struct Scan: Equatable, Sendable {
+        /// Books with a cover file beside them — what
+        /// `CoverFile.booksWithACover` answers, *after* recovery.
+        public var withCover: Set<UUID> = []
+        /// Books whose cover a crash had stranded and this pass put back.
+        public var restored: [UUID] = []
+        /// Pictures still sitting in a `.shelf-cover-aside-*` holder, by the
+        /// book's folder (relative to the library), because they could not be
+        /// moved back. Nothing was deleted.
+        public var leftBehind: [String: [String]] = [:]
+    }
+
+    /// The walk over the book folders that decides which books have a cover,
+    /// with recovery of stranded covers folded in (ADR 0020, addendum).
+    ///
+    /// **Why here and not in a second pass.** Opening a library reads the
+    /// index; the only thing that touches every book folder is the question
+    /// "does this book have a cover" (`CoverFile.booksWithACover`, one `stat`
+    /// per book). A book a crash left without a cover is, by definition, one
+    /// for which that question came back *no*. So only those folders pay for
+    /// one directory listing; a folder that has its cover costs exactly what
+    /// it cost before.
+    ///
+    /// **What it deliberately does not do.** A folder that *has* a cover and a
+    /// leftover holder (the Trash refused after a finished swap) is not
+    /// visited: the book is correct, the holder is only clutter, and finding it
+    /// would take a listing of every folder. The next replace in that folder
+    /// still offers it to the Trash. The Trash is therefore never asked here:
+    /// a pass that only restores renames and never deletes.
+    public static func scan(
+        root: URL, entries: [LibraryEntry], disposal: FolderDisposal = .trash
+    ) -> Scan {
+        var scan = Scan()
+        for entry in entries {
+            let folder = root.appendingPathComponent(entry.folder, isDirectory: true)
+            if CoverFile.url(in: folder) != nil {
+                scan.withCover.insert(entry.id)
+                continue
+            }
+            let remaining = recoverAsides(in: folder, disposal: disposal)
+            if !remaining.isEmpty { scan.leftBehind[entry.folder] = remaining }
+            if CoverFile.url(in: folder) != nil {
+                scan.withCover.insert(entry.id)
+                scan.restored.append(entry.id)
+            }
+        }
+        return scan
+    }
+}
+
+extension CoverReplacement {
     /// What a commit turned out to do: the entry as it now is, or the refusal
     /// that stopped it.
     public enum Commit: Sendable {
