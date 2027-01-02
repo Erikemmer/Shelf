@@ -3,6 +3,23 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — Wi-Fi: limits, refusals and a question that is seen · 28 December 2026
+
+- **What a device may send before it is allowed is limited in all**, not only per
+  message: the book list, each path, the device name in bytes, and 60 seconds
+  for the whole greeting.
+- **"Refuse" holds for the address**, not only for that name. After three
+  refusals Shelf stops asking and says so in the sidebar.
+- **The question whether a device may connect is shown in the sync dialogue
+  too.** It was hidden behind it, while the dialogue said "Waiting for KOReader".
+- "Allow" is for the device that was named, not for whoever waits by then.
+- "Try Again" when port 9090 could not be opened. While files are being deleted
+  over Wi-Fi the dialogue says so, instead of "Nothing is selected".
+
+Red first with core tests against the KOReader stand-in. **Not checked:** a real
+KOReader, the dialogues by hand, and "Try Again" with Calibre really holding the
+port.
+
 ## Fix — foreign metadata stays, and a failed write is said · 28 December 2026
 
 - **The first edit dropped what Shelf has no field for** from a `metadata.opf`:

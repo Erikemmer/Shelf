@@ -14079,6 +14079,57 @@
         }
       }
     },
+    "Deleting from the device": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird vom Gerät gelöscht"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleting from the device"
+          }
+        }
+      }
+    },
+    "Try Again": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut versuchen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try Again"
+          }
+        }
+      }
+    },
+    "Several devices were refused, so Shelf no longer asks about new ones. Turn WLAN off and on again to change that.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mehrere Geräte wurden abgelehnt, deshalb fragt Shelf bei neuen nicht mehr nach. Schalte WLAN aus und wieder ein, um das zu ändern."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Several devices were refused, so Shelf no longer asks about new ones. Turn WLAN off and on again to change that."
+          }
+        }
+      }
+    },
     "Connected to %1$@ (%2$@)": {
       "extractionState": "manual",
       "localizations": {

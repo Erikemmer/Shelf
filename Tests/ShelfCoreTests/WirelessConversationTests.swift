@@ -92,6 +92,45 @@ struct WirelessConversationTests {
         #expect(!name.contains("\n"))
     }
 
+    /// Combining marks: one character, however many bytes.
+    @Test("a device name is short in bytes too")
+    func deviceNameBytes() async throws {
+        let device = FakeKOReader(deviceName: "e" + String(repeating: "\u{0301}", count: 100_000))
+        let name = try await conversation(with: device).handshake().deviceName
+        #expect(name.unicodeScalars.first == "e")
+        #expect(name.utf8.count <= WirelessLimits.maxDeviceNameBytes)
+    }
+
+    /// Every message is within its limit; it is the sum that filled the memory,
+    /// and all of it before anybody had said yes.
+    @Test("a book list that is too long ends the connection")
+    func listTooLong() async {
+        let half = WirelessLimits.maxFrameBytes / 2
+        let device = FakeKOReader(faults: [.padsTheList(books: 2 * WirelessLimits.maxListBytes / half, bytes: half)])
+        await #expect(throws: WirelessFailure.listTooLong) {
+            _ = try await conversation(with: device).handshake()
+        }
+        #expect(device.wasClosed)
+    }
+
+    @Test("a path no file system has is left out of the list")
+    func pathTooLong() async throws {
+        let long = String(repeating: "a", count: WirelessLimits.maxPathBytes) + ".epub"
+        let device = FakeKOReader(files: ["Fine.epub": Data([1]), long: Data([2])])
+        #expect(try await conversation(with: device).handshake().records.map(\.lpath) == ["Fine.epub"])
+    }
+
+    /// Each answer in time and all of them together not: nobody else could
+    /// connect meanwhile.
+    @Test("a device that is slow with every answer does not hold up the greeting for ever")
+    func slowGreeting() async {
+        let device = FakeKOReader(faults: [.takesItsTime(.milliseconds(40))])
+        await #expect(throws: WirelessFailure.timedOut) {
+            _ = try await conversation(with: device).handshake(within: .milliseconds(100))
+        }
+        #expect(device.wasClosed)
+    }
+
     // MARK: Sending
 
     @Test("a book counts as sent once it has been read back and its digest agrees")

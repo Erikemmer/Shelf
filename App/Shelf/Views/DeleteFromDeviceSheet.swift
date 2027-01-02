@@ -26,6 +26,8 @@ struct DeleteFromDeviceSheet: View {
                 done(outcome)
             } else if let confirmation = model.devices.deleteConfirmation {
                 asking(confirmation)
+            } else if model.devices.isDeleting {
+                SlateStatusBar(Loc.string("Deleting from the device"))
             } else {
                 Text(Loc.string("Nothing is selected on the device.")).foregroundStyle(Slate.textSecondary)
                 HStack {
