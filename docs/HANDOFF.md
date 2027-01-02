@@ -1,5 +1,36 @@
 # Handoff – where Shelf stands, and what is left
 
+## The review of December · 28 December 2026
+
+A review of the whole app was worked through in one stack of pull requests,
+12 and up, each on top of the one before. They have to be merged in that order.
+`CHANGELOG.md` has every change; the ADRs it touches are 0001, 0002, 0003,
+0004, 0012, 0015, 0018, 0019 and 0021 to 0024.
+
+Good to know before working on it:
+
+- `LibraryModel` is one class in many files, `LibraryModel+*.swift`, and
+  `LibraryModelBoundaryTests` keeps the rest of the app from writing into it.
+- Commands that change books or the index ask one rule, `LibraryOccupancy`,
+  before they open and before they run.
+- `library.json` is changed through `Library.update`, never written back whole
+  from memory.
+- The index has migrations v5 and v6. They run by themselves on first opening.
+
+Open:
+
+1. **The pull requests marked as waiting for a decision** at the end of the stack.
+2. **USB sync cannot replace a changed book**, as below.
+3. **Bringing a large file back from the Trash** still computes its checksum on
+   the main thread.
+4. **The answers of Open Library and Google Books** to a failed search are
+   English in the German window.
+5. **"12 books changed" after correcting a name** is worked out and shown nowhere.
+6. **Books imported onto a shelf that was just renamed** keep the later name when
+   the renaming is undone.
+7. **Not tried by hand:** any of it in the running app, on a real reader, a slow
+   card, a network volume or with a real KOReader.
+
 ## 1.3.0 is prepared, not released · 27 December 2026
 
 Version 1.3.0 (build 6) is in `project.yml`; the last published version is
