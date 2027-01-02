@@ -122,6 +122,24 @@ struct FormatDisposalTests {
         #expect(restoredDigest == kfx.sha256)
     }
 
+    @Test("restoring after an organise puts the file into the folder the book has now")
+    func restoresIntoTheMovedFolder() throws {
+        let folder = try TemporaryFolder()
+        let (library, entry) = try twoFormatBook(in: folder)
+        let bin = try Bin(in: folder.url)
+        let result = try FormatDisposal.remove(
+            entry.formats[1], from: entry, library: library, disposal: bin.disposal)
+        try FileManager.default.moveItem(
+            at: library.root.appendingPathComponent("A/Book (1)"),
+            to: library.root.appendingPathComponent("A/Better Title (1)"))
+
+        let restored = try FormatDisposal.restore(
+            result.movedAlong(to: "A/Better Title (1)"), library: library, makeHasher: hasher())
+
+        #expect(restored == library.root.appendingPathComponent("A/Better Title (1)/Book - A.kfx"))
+        #expect(!FileManager.default.fileExists(atPath: library.root.appendingPathComponent("A/Book (1)").path))
+    }
+
     @Test("a disposal that cannot say where the file went cannot be restored")
     func noTrashLocation() throws {
         let folder = try TemporaryFolder()

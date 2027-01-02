@@ -11664,6 +11664,23 @@
         }
       }
     },
+    "the book’s folder “%@” is not there. Nothing was written. Is the disk connected?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der Ordner „%@“ des Buchs ist nicht da. Es wurde nichts geschrieben. Ist das Laufwerk verbunden?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the book’s folder “%@” is not there. Nothing was written. Is the disk connected?"
+          }
+        }
+      }
+    },
     "the file is not in the library folder": {
       "extractionState": "manual",
       "localizations": {

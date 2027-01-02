@@ -10,6 +10,8 @@ import SwiftUI
 /// than one that is whole from the start.
 struct SidebarView: View {
     @Environment(LibraryModel.self) private var model
+    /// The window's, for the merge sheet, which has none of its own.
+    @Environment(\.undoManager) private var undoManager
     /// Which name the rename/merge sheet is open on, if any.
     @State private var merging: MergeTarget?
     /// The author whose sort form is being corrected, if any, and the draft
@@ -71,7 +73,7 @@ struct SidebarView: View {
         // A stray drag in the sidebar used to select the text of a row.
         .textSelection(.disabled)
         .sheet(item: $merging) { target in
-            MergeNamesSheet(kind: target.kind, startingFrom: target.name)
+            MergeNamesSheet(undoManager: undoManager, kind: target.kind, startingFrom: target.name)
         }
         .alert(
             editingAuthorSort.map { Loc.string("Sort “%@” as…", $0) } ?? "",

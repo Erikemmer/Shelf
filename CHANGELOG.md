@@ -3,6 +3,29 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — ⌘Z acts on the book as it is now, in its own library · 28 December 2026
+
+- **An undo step no longer remembers the folder of that day.** After an organise,
+  ⌘Z wrote a `metadata.opf` into a new folder at the old place, and the index
+  pointed there instead of at the book. A step now looks the book up by its id
+  and uses today's folder and formats. A format brought back from the Trash goes
+  into the folder the book has now.
+- **A step belongs to its library.** Opening, switching or closing one drops its
+  steps, and an edit still being written stays with the library it was made in.
+- **A metadata change never makes a book folder.** One that is missing is
+  reported, in English and German.
+- **Merge names, Similar Spellings, Standardize Fields and Fill Missing Fields can
+  be undone.** Their sheets asked for an undo manager that sheets do not have.
+- **Redo works after renaming or merging names**, and redoing a shelf rename
+  brings the shelf tree back too, not only the books.
+- **Edits are written one after another**, so undoing a run that changed a book's
+  fields and its cover cannot lose one of the two.
+
+Red first: the missing folder, the other library, the four sheets, and redo on a
+real `UndoManager` with the late registration put back. **Not checked:** the
+running app. `LibraryModel` has no test target, so its wiring is compiled and
+read, not tested.
+
 ## Fix — an export leaves alone what is not its own · 28 December 2026
 
 - **An unsuitable folder is refused as a destination**: the library, a folder

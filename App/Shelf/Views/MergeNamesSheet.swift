@@ -19,7 +19,9 @@ import SwiftUI
 struct MergeNamesSheet: View {
     @Environment(LibraryModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.undoManager) private var undoManager
+    /// The window's, handed in: a sheet has none of its own
+    /// (`FetchMetadataSheet.undoManager`).
+    let undoManager: UndoManager?
 
     let kind: NameKind
     /// The spelling the context menu was opened on. It starts ticked.

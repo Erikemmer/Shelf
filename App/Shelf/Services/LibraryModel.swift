@@ -399,6 +399,10 @@ final class LibraryModel {
     let warmer = CoverWarmer()
     private(set) var loader: CoverLoader?
     @ObservationIgnored private var index: LibraryIndex?
+    /// Every undo step this model makes goes through here (`record`, `registerUndo`).
+    @ObservationIgnored private let undoSteps = UndoSteps()
+    /// The metadata and cover writes edits have started, one after another.
+    @ObservationIgnored private let pendingWrites = PendingWrites()
     /// Cleared 250 ms after the last scroll or key press, which is when warming
     /// may start again.
     @ObservationIgnored private var interaction = InteractionWindow()
@@ -471,6 +475,7 @@ final class LibraryModel {
             let index = try LibraryIndex(library: library)
             let loader = CoverLoader(library: library)
 
+            undoSteps.dropAll(for: self)
             self.library = library
             self.descriptor = descriptor
             // Before anything is read, so the first query is in the order the
@@ -609,6 +614,7 @@ final class LibraryModel {
     var booksOnDevice: Set<UUID> { devices.booksOnDevice }
 
     func closeLibrary() {
+        undoSteps.dropAll(for: self)
         library = nil
         descriptor = nil
         index = nil
@@ -1037,12 +1043,9 @@ final class LibraryModel {
     /// itself is dispatched (`registerCoverUndo` explains why the order
     /// matters for ⇧⌘Z).
     private func registerFormatRemovalUndo(_ result: FormatDisposal.Result, undoManager: UndoManager?) {
-        undoManager?.registerUndo(withTarget: self) { model in
-            MainActor.assumeIsolated {
-                model.performFormatRestoration(result, undoManager: undoManager)
-            }
+        registerUndo(Loc.string("Move to Trash"), on: undoManager) { model in
+            model.performFormatRestoration(result, undoManager: undoManager)
         }
-        undoManager?.setActionName(Loc.string("Move to Trash"))
     }
 
     /// The write half of `removeFormat`: takes the format out of the index
@@ -1064,12 +1067,21 @@ final class LibraryModel {
         }
     }
 
-    /// What the registered undo calls: puts the file back at exactly its old
-    /// path, verified by hash against the Trash copy, and puts a matching
-    /// redo (removing it again) on the opposite stack.
-    private func performFormatRestoration(_ result: FormatDisposal.Result, undoManager: UndoManager?) {
+    /// What the registered undo calls: puts the file back into the book's
+    /// folder — where that is today, not where it was — verified by hash
+    /// against the Trash copy, and puts a matching redo (removing it again) on
+    /// the opposite stack.
+    private func performFormatRestoration(_ removed: FormatDisposal.Result, undoManager: UndoManager?) {
         guard let library else { return }
         formatDisposalMessage = nil
+        guard let entry = entries.first(where: { $0.id == removed.format.bookID }) else {
+            // The book itself is gone, merged or in the Trash. The file stays
+            // in the Trash, and that is said rather than left to be noticed.
+            let failure = FormatDisposal.RestoreFailure.cannotMove("")
+            formatDisposalMessage = (Loc.core(failure.message), nil)
+            return
+        }
+        let result = removed.movedAlong(to: entry.folder)
         do {
             try FormatDisposal.restore(result, library: library, makeHasher: PortableSHA256Hasher.factory)
         } catch let failure as FormatDisposal.RestoreFailure {
@@ -1079,12 +1091,9 @@ final class LibraryModel {
             formatDisposalMessage = (error.localizedDescription, nil)
             return
         }
-        undoManager?.registerUndo(withTarget: self) { model in
-            MainActor.assumeIsolated {
-                model.performFormatRemoval(result, undoManager: undoManager)
-            }
+        registerUndo(Loc.string("Move to Trash"), on: undoManager) { model in
+            model.performFormatRemoval(result, undoManager: undoManager)
         }
-        undoManager?.setActionName(Loc.string("Move to Trash"))
         Task { await self.applyFormatRestoration(result) }
     }
 
@@ -1148,12 +1157,9 @@ final class LibraryModel {
     }
 
     private func registerBookRemovalUndo(_ result: BookDisposal.Result, undoManager: UndoManager?) {
-        undoManager?.registerUndo(withTarget: self) { model in
-            MainActor.assumeIsolated {
-                model.performBookRestoration(result, undoManager: undoManager)
-            }
+        registerUndo(Loc.string("Move Book to Trash"), on: undoManager) { model in
+            model.performBookRestoration(result, undoManager: undoManager)
         }
-        undoManager?.setActionName(Loc.string("Move Book to Trash"))
     }
 
     /// The write half of `removeBook`: takes the book out of the index and
@@ -1188,22 +1194,19 @@ final class LibraryModel {
             errorMessage = error.localizedDescription
             return
         }
-        undoManager?.registerUndo(withTarget: self) { model in
-            MainActor.assumeIsolated {
-                model.performBookRemoval(result, undoManager: undoManager)
-            }
+        registerUndo(Loc.string("Move Book to Trash"), on: undoManager) { model in
+            model.performBookRemoval(result, undoManager: undoManager)
         }
-        undoManager?.setActionName(Loc.string("Move Book to Trash"))
         Task { await self.applyBookRestoration(result) }
     }
 
     /// The redo half of `performBookRestoration`: removes the book again,
     /// without re-showing the confirmation — a redo is not a fresh request.
     private func performBookRemoval(_ result: BookDisposal.Result, undoManager: UndoManager?) {
-        guard let library else { return }
+        guard let library, let entry = entries.first(where: { $0.id == result.entry.id }) else { return }
         errorMessage = nil
         do {
-            let redone = try BookDisposal.remove(result.entry, library: library)
+            let redone = try BookDisposal.remove(entry, library: library)
             registerBookRemovalUndo(redone, undoManager: undoManager)
             Task { await self.applyBookRemoval(redone) }
         } catch let refusal as BookDisposal.Refusal {
@@ -1669,22 +1672,27 @@ final class LibraryModel {
     /// undoing the whole run is one ⌘Z regardless of how many books or
     /// covers it touched.
     func applyFillMissingFields(_ result: FillMissingFields.Result, undoManager: UndoManager?) async {
-        guard let fillMissingFields else { return }
+        guard let fillMissingFields, let library else { return }
         let gaps = fillMissingFields.coverGaps(among: entries)
         let covers = await fillMissingFields.fetchCovers(for: gaps)
+        // The download took a while; these plans belong to one library.
+        guard self.library == library else { return }
 
         guard !result.plans.isEmpty || !covers.isEmpty else {
             fillMissingFields.markDone(booksFilled: 0, coversFilled: 0)
             return
         }
+        // The group is opened and closed without an `await` in between: while
+        // one is open, a ⌘Z or another edit in the window would end up in it.
         undoManager?.beginUndoGrouping()
         for plan in result.plans { apply(plan.change, to: plan.entry, undoManager: undoManager) }
-        for cover in covers {
+        let writes = covers.compactMap { cover in
             let current = entries.first { $0.id == cover.entry.id } ?? cover.entry
-            await applyCover(cover.data, to: current, undoManager: undoManager)
+            return beginCoverChange(cover.data, to: current, undoManager: undoManager)
         }
         undoManager?.setActionName(Loc.string("Fill Missing Fields"))
         undoManager?.endUndoGrouping()
+        for write in writes { await write.value }
         fillMissingFields.markDone(booksFilled: result.plans.count, coversFilled: covers.count)
     }
 
@@ -1797,16 +1805,10 @@ final class LibraryModel {
     /// the file has actually landed.
     ///
     /// Registers the undo synchronously, then awaits the write. See
-    /// `performCoverUndo` for why the synchronous half is the whole of what
+    /// `beginCoverChange` for why the synchronous half is the whole of what
     /// makes ⇧⌘Z work at all.
     func applyCover(_ bytes: Data?, to entry: LibraryEntry, undoManager: UndoManager?) async {
-        guard let library else { return }
-        coverRefusal = nil
-        coverLeftBehind = []
-        let folder = library.root.appendingPathComponent(entry.folder, isDirectory: true)
-        guard case .proceed(let previous) = prepareCoverChange(bytes, in: folder) else { return }
-        registerCoverUndo(previous: previous, entry: entry, undoManager: undoManager)
-        await commitCoverChange(bytes, to: entry)
+        await beginCoverChange(bytes, to: entry, undoManager: undoManager)?.value
     }
 
     /// What a cover action has to decide before either write: whether there is
@@ -1835,12 +1837,13 @@ final class LibraryModel {
         return .proceed(previous: previous)
     }
 
-    /// What `registerUndo` calls, for both undo and redo. **Synchronous, and
-    /// has to be.** The closure AppKit hands an undo/redo action cannot
-    /// `await`, and only a `registerUndo` call made *while still inside* the
-    /// current undo/redo invocation lands on the opposite stack — one made
-    /// after a `Task` has let the run loop turn always goes back onto the
-    /// undo stack, however it got there.
+    /// The synchronous half of every cover change, and all that an undo or a
+    /// redo calls. Returns the write it started, or `nil` when there was
+    /// nothing to do. **Not `async`, and must not be.** The closure AppKit
+    /// hands an undo/redo action cannot `await`, and only a `registerUndo`
+    /// call made *while still inside* the current undo/redo invocation lands
+    /// on the opposite stack — one made after a `Task` has let the run loop
+    /// turn always goes back onto the undo stack, however it got there.
     ///
     /// That — and nothing about the write itself — is why ⇧⌘Z never worked
     /// before this: the previous shape wrapped this whole call in
@@ -1856,20 +1859,24 @@ final class LibraryModel {
     /// So this registers first, synchronously, exactly where `apply(_
     /// change:)` does for every other field, and only *then* fires the write
     /// in a `Task` without waiting for it.
-    private func performCoverUndo(_ bytes: Data?, to entry: LibraryEntry, undoManager: UndoManager?) {
-        guard let library else { return }
+    @discardableResult
+    private func beginCoverChange(
+        _ bytes: Data?, to entry: LibraryEntry, undoManager: UndoManager?
+    ) -> Task<Void, Never>? {
+        guard let library, let index else { return nil }
         coverRefusal = nil
         coverLeftBehind = []
         let folder = library.root.appendingPathComponent(entry.folder, isDirectory: true)
-        guard case .proceed(let previous) = prepareCoverChange(bytes, in: folder) else { return }
-        registerCoverUndo(previous: previous, entry: entry, undoManager: undoManager)
-        Task { await self.commitCoverChange(bytes, to: entry) }
+        guard case .proceed(let previous) = prepareCoverChange(bytes, in: folder) else { return nil }
+        registerCoverUndo(previous: previous, bookID: entry.id, undoManager: undoManager)
+        return pendingWrites.enqueue {
+            await self.commitCoverChange(bytes, to: entry, library: library, index: index)
+        }
     }
 
     /// Puts the inverse on the window's undo stack and names it in the Edit
-    /// menu. Shared by `applyCover` and `performCoverUndo`, which is what
-    /// keeps forwards and backwards agreeing about what the previous picture
-    /// was.
+    /// menu. Forwards and backwards both come through here, which is what keeps
+    /// them agreeing about what the previous picture was.
     ///
     /// The previous value is the picture itself, held in memory on the undo
     /// stack. That is a few hundred kilobytes per step — a cover is capped at
@@ -1878,26 +1885,20 @@ final class LibraryModel {
     /// going and digging in the Trash for it. `nil` means "no cover", which is
     /// what undoing the *first* cover on a book has to restore. Anything else
     /// would leave the folder saying one thing and the book saying another.
-    private func registerCoverUndo(previous: Data?, entry: LibraryEntry, undoManager: UndoManager?) {
-        undoManager?.registerUndo(withTarget: self) { model in
-            // `UndoManager` calls this on the thread that registered it, which
-            // is the main thread; nothing here hops queues.
-            MainActor.assumeIsolated {
-                // The entry as it is *now*, not as it was captured: its
-                // generation has moved, and handing back the stale one would
-                // write the same number twice and leave the grid on a
-                // thumbnail of the picture being undone.
-                let current = model.entries.first { $0.id == entry.id } ?? entry
-                model.performCoverUndo(previous, to: current, undoManager: undoManager)
-            }
+    private func registerCoverUndo(previous: Data?, bookID: UUID, undoManager: UndoManager?) {
+        registerUndo(Loc.core(MetadataChange.Field.cover.label), on: undoManager) { model in
+            // The entry as it is *now*, not as it was captured: its folder may
+            // have moved, and handing back a stale generation would write the
+            // same number twice and leave the grid on a thumbnail of the
+            // picture being undone.
+            guard let current = model.entries.first(where: { $0.id == bookID }) else { return }
+            model.beginCoverChange(previous, to: current, undoManager: undoManager)
         }
-        undoManager?.setActionName(Loc.core(MetadataChange.Field.cover.label))
     }
 
     /// The actual writes, through `CoverReplacement.commit`: the generation
     /// first, then the picture, with the generation put back if the picture
-    /// write fails. Shared by the awaited path (`applyCover`) and the
-    /// fire-and-forget one (`performCoverUndo`'s `Task`).
+    /// write fails.
     ///
     /// Was inline here until this had a name of its own in the core: the
     /// generation moving and staying moved when the picture write failed was
@@ -1906,9 +1907,11 @@ final class LibraryModel {
     /// `CoverReplacement.commit` both to fix that and because `LibraryModel`
     /// has no test target of its own (`docs/BACKLOG.md`): the fix could not
     /// otherwise be proven, only asserted.
-    private func commitCoverChange(_ bytes: Data?, to entry: LibraryEntry) async {
-        guard let library, let index else { return }
+    private func commitCoverChange(
+        _ bytes: Data?, to asked: LibraryEntry, library: Library, index: LibraryIndex
+    ) async {
         let startedAt = ContinuousClock.now
+        let entry = latest(asked, in: index)
         do {
             switch try await CoverReplacement.commit(bytes, to: entry, library: library, index: index) {
             case .wrote(let updated, let leftBehind):
@@ -1925,6 +1928,7 @@ final class LibraryModel {
             return
         }
 
+        guard self.index === index else { return }
         if bytes == nil {
             coversOnDisk.remove(entry.id)
         } else {
@@ -1955,30 +1959,71 @@ final class LibraryModel {
     /// The order is Selector's, and the reason Sprint 2 starts here rather than
     /// bolting undo on afterwards. The *previous value* goes on the undo stack
     /// before anything is written, because once the file is written nobody can
-    /// ask it what it used to say. Registering the inverse from inside the undo
-    /// block is what gives redo for nothing: `UndoManager` records whatever is
-    /// registered while undoing as the redo action.
+    /// ask it what it used to say. The step keeps the change and the book's id
+    /// and looks the entry up when it is used (`UndoScope`); `UndoSteps.record`
+    /// is what gives redo.
     ///
     /// `undoManager` is the window's, handed in by the view from
     /// `@Environment(\.undoManager)` – so ⌘Z belongs to the window the change
     /// was made in, the way every other document app behaves.
     func apply(_ change: MetadataChange, to entry: LibraryEntry, undoManager: UndoManager?) {
         guard !change.isEmpty else { return }
-        let startedAt = ContinuousClock.now
-
-        undoManager?.registerUndo(withTarget: self) { model in
-            // `UndoManager` calls this on the thread that registered it, which
-            // is the main thread; nothing here hops queues.
-            MainActor.assumeIsolated {
-                model.apply(change.inverse, to: entry, undoManager: undoManager)
-            }
-        }
         // `Loc.core`, not the bare name: `MetadataChange.actionName` is one of
         // the core's English words and the Edit menu draws whatever it is
         // given. A German window offered "Widerrufen Title".
-        undoManager?.setActionName(Loc.core(change.actionName))
+        record(
+            undo: change.inverse, redo: change, named: Loc.core(change.actionName), on: undoManager
+        ) { model, scope, step in
+            guard let current = scope.entry(entry.id, open: model.library, among: model.entries)
+            else { return false }
+            model.startWriting(step, to: current)
+            return true
+        }
+        startWriting(change, to: entry)
+    }
 
-        Task { await write(change, to: entry, startedAt: startedAt) }
+    /// The library is captured with the change: closing it or opening another
+    /// one before the write's turn comes must not send it elsewhere.
+    private func startWriting(_ change: MetadataChange, to entry: LibraryEntry) {
+        guard let library, let index else { return }
+        let startedAt = ContinuousClock.now
+        pendingWrites.enqueue {
+            await self.write(change, to: entry, library: library, index: index, startedAt: startedAt)
+        }
+    }
+
+    /// What the window knows about a book now, after the writes before this
+    /// one, or the entry as it was handed over when its library is closed.
+    private func latest(_ entry: LibraryEntry, in index: LibraryIndex) -> LibraryEntry {
+        guard self.index === index else { return entry }
+        return entries.first { $0.id == entry.id } ?? entry
+    }
+
+    /// Puts a step on the window's undo stack, bound to the library that is
+    /// open now. The one way in for a step whose redo is not simply its
+    /// opposite; `step` registers that itself, synchronously.
+    private func registerUndo(
+        _ name: String, on undoManager: UndoManager?, _ step: @escaping @MainActor (LibraryModel) -> Void
+    ) {
+        guard let library else { return }
+        let scope = UndoScope(library: library)
+        undoSteps.register(for: self, named: name, on: undoManager) { model in
+            guard scope.covers(model.library) else { return }
+            step(model)
+        }
+    }
+
+    /// The same for a step and its opposite. `perform` starts the write and
+    /// answers whether there was anything to act on.
+    private func record<Step: Sendable>(
+        undo: Step, redo: Step, named name: String?, on undoManager: UndoManager?,
+        perform: @escaping @MainActor (LibraryModel, UndoScope, Step) -> Bool
+    ) {
+        guard let library else { return }
+        let scope = UndoScope(library: library)
+        undoSteps.record(undo: undo, redo: redo, for: self, named: name, on: undoManager) { model, step in
+            scope.covers(model.library) && perform(model, scope, step)
+        }
     }
 
     /// Writes a metadata change: the file, then the index, then everything the
@@ -1990,13 +2035,15 @@ final class LibraryModel {
     /// core, where it can be tested, and `commitCoverChange` calls it
     /// directly instead.
     private func write(
-        _ change: MetadataChange, to entry: LibraryEntry, startedAt: ContinuousClock.Instant
+        _ change: MetadataChange, to asked: LibraryEntry, library: Library, index: LibraryIndex,
+        startedAt: ContinuousClock.Instant
     ) async {
-        guard let library, let index else { return }
         let editor = MetadataEditor(library: library)
+        let entry = latest(asked, in: index)
         do {
             let updated = try await editor.apply(change, to: entry, in: index)
             TimingLog.shared.metadataWritten(change.actionName, since: startedAt)
+            guard self.index === index else { return }
             replace(updated)
             // The sidebar's "Unread" has to be right the moment R is pressed;
             // it is one query, not a reload of 5 000 entries.
@@ -2416,8 +2463,9 @@ final class LibraryModel {
         actionName: String, undoManager: UndoManager?
     ) {
         undoManager?.beginUndoGrouping()
-        undoManager?.registerUndo(withTarget: self) { model in
-            MainActor.assumeIsolated { model.write(previousTree) }
+        record(undo: previousTree, redo: tree, named: nil, on: undoManager) { model, _, step in
+            model.write(step)
+            return true
         }
         write(tree)
         for (entry, change) in changes {
@@ -2566,38 +2614,53 @@ final class LibraryModel {
     /// once, at the end.
     ///
     /// Undo is registered **before** the first write, as everywhere else — once
-    /// the file is written nobody can ask it what it used to say — and the
-    /// registration inside the undo block is what gives redo for nothing:
-    /// `UndoManager` records whatever is registered while undoing as the redo
-    /// action.
+    /// the file is written nobody can ask it what it used to say — and its redo
+    /// the moment ⌘Z is pressed. It used to be registered from the `Task` that
+    /// does the writing, which is too late: ⇧⌘Z did nothing (`UndoSteps`).
     private func applyBatch(
         _ changes: [(entry: LibraryEntry, change: MetadataChange)], actionName: String,
         undoManager: UndoManager?
     ) async {
-        guard !changes.isEmpty, let library, let index else { return }
-
-        undoManager?.registerUndo(withTarget: self) { model in
-            MainActor.assumeIsolated {
-                let inverse = changes.map { (entry: $0.entry, change: $0.change.inverse) }
-                Task { await model.applyBatch(inverse, actionName: actionName, undoManager: undoManager) }
-            }
-        }
-        // Already translated by the caller: this one takes a finished
+        guard !changes.isEmpty else { return }
+        // The name is translated by the caller already: it is a finished
         // sentence, because the count in it has to be pluralised where the
         // count is known.
-        undoManager?.setActionName(actionName)
+        record(
+            undo: changes.map { (entry: $0.entry, change: $0.change.inverse) }, redo: changes,
+            named: actionName, on: undoManager
+        ) { model, scope, step in
+            let current = scope.current(step, open: model.library, among: model.entries)
+            guard !current.isEmpty else { return false }
+            model.startWriting(current)
+            return true
+        }
+        await startWriting(changes)?.value
+    }
 
+    @discardableResult
+    private func startWriting(
+        _ changes: [(entry: LibraryEntry, change: MetadataChange)]
+    ) -> Task<Void, Never>? {
+        guard let library, let index else { return nil }
+        return pendingWrites.enqueue { await self.write(changes, library: library, index: index) }
+    }
+
+    private func write(
+        _ changes: [(entry: LibraryEntry, change: MetadataChange)], library: Library, index: LibraryIndex
+    ) async {
         let editor = MetadataEditor(library: library)
         for (entry, change) in changes {
             do {
                 // The entry may be stale by a field, and that is safe: the
                 // editor reads the `metadata.opf` that is there and lays only
                 // the changed fields over it.
-                replace(try await editor.apply(change, to: entry, in: index))
+                let updated = try await editor.apply(change, to: latest(entry, in: index), in: index)
+                if self.index === index { replace(updated) }
             } catch {
                 show(error, doing: Loc.string("save the change to “%@”", entry.book.title))
             }
         }
+        guard self.index === index else { return }
         totals = (try? await index.totals(coversOnDisk: coversOnDisk)) ?? totals
         await refreshFacets()
         refilter()
@@ -3187,6 +3250,8 @@ final class LibraryModel {
             detail = Loc.string(
                 "the metadata.opf in “%@” could not be read or written, so it was left as it is. "
                     + "Is it locked, or still in iCloud?", name)
+        case let failure as MetadataEditor.Failure:
+            detail = Self.describe(failure)
         default:
             detail = (error as NSError).localizedDescription
         }
@@ -3218,6 +3283,14 @@ final class LibraryModel {
             return Loc.string(
                 "the index of “%1$@” could not be opened (%2$@). The books are safe – the index "
                     + "can be rebuilt from the folders.", name, reason)
+        }
+    }
+
+    private static func describe(_ failure: MetadataEditor.Failure) -> String {
+        switch failure {
+        case .folderMissing(let folder):
+            return Loc.string(
+                "the book’s folder “%@” is not there. Nothing was written. Is the disk connected?", folder)
         }
     }
 

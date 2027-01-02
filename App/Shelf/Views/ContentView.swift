@@ -311,21 +311,21 @@ private struct LibraryWorkflowSheets: ViewModifier {
                     get: { model.similarSpellingsPhase != nil },
                     set: { if !$0 { model.similarSpellingsPhase = nil } })
             ) {
-                SimilarSpellingsSheet().environment(model)
+                SimilarSpellingsSheet(undoManager: undoManager).environment(model)
             }
             .sheet(
                 isPresented: Binding(
                     get: { model.fieldStandardizationPhase != nil },
                     set: { if !$0 { model.fieldStandardizationPhase = nil } })
             ) {
-                FieldStandardizationSheet().environment(model)
+                FieldStandardizationSheet(undoManager: undoManager).environment(model)
             }
             .sheet(
                 isPresented: Binding(
                     get: { model.isFillMissingFieldsSheetPresented },
                     set: { model.isFillMissingFieldsSheetPresented = $0 })
             ) {
-                FillMissingFieldsSheet().environment(model)
+                FillMissingFieldsSheet(undoManager: undoManager).environment(model)
             }
     }
 }
