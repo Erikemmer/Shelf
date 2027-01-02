@@ -57,16 +57,20 @@ public enum FileDigest {
         return hasher.finish()
     }
 
-    /// - Parameter stopsWhenCancelled: false for a check in the middle of one
-    ///   book. "Stop" means after this book, and a digest that was broken off
-    ///   would read as a file that is not what it should be.
+    /// - Parameters:
+    ///   - fromMedium: reads past the Mac's memory. For a copy that has just
+    ///     been written and is to be proved.
+    ///   - stopsWhenCancelled: false for a check in the middle of one book.
+    ///     "Stop" means after this book, and a digest that was broken off would
+    ///     read as a file that is not what it should be.
     public static func sha256(
-        of url: URL, makeHasher: HasherFactory, stopsWhenCancelled: Bool = true
+        of url: URL, makeHasher: HasherFactory, fromMedium: Bool = false, stopsWhenCancelled: Bool = true
     ) throws -> String {
         guard let handle = FileHandle(forReadingAtPath: url.path) else {
             throw Failure.cannotRead(url.lastPathComponent)
         }
         defer { try? handle.close() }
+        if fromMedium { handle.bypassCache() }
         let hasher = makeHasher()
         var reachedEnd = false
         while !reachedEnd {

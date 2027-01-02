@@ -50,7 +50,8 @@ public struct DeviceFileProbe: Sendable {
                 return size.map(Int64.init)
             },
             sha256: { path in
-                try? FileDigest.sha256(of: volume.appendingPathComponent(path), makeHasher: makeHasher)
+                try? FileDigest.sha256(
+                    of: volume.appendingPathComponent(path), makeHasher: makeHasher, fromMedium: true)
             })
     }
 }

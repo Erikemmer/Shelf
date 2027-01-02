@@ -388,7 +388,7 @@ public struct ExportRunner: Sendable {
         }
 
         let sourceDigest = try copy(from: source, to: partial)
-        let writtenDigest = try FileDigest.sha256(of: partial, makeHasher: makeHasher)
+        let writtenDigest = try FileDigest.sha256(of: partial, makeHasher: makeHasher, fromMedium: true)
         guard sourceDigest == writtenDigest else {
             try? FileManager.default.removeItem(at: partial)
             throw CopyError.checksumMismatch
@@ -425,6 +425,7 @@ public struct ExportRunner: Sendable {
             let output = FileHandle(forWritingAtPath: destination.path)
         else { throw CopyError.cannotWriteDestination }
         defer { try? output.close() }
+        output.bypassCache()
 
         let hasher = makeHasher()
         var reachedEnd = false
@@ -440,7 +441,7 @@ public struct ExportRunner: Sendable {
                 hasher.update(chunk)
             }
         }
-        try output.synchronize()
+        try output.synchronizeToMedium()
         return hasher.finish()
     }
 
