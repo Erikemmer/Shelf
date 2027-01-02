@@ -92,11 +92,14 @@ struct CoverGridView: View {
 
     @ViewBuilder
     private var emptyState: some View {
-        // "This library is empty" would be untrue: its index is.
-        if model.isRebuilding {
-            Text(Loc.string("Building the index from the folders"))
-                .foregroundStyle(Slate.textSecondary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // "This library is empty" would be untrue: it has not been read yet.
+        if model.isLoading, model.entries.isEmpty {
+            Text(
+                model.isRebuilding
+                    ? Loc.string("Building the index from the folders") : Loc.string("Reading the library")
+            )
+            .foregroundStyle(Slate.textSecondary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             nothingToShow
         }

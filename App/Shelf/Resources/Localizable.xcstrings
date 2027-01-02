@@ -9005,6 +9005,23 @@
         }
       }
     },
+    "Shelf is still working on the books of “%@”. Wait until it is done, or stop it, and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shelf arbeitet noch an den Büchern von „%@“. Bitte warten, bis es fertig ist, oder den Vorgang anhalten und es noch einmal versuchen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shelf is still working on the books of “%@”. Wait until it is done, or stop it, and try again."
+          }
+        }
+      }
+    },
     "Shelves": {
       "extractionState": "manual",
       "localizations": {

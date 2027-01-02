@@ -102,8 +102,10 @@ struct ShelfApp: App {
         CommandGroup(replacing: .newItem) {
             Button(Loc.string("Open Library…")) { model.presentOpenPanel() }
                 .shortcut(.openLibrary)
+                .disabled(model.isWritingBooks)
             Button(Loc.string("New Library…")) { model.presentNewLibraryPanel() }
                 .shortcut(.newLibrary)
+                .disabled(model.isWritingBooks)
             openRecentMenu
             Divider()
             Button(Loc.string("Add Books…")) { model.presentAddBooksPanel() }
@@ -147,7 +149,7 @@ struct ShelfApp: App {
         Menu(Loc.string("Open Recent")) {
             ForEach(model.recents.entries) { entry in
                 Button(entry.name) { model.open(recent: entry) }
-                    .disabled(!model.recents.isReachable(entry))
+                    .disabled(!model.recents.isReachable(entry) || model.isWritingBooks)
             }
             if !model.recents.entries.isEmpty {
                 Divider()
@@ -236,7 +238,7 @@ struct ShelfApp: App {
                 .disabled(model.library == nil || model.isLoading)
             Button(Loc.string("Close Library")) { model.closeLibrary() }
                 .shortcut(.closeLibrary)
-                .disabled(model.library == nil)
+                .disabled(model.library == nil || model.isWritingBooks)
         }
     }
 

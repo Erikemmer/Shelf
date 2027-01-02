@@ -422,6 +422,12 @@ final class LibraryModel {
     let warmer = CoverWarmer()
     private(set) var loader: CoverLoader?
     @ObservationIgnored private var index: LibraryIndex?
+    /// Counts what is open, so that a late answer about one library is not
+    /// shown in the next.
+    @ObservationIgnored private let session = LibrarySession()
+    /// The same for the way there: of two libraries asked for in quick
+    /// succession, the second is the one that opens.
+    @ObservationIgnored private let opening = LibrarySession()
     /// Every undo step this model makes goes through here (`record`, `registerUndo`).
     @ObservationIgnored private let undoSteps = UndoSteps()
     /// The metadata and cover writes edits have started, one after another.
@@ -456,6 +462,7 @@ final class LibraryModel {
     }
 
     func createLibrary(at url: URL) {
+        guard mayLeaveLibrary() else { return }
         do {
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
             _ = try Library.create(at: url)
@@ -468,6 +475,7 @@ final class LibraryModel {
     /// Opens a library folder, or offers to make one when the folder is not a
     /// library yet.
     func open(_ url: URL) {
+        guard mayLeaveLibrary() else { return }
         recents.beginAccess(to: url)
         guard Library.isLibrary(url) else {
             // A plain folder is a reasonable thing to drop; say what is missing
@@ -489,18 +497,55 @@ final class LibraryModel {
         open(url)
     }
 
+    /// Whether something is moving or writing books, or working out how to, and
+    /// would go on in whatever library is open when it is done.
+    var isWritingBooks: Bool {
+        if isRebuilding || isImportRunning { return true }
+        switch organizePhase {
+        case .planning, .running: return true
+        case .ready, .done, nil: break
+        }
+        switch mergePhase {
+        case .planning, .running: return true
+        case .ready, .done, nil: break
+        }
+        switch epubWritePhase {
+        case .planning, .running: return true
+        case .ready, .done, nil: return false
+        }
+    }
+
+    /// Asked by everything that opens or closes a library. A folder dropped on
+    /// the Dock icon comes past every disabled menu item, so it says why not.
+    private func mayLeaveLibrary() -> Bool {
+        guard let library, isWritingBooks else { return true }
+        errorMessage = Loc.string(
+            "Shelf is still working on the books of “%@”. Wait until it is done, or stop it, and "
+                + "try again.", library.name)
+        return false
+    }
+
     private func load(_ url: URL) async {
+        let started = opening.begin()
         isLoading = true
-        defer { isLoading = false }
+        // Only the newest opening may say that nothing is loading any more.
+        defer { if opening.isCurrent(started) { isLoading = false } }
         TimingLog.shared.libraryOpenBegan(url.lastPathComponent)
         do {
-            let (library, descriptor) = try Library.open(url)
-            let opened = try await IndexOpening.open(library)
+            let found = try await opening.result(of: {
+                // What was typed last is on its way to the disk. The same
+                // library may be the one that is opened again.
+                openEdit.finish()
+                await pendingWrites.finish()
+                let (library, descriptor) = try Library.open(url)
+                return (library, descriptor, try await IndexOpening.open(library))
+            })
+            // Asked again: an import may have been started during the wait.
+            guard let (library, descriptor, opened) = found, mayLeaveLibrary() else { return }
             let index = opened.index
             let loader = CoverLoader(library: library)
 
-            openEdit.finish()
-            undoSteps.dropAll(for: self)
+            forgetLibrary()
             self.library = library
             self.descriptor = descriptor
             // Before anything is read, so the first query is in the order the
@@ -524,7 +569,6 @@ final class LibraryModel {
                 })
             errorMessage = nil
             syncWarning = library.syncWarning
-            warmer.reset()
 
             await reload()
             // The index is a cache (ADR 0001): without a usable one the
@@ -532,6 +576,7 @@ final class LibraryModel {
             if opened.needsRebuild || opened.setAside != nil {
                 await rebuild(library, descriptor: descriptor, index: index, setAside: opened.setAside)
             }
+            guard self.index === index else { return }
             // A library that has just opened should answer the arrow keys. The
             // grid only becomes focusable once it exists, which is after this
             // load, so the request is made here rather than in an `onAppear`
@@ -648,7 +693,22 @@ final class LibraryModel {
     var booksOnDevice: Set<UUID> { devices.booksOnDevice }
 
     func closeLibrary() {
+        guard mayLeaveLibrary() else { return }
+        // An opening that is still under way is not wanted any more either.
+        opening.begin()
+        isLoading = false
+        forgetLibrary()
+    }
+
+    /// Everything the window knows about the library it is leaving: its books,
+    /// and the filter, the messages and the sheets that are about them. A plan
+    /// made for one library and pressed in the next would act on the wrong
+    /// folders.
+    private func forgetLibrary() {
+        // Belongs to the library being left, so before anything is forgotten.
         openEdit.finish()
+        session.begin()
+        searchTask?.cancel()
         undoSteps.dropAll(for: self)
         library = nil
         descriptor = nil
@@ -660,7 +720,14 @@ final class LibraryModel {
         fillMissingFields = nil
         entries = []
         visible = []
+        filter = .everything
         selectedBookID = nil
+        coversOnDisk = []
+        savedDevices = []
+        devices.forgetLibrary()
+        forgetSheets()
+        errorMessage = nil
+        syncWarning = nil
         totals = LibraryIndex.Totals()
         tagFacets = []
         authorFacets = []
@@ -672,6 +739,27 @@ final class LibraryModel {
         warmer.reset()
     }
 
+    private func forgetSheets() {
+        isImportSheetPresented = false
+        isFetchMetadataSheetPresented = false
+        isFillMissingFieldsSheetPresented = false
+        isOrphanSheetPresented = false
+        orphanedFolders = []
+        syncingSavedDeviceID = nil
+        pendingBookRemoval = nil
+        pendingMerge = nil
+        mergeReport = nil
+        organizeSuggestion = nil
+        mergePhase = nil
+        organizePhase = nil
+        epubWritePhase = nil
+        similarSpellingsPhase = nil
+        fieldStandardizationPhase = nil
+        // An export only reads the library it is leaving, and it may finish.
+        if case .running = exportPhase { return }
+        exportPhase = nil
+    }
+
     // MARK: Reading the index
 
     /// Everything the window shows about a library, in one pass.
@@ -681,7 +769,9 @@ final class LibraryModel {
         // runs, the count must not land under the new library's path.
         let reloading = library
         do {
-            entries = try await index.allEntries(sortedBy: order)
+            let read = try await session.result(of: { try await index.allEntries(sortedBy: order) })
+            guard let read else { return }
+            entries = read
             // Every change to the book count (an import, a delete, a Calibre
             // sync) passes through here, so the welcome screen's "Recent"
             // count is refreshed at the one place that cannot be forgotten.
@@ -691,13 +781,18 @@ final class LibraryModel {
             // was refreshed at a different moment, so `Missing Cover` counted
             // one thing and showed another until the grid had been looked at.
             await refreshCoversOnDisk()
-            totals = try await index.totals(coversOnDisk: coversOnDisk)
-            tagFacets = try await index.tagFacets()
-            authorFacets = try await index.authorFacets()
-            seriesFacets = try await index.seriesFacets()
-            publisherFacets = try await index.publisherFacets()
-            formatFacets = try await index.formatFacets()
-            duplicateReasons = try await index.duplicates()
+            guard self.index === index else { return }
+            let sidebar = try await session.result(of: {
+                try await index.sidebar(coversOnDisk: coversOnDisk)
+            })
+            guard let sidebar else { return }
+            totals = sidebar.totals
+            tagFacets = sidebar.tags
+            authorFacets = sidebar.authors
+            seriesFacets = sidebar.series
+            publisherFacets = sidebar.publishers
+            formatFacets = sidebar.formats
+            duplicateReasons = sidebar.duplicates
             duplicateGroups = DuplicateGroups(reasons: duplicateReasons)
             totals.duplicates = duplicateGroups.certain.count
             totals.possibleDuplicates = duplicateGroups.possible.count
@@ -733,7 +828,7 @@ final class LibraryModel {
             try? await Task.sleep(for: .milliseconds(120))
             guard !Task.isCancelled else { return }
             let ids = (try? await index.search(text)) ?? []
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, self.index === index else { return }
             self.applyFilter(matching: Set(ids))
         }
     }
@@ -940,11 +1035,14 @@ final class LibraryModel {
         // mid-swap comes back: a folder with no cover gets one directory
         // listing, a folder with one costs what it always did
         // (`CoverReplacement.scan`, ADR 0020 addendum).
-        coversOnDisk = await Task.detached(priority: .utility) {
-            // The same for a book file a write was cut off on (ADR 0021).
-            EPUBFileReplacement.restoreStranded(root: root, entries: books)
-            return CoverReplacement.scan(root: root, entries: books).withCover
-        }.value
+        let found = await session.result(of: {
+            await Task.detached(priority: .utility) {
+                // The same for a book file a write was cut off on (ADR 0021).
+                EPUBFileReplacement.restoreStranded(root: root, entries: books)
+                return CoverReplacement.scan(root: root, entries: books).withCover
+            }.value
+        })
+        if let found { coversOnDisk = found }
     }
 
     private func selectionChanged() {
@@ -1106,6 +1204,7 @@ final class LibraryModel {
         updated.formats.removeAll { $0.id == result.format.id }
         do {
             try await index.save(updated)
+            guard self.index === index else { return }
             replace(updated)
             totals = try await index.totals(coversOnDisk: coversOnDisk)
             refilter()
@@ -1167,6 +1266,7 @@ final class LibraryModel {
         updated.formats.append(result.format)
         do {
             try await index.save(updated)
+            guard self.index === index else { return }
             replace(updated)
             totals = try await index.totals(coversOnDisk: coversOnDisk)
             refilter()
@@ -1220,6 +1320,7 @@ final class LibraryModel {
         guard let index else { return }
         do {
             try await index.delete(id: result.entry.id)
+            guard self.index === index else { return }
             removeEntry(id: result.entry.id)
             totals = try await index.totals(coversOnDisk: coversOnDisk)
             refilter()
@@ -1269,6 +1370,7 @@ final class LibraryModel {
         guard let index else { return }
         do {
             try await index.save(result.entry)
+            guard self.index === index else { return }
             entries.append(result.entry)
             totals = try await index.totals(coversOnDisk: coversOnDisk)
             refilter()
@@ -1509,9 +1611,8 @@ final class LibraryModel {
         if var stored = try? library.readDescriptor() {
             stored.nextBookNumber = max(stored.nextBookNumber, importModel.nextBookNumber)
             try? library.write(stored)
-            self.descriptor = stored
+            if self.index === index { self.descriptor = stored }
         }
-        _ = index
         // `runImport()` runs inside `importRunTask`, which a Cancel click or a
         // quit may have just cancelled (`cancelImportRun()`). GRDB's async
         // reads cooperatively check `Task.isCancelled` and throw
@@ -2844,10 +2945,14 @@ final class LibraryModel {
     private func refreshFacets() async {
         guard let index else { return }
         do {
-            tagFacets = try await index.tagFacets()
-            authorFacets = try await index.authorFacets()
-            seriesFacets = try await index.seriesFacets()
-            publisherFacets = try await index.publisherFacets()
+            let read = try await session.result(of: {
+                (
+                    try await index.tagFacets(), try await index.authorFacets(),
+                    try await index.seriesFacets(), try await index.publisherFacets()
+                )
+            })
+            guard let read else { return }
+            (tagFacets, authorFacets, seriesFacets, publisherFacets) = read
         } catch {
             show(error, doing: Loc.string("read the library index"))
         }
@@ -3245,10 +3350,13 @@ final class LibraryModel {
         isScanningForOrphans = true
         defer { isScanningForOrphans = false }
         do {
-            let known = Set(try await index.allEntries().map(\.folder))
-            orphanedFolders = try await Task.detached(priority: .userInitiated) {
-                try OrphanedFolders.findForCleanup(in: library, knownFolders: known)
-            }.value
+            let found = try await session.result(of: {
+                let known = Set(try await index.allEntries().map(\.folder))
+                return try await Task.detached(priority: .userInitiated) {
+                    try OrphanedFolders.findForCleanup(in: library, knownFolders: known)
+                }.value
+            })
+            if let found { orphanedFolders = found }
         } catch {
             orphanedFolders = []
             // An empty sheet would say that every folder belongs to a book.
@@ -3321,8 +3429,10 @@ final class LibraryModel {
         await pendingWrites.enqueue {
             do {
                 let result = try await self.readFolders(of: library)
-                self.descriptor = try await IndexRebuilder.store(
+                let stored = try await IndexRebuilder.store(
                     result, in: library, descriptor: descriptor, index: index)
+                guard self.index === index else { return }
+                self.descriptor = stored
                 self.warmer.reset()
                 await self.reload()
                 self.errorMessage = Self.rebuildNotes(result, setAside: setAside)

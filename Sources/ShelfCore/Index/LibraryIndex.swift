@@ -811,6 +811,26 @@ public final class LibraryIndex: Sendable {
         }
     }
 
+    /// Everything the sidebar shows, read together, so that a window takes all
+    /// of it over or none of it.
+    public struct Sidebar: Sendable {
+        public var totals: Totals
+        public var tags: [Facet]
+        public var authors: [Facet]
+        public var series: [Facet]
+        public var publishers: [Facet]
+        public var formats: [Facet]
+        public var duplicates: [UUID: Set<DuplicateReason>]
+    }
+
+    public func sidebar(coversOnDisk: Set<UUID>) async throws -> Sidebar {
+        Sidebar(
+            totals: try await totals(coversOnDisk: coversOnDisk), tags: try await tagFacets(),
+            authors: try await authorFacets(), series: try await seriesFacets(),
+            publishers: try await publisherFacets(), formats: try await formatFacets(),
+            duplicates: try await duplicates())
+    }
+
     /// Every book that looks like a copy of another, and why.
     ///
     /// The three rules are the importer's own (`ImportPlanner`), asked of the

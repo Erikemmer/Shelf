@@ -82,6 +82,9 @@ final class DeviceModel {
     @ObservationIgnored private var transferTask: Task<Void, Never>?
     @ObservationIgnored private var manifests: [String: DeviceManifest] = [:]
     @ObservationIgnored private var lastEntries: [LibraryEntry] = []
+    /// Of several looks at the devices the newest counts. An older one was
+    /// matched to books that may belong to a library that is closed.
+    @ObservationIgnored private let looks = LibrarySession()
 
     // MARK: Watching
 
@@ -133,12 +136,16 @@ final class DeviceModel {
     /// `LibraryModel`'s and they change for reasons that have nothing to do
     /// with devices.
     func refresh(entries: [LibraryEntry] = []) async {
+        looks.begin()
         if !entries.isEmpty { lastEntries = entries }
         let effectiveEntries = entries.isEmpty ? lastEntries : entries
         let manual = manualAssignments
-        var found = await Task.detached(priority: .userInitiated) {
-            await MainActor.run { DeviceWatcher.connectedDevices(manual: manual) }
-        }.value
+        let mounted = await looks.result(of: {
+            await Task.detached(priority: .userInitiated) {
+                await MainActor.run { DeviceWatcher.connectedDevices(manual: manual) }
+            }.value
+        })
+        guard var found = mounted else { return }
         if let wireless = wirelessServer.connectedClient?.device {
             found.append(wireless)
         }
@@ -151,6 +158,14 @@ final class DeviceModel {
         }
     }
 
+    /// The library is being closed: no book of it is on any device now, and the
+    /// next look must not match against its books.
+    func forgetLibrary() {
+        looks.begin()
+        lastEntries = []
+        booksOnDevice = []
+    }
+
     /// The listing, the manifest and — on a Kobo — the reading positions.
     ///
     /// Off the main actor: walking a 32 GB card and copying a database is not
@@ -159,7 +174,7 @@ final class DeviceModel {
     private func readContents(of found: [ConnectedDevice], entries: [LibraryEntry]) async {
         let cache = Self.cacheDirectory
         let wirelessClient = wirelessServer.connectedClient
-        let result = await Task.detached(priority: .utility) {
+        let reading = Task.detached(priority: .utility) {
             () -> ([String: [DeviceFile]], [String: DeviceManifest], [String: KoboReadingState.Reading]) in
             var files: [String: [DeviceFile]] = [:]
             var manifests: [String: DeviceManifest] = [:]
@@ -199,7 +214,8 @@ final class DeviceModel {
                 }
             }
             return (files, manifests, readings)
-        }.value
+        }
+        guard let result = await looks.result(of: { await reading.value }) else { return }
 
         filesByDevice = result.0
         manifests = result.1
@@ -368,7 +384,7 @@ final class DeviceModel {
                     let report = try await self.wirelessServer.sendBooks(
                         plan, entriesByID: entriesByID, progress: onProgress)
                     self.phase = .finished(report)
-                    await self.refresh(entries: entries)
+                    await self.refresh()
                 } catch {
                     self.errorMessage = Self.describe(error, device: device)
                     self.phase = .ready(plan)
@@ -391,7 +407,7 @@ final class DeviceModel {
 
                 self.manifests[device.id] = outcome.manifest
                 self.phase = .finished(outcome.report)
-                await self.refresh(entries: entries)
+                await self.refresh()
             } catch {
                 self.errorMessage = Self.describe(error, device: device)
                 self.phase = .ready(plan)
@@ -456,7 +472,7 @@ final class DeviceModel {
                     self.deleteOutcome = DeviceDeletion.Outcome(
                         failed: Dictionary(lpaths.map { ($0, reason) }, uniquingKeysWith: { first, _ in first }))
                 }
-                await self.refresh(entries: entries)
+                await self.refresh()
             }
             return
         }
@@ -467,7 +483,7 @@ final class DeviceModel {
         manifests[device.id] = manifest
         deleteOutcome = outcome
         deleteConfirmation = nil
-        Task { await refresh(entries: entries) }
+        Task { await refresh() }
     }
 
     func closeDeleteSheet() {
@@ -595,7 +611,7 @@ final class DeviceModel {
                     plan: plan, sentPaths: Set(report?.sent.map(\.path) ?? []),
                     failures: report?.failures ?? [], deletion: deletion)
                 onCompleted?(result.syncedDigests, result.removedBookIDs)
-                await self.refresh(entries: entries)
+                await self.refresh()
                 self.syncPhase = .finished(result)
             } catch {
                 self.syncPhase = .failed(Self.describe(error, device: device))
