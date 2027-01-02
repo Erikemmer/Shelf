@@ -118,9 +118,10 @@ extension Commands {
         // The columns' definitions before the books, for the same reason the
         // shelf tree goes before the books (ADR 0008): a value whose column the
         // index has never heard of has nowhere to go.
-        descriptor.customColumns = calibre.customColumns
+        descriptor.customColumns = CalibreCustomColumn.merged(
+            calibre.customColumns, into: descriptor.customColumns)
         try library.write(descriptor)
-        try await index.saveCustomColumns(calibre.customColumns)
+        try await index.saveCustomColumns(descriptor.customColumns)
 
         let hashStarted = Date()
         let source = CalibreImportSource(makeHasher: PortableSHA256Hasher.factory)

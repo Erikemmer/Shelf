@@ -3,6 +3,19 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — Calibre: the day a book was added, DRM, and columns · 28 December 2026
+
+- **Books were "added today".** Calibre writes microseconds into its times, and
+  Shelf could not read those. A time that is still unreadable is now a line in
+  the import report. Libraries that were imported before keep the wrong day.
+- **A protected file from Calibre carried no badge** until the next rebuild, and
+  counted as examined. It is asked on the way in now.
+- **Looking at a second Calibre library replaced the columns of the first**,
+  before "Import" was pressed. They are written when the import starts, and
+  added to the ones that are there. One with the same label is the same column.
+
+Not checked: a real Calibre library, and the import sheet by hand.
+
 ## Fix — what is typed in the inspector goes to its own book, and is not lost · 28 December 2026
 
 - **Text belongs to the book it was typed for.** With the cursor in a field,

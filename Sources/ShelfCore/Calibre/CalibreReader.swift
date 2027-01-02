@@ -202,14 +202,21 @@ public struct CalibreReader: Sendable {
 
             var book = Book(id: id, title: title)
             book.titleSort = (row["sort"] as String?).flatMap { $0.isEmpty ? nil : $0 } ?? TitleSort.of(title)
-            if let stamp = row["timestamp"] as String?, let date = OPFDate.parse(stamp) {
-                book.addedAt = date
+            if let stamp = row["timestamp"] as String? {
+                if let date = OPFDate.parse(stamp) { book.addedAt = date }
+                // Said, because the book would otherwise count as added today.
+                if OPFDate.isUnreadable(stamp) {
+                    bookWarnings.append("the date it was added cannot be read: \(stamp)")
+                }
             }
             if let stamp = row["last_modified"] as String?, let date = OPFDate.parse(stamp) {
                 book.modifiedAt = date
             }
             if let stamp = row["pubdate"] as String? {
                 book.published = OPFDate.parse(stamp)
+                if OPFDate.isUnreadable(stamp) {
+                    bookWarnings.append("the date it was published cannot be read: \(stamp)")
+                }
             }
             // `books.isbn` is Calibre's legacy column; the `identifiers` table
             // is the modern home and wins where both have something.

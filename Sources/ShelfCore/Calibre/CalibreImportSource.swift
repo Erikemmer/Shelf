@@ -93,6 +93,11 @@ public struct CalibreImportSource: Sendable {
                         book: entry.book,
                         cover: cover,
                         coverName: cover.map(CoverFile.name(for:)),
+                        // The database does not say. Asked of the file here,
+                        // as every other import does, or a protected book
+                        // counts as free until the next rebuild.
+                        drm: DRMProbe.drm(of: url, format: format),
+                        drmExamined: DRMProbe.examined(of: url, format: format),
                         modifiedAt: facts.modifiedAt,
                         warnings: warnings))
             }
