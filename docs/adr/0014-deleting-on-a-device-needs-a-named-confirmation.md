@@ -73,3 +73,25 @@ thing that is agreed to, not a thing that can be agreed to unopened.
 
 **Undo.** There is nowhere to undo to. Saying "undo" over an operation that
 cannot be undone would be worse than not offering it.
+
+## Addendum, 28 December 2026: the sync that deletes, inside the fence
+
+*Status: accepted by Erik on 28 December 2026. The alternative was to remove the
+option altogether.*
+
+Since 25 December 2026 a selection saved for a reader can be synced, with an
+option to delete what is not in it. That is what "What was rejected" refuses, and
+it asked for less than this ADR does: names cut short, no tick, and files Shelf
+could not place were on the list too. The option stays, under these rules:
+
+- The files are listed by their whole names, with the library book, in a list of
+  their own. Without the tick below it the sync sends books and deletes nothing.
+- The tick is for that list on that device. If either changes, it is gone.
+- A file Shelf cannot place is shown separately and never deleted by a sync.
+  "Delete from Device…" is still the way to remove one.
+- A selection belongs to the first reader it was synced with. On another one
+  nothing is offered for deletion until somebody chooses "Use This Reader".
+- The dialogue stays with the device it was opened for while that is connected.
+
+Over Wi-Fi a reader is known only by the name it gives itself, so two of the same
+model look like one. The names and the tick are what is left there.

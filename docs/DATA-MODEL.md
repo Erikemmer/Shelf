@@ -136,14 +136,16 @@ section that is not named is shown, so a new one is never hidden by accident.
 ```json
 "savedDevices" : [
   { "id" : "…", "name" : "Kindle", "bookIDs" : [ "…" ],
-    "removeUnselectedOnSync" : false, "syncedDigests" : [ "<book id>", "<sha-256>" ] }
+    "removeUnselectedOnSync" : false, "deviceKey" : "volume:…", "syncedDigests" : [ "<book id>", "<sha-256>" ] }
 ]
 ```
 
-A name and a chosen list of books, not a piece of hardware: any connected
-reader can be synced with it. `syncedDigests` is what was **verified** to be on
-the device after the last sync, or read back from it since ("Check Now"); a book
-without one is "Not checked" over Wi-Fi. A wireless reader reports neither sizes nor
+A name and a chosen list of books. Any connected reader can be synced with it,
+but only the one in `deviceKey`, the first it was synced with, is offered
+deletions: `volume:` with the volume's identifier, `wifi:` or `name:` with the
+name. `syncedDigests` is what was **verified** to be on the device after the last
+sync, or read back from it since ("Check Now"); a book without one is "Not
+checked" over Wi-Fi. A wireless reader reports neither sizes nor
 hashes, so this is how a changed book is noticed. (Swift writes a dictionary
 with UUID keys as a flat list of key, value, key, value.) Older libraries lack
 the block, which means none.

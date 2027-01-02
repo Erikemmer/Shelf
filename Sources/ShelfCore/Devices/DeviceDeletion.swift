@@ -6,8 +6,8 @@ import Foundation
 ///
 /// Three rules, and they are structural rather than a matter of care:
 ///
-/// * **Only from a menu item of its own.** Nothing here is reachable from a
-///   transfer, a refresh or a reconnect. A deletion that is a side effect of a
+/// * **Only from a menu item of its own, or a sync's list that was ticked.**
+///   Nothing here is reachable from a transfer, a refresh or a reconnect. A deletion that is a side effect of a
 ///   sync is how people lose books they never chose to lose (CONCEPT §8.3).
 /// * **Only after a confirmation that names every file.** `Confirmation` is
 ///   that text, it is built here, and it is what the test checks — a dialog

@@ -14602,6 +14602,156 @@
         }
       }
     },
+    "This selection belongs to another reader, so nothing is deleted on “%@”.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Auswahl gehört zu einem anderen Reader, deshalb wird auf „%@“ nichts gelöscht."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This selection belongs to another reader, so nothing is deleted on “%@”."
+          }
+        }
+      }
+    },
+    "Use This Reader": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diesen Reader verwenden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use This Reader"
+          }
+        }
+      }
+    },
+    "Not in this selection: %lld files": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Nicht in dieser Auswahl: %lld Datei"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Nicht in dieser Auswahl: %lld Dateien"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Not in this selection: %lld file"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Not in this selection: %lld files"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Delete these files from the device. I have read the list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Dateien vom Gerät löschen. Ich habe die Liste gelesen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete these files from the device. I have read the list."
+          }
+        }
+      }
+    },
+    "Not from this library: %lld files. A sync never deletes them.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Nicht aus dieser Bibliothek: %lld Datei. Synchronisieren löscht sie nie."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Nicht aus dieser Bibliothek: %lld Dateien. Synchronisieren löscht sie nie."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Not from this library: %lld file. A sync never deletes it."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Not from this library: %lld files. A sync never deletes them."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Sync and Delete": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronisieren und löschen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync and Delete"
+          }
+        }
+      }
+    },
     "Add %lld Books from Device": {
       "extractionState": "manual",
       "localizations": {

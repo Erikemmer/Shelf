@@ -8,14 +8,17 @@ public struct SavedDevice: Identifiable, Codable, Equatable, Sendable {
     public var name: String
     /// Ordered, deduplicated list of library book IDs selected for this device.
     public var bookIDs: [UUID]
-    /// When `true`, syncing also removes books currently on the device that are
-    /// not part of `bookIDs`. Defaults to `false` so nothing is deleted unless
+    /// When `true`, syncing also offers to remove books currently on the device
+    /// that are not part of `bookIDs`: by name, and only once ticked. Defaults to `false` so nothing is deleted unless
     /// explicitly turned on.
     public var removeUnselectedOnSync: Bool
     /// Last synced SHA-256 digest per book ID, so wireless readers (like
     /// KOReader, which do not report file sizes or hashes during handshake)
     /// still reliably detect when a library EPUB was updated.
     public var syncedDigests: [UUID: String]
+    /// The reader this selection belongs to: `ConnectedDevice.syncKey` of the
+    /// first one it was synced with. On any other one nothing is deleted.
+    public var deviceKey: String?
 
     public init(
         id: UUID = UUID(),
@@ -40,6 +43,7 @@ public struct SavedDevice: Identifiable, Codable, Equatable, Sendable {
             try values.decodeIfPresent(Bool.self, forKey: .removeUnselectedOnSync) ?? false
         syncedDigests =
             try values.decodeIfPresent([UUID: String].self, forKey: .syncedDigests) ?? [:]
+        deviceKey = try values.decodeIfPresent(String.self, forKey: .deviceKey)
     }
 }
 
@@ -66,7 +70,13 @@ public struct DeviceSyncPlan: Equatable, Sendable {
     /// Selected books that are there by name, and nobody knows whether they are
     /// still the library's. Neither sent nor called unchanged.
     public let unchecked: [DeviceFile]
-    public let removals: [DeviceFile]
+    /// What would be deleted, once it has been read and ticked.
+    public private(set) var removals: [DeviceFile]
+    /// Files nobody can place: manuals, books bought elsewhere. Shown while
+    /// deleting is on, and never deleted by a sync.
+    public let unknownFiles: [DeviceFile]
+    /// The selection belongs to another reader, so nothing is offered here.
+    public let isOtherDevice: Bool
     public let unsendable: [SkippedTransfer]
     /// The device this was worked out for.
     public let device: DeviceIdentity?
@@ -79,8 +89,12 @@ public struct DeviceSyncPlan: Equatable, Sendable {
         unchecked: [DeviceFile] = [],
         removals: [DeviceFile],
         unsendable: [SkippedTransfer],
-        device: DeviceIdentity? = nil
+        device: DeviceIdentity? = nil,
+        unknownFiles: [DeviceFile] = [],
+        isOtherDevice: Bool = false
     ) {
+        self.unknownFiles = unknownFiles
+        self.isOtherDevice = isOtherDevice
         self.savedDeviceName = savedDeviceName
         self.targetDeviceName = targetDeviceName
         self.uploads = uploads
@@ -96,8 +110,25 @@ public struct DeviceSyncPlan: Equatable, Sendable {
     public var hasNothingToDo: Bool { uploads.isEmpty && removals.isEmpty }
     public var isUpToDate: Bool { hasNothingToDo && unchecked.isEmpty }
 
+    /// The same sync without the deletions, which is what runs until they have
+    /// been ticked.
+    public var withoutRemovals: DeviceSyncPlan {
+        var plan = self
+        plan.removals = []
+        return plan
+    }
+
     public var transferPlan: TransferPlan {
         TransferPlan(operations: uploads.map(\.operation), skipped: unsendable, device: device)
+    }
+}
+
+extension ConnectedDevice {
+    /// Which reader this is, from one day to the next. Over Wi-Fi only the name
+    /// it gives itself, which two readers of one model share.
+    public var syncKey: String {
+        if isWireless { return "wifi:\(name)" }
+        return volume.volumeID.map { "volume:\($0)" } ?? "name:\(name)"
     }
 }
 
@@ -195,15 +226,13 @@ public enum DeviceSyncPlanner {
             }
         }
 
-        let removals: [DeviceFile]
-        if savedDevice.removeUnselectedOnSync {
-            removals = filesOnDevice.filter { file in
-                guard let bid = file.bookID else { return true }
-                return !selectedIDSet.contains(bid)
-            }
-        } else {
-            removals = []
-        }
+        let deletes = savedDevice.removeUnselectedOnSync
+        let isOtherDevice =
+            deletes && savedDevice.deviceKey != nil && savedDevice.deviceKey != connectedDevice.syncKey
+        let removals =
+            deletes && !isOtherDevice
+            ? filesOnDevice.filter { file in file.bookID.map { !selectedIDSet.contains($0) } ?? false } : []
+        let unknownFiles = deletes ? filesOnDevice.filter { $0.bookID == nil } : []
 
         return DeviceSyncPlan(
             savedDeviceName: savedDevice.name,
@@ -213,7 +242,9 @@ public enum DeviceSyncPlanner {
             unchecked: unchecked,
             removals: removals,
             unsendable: unsendable,
-            device: connectedDevice.identity)
+            device: connectedDevice.identity,
+            unknownFiles: unknownFiles,
+            isOtherDevice: isOtherDevice)
     }
 
     /// `nil` when nobody knows: a digest is missing on either side. Two missing

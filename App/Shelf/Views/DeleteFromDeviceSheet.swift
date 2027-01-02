@@ -12,8 +12,9 @@ import SwiftUI
 /// And it says what will *not* happen as plainly as what will, because the fear
 /// this dialog has to answer is "does this take them out of my library too".
 ///
-/// There is no other route to deleting on a device. Not a sync, not a
-/// reconnect, not a transfer that tidies up after itself.
+/// The one other route is a sync's own list, with full names and a tick of its
+/// own (ADR 0014, addendum). Not a reconnect, not a transfer that tidies up
+/// after itself.
 struct DeleteFromDeviceSheet: View {
     @Environment(LibraryModel.self) private var model
     /// Ticked by hand, once, before the button does anything. A second
