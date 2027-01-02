@@ -368,6 +368,9 @@ public final class LibraryIndex: Sendable {
     /// with every book. The number and not `books.rowid`, which SQLite is free
     /// to hand out anew when it compacts the file.
     private static func writeSearchRow(_ entry: LibraryEntry, number: Int, in database: Database) throws {
+        // Usually nothing. Shelf 1.2.0 numbers these rows as it likes, and one it
+        // left under this number would keep the book from being saved.
+        try database.execute(sql: "DELETE FROM search WHERE rowid = ?", arguments: [number])
         try database.execute(
             sql: """
                 INSERT INTO search (rowid, title, authors, series, tags, description, isbn, book_id)

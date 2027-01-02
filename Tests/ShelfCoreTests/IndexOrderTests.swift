@@ -76,6 +76,24 @@ struct IndexOrderTests {
         #expect(try await index.search("persuasion") == [other.id])
     }
 
+    /// Shelf 1.2.0 opens this index too and numbers its search rows as it likes.
+    /// Such a number may be the next book's.
+    @Test("a search row an older Shelf left behind does not keep a book from being saved")
+    func strayRowIsReplaced() async throws {
+        let folder = try TemporaryFolder()
+        let (library, _) = try Library.create(at: try folder.folder("Lib"))
+        let index = try LibraryIndex(library: library)
+        try await DatabaseQueue(path: library.indexURL.path).write { database in
+            try database.execute(sql: "INSERT INTO search (rowid, title, book_id) VALUES (5, 'Stray', 'x')")
+        }
+
+        let emma = entry("Emma", number: 5)
+        try await index.save(emma)
+
+        #expect(try searchRows(library.indexURL) == [5: "Emma"])
+        #expect(try await index.search("emma") == [emma.id])
+    }
+
     /// FTS5 calls every read a scan; what follows the colon is what it narrows
     /// it by, and nothing there means the whole table.
     @Test("replacing a search row does not read the whole table")
