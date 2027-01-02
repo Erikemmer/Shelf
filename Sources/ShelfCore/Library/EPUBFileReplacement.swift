@@ -129,7 +129,7 @@ public enum EPUBFileReplacement {
         guard BookFileFormat.of(url) == .epub, let archive = try? ZipReader(url: url) else {
             throw Refusal.notAnEPUB
         }
-        guard archive.entry(at: EPUBMetadata.encryptionPath) == nil else {
+        guard !EPUBMetadata.announcesProtection(archive) else {
             throw Refusal.drmProtected
         }
         let folder = url.deletingLastPathComponent()

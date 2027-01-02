@@ -60,7 +60,7 @@ public enum EPUBCoverPatch {
     /// `coverData` written into `archive`, alongside every other entry
     /// carried forward unchanged — ready for `EPUBArchiveWriter.archive(_:)`.
     public static func entries(patchingCover coverData: Data, in archive: ZipReader) throws -> Result {
-        guard archive.entry(at: EPUBMetadata.encryptionPath) == nil else { throw Failure.drmProtected }
+        guard !EPUBMetadata.announcesProtection(archive) else { throw Failure.drmProtected }
 
         var warnings: [String] = []
         guard let opfPath = EPUBMetadata.opfPath(in: archive, warnings: &warnings) else {

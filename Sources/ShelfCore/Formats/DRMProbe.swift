@@ -29,9 +29,7 @@ public enum DRMProbe {
         switch format {
         case .epub, .kepub:
             guard let archive = try? ZipReader(url: url) else { return nil }
-            // Its presence is the whole signal. What is inside it names the
-            // scheme and the key holder, and Shelf has no use for either.
-            return archive.entry(at: EPUBMetadata.encryptionPath) != nil ? .adobeADEPT : nil
+            return EPUBMetadata.announcesProtection(archive) ? .adobeADEPT : nil
 
         case .mobi, .azw3:
             guard let data = try? Data(contentsOf: url),

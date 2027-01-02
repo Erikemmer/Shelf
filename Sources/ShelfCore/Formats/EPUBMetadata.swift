@@ -50,6 +50,27 @@ public enum EPUBMetadata {
     public static let containerPath = "META-INF/container.xml"
     public static let encryptionPath = "META-INF/encryption.xml"
 
+    /// The two ways a publisher scrambles an embedded font. They keep a font
+    /// from being lifted out of a book and lock nothing a reader wants.
+    private static let fontAlgorithms: Set<String> = [
+        "http://www.idpf.org/2008/embedding", "http://ns.adobe.com/pdf/enc#RC",
+    ]
+
+    /// Whether the book says it is protected. Only the *name* of each method is
+    /// read, and nothing is ever decoded (ADR 0012). A book is open only when
+    /// every entry names a font method; one that cannot be read, or says
+    /// nothing, counts as protected.
+    public static func announcesProtection(_ archive: ZipReader) -> Bool {
+        guard archive.entry(at: encryptionPath) != nil else { return false }
+        guard let data = try? archive.data(at: encryptionPath), let root = try? XMLTree.parse(data) else { return true }
+        let parts = root.descendants(named: "EncryptedData")
+        return parts.isEmpty
+            || !parts.allSatisfy { part in
+                let methods = part.descendants(named: "EncryptionMethod").map { $0.attribute("Algorithm") ?? "" }
+                return !methods.isEmpty && methods.allSatisfy(fontAlgorithms.contains)
+            }
+    }
+
     /// Reads the EPUB at `url`.
     ///
     /// `readCover` is a switch rather than always-on: the import reads covers,
@@ -72,7 +93,7 @@ public enum EPUBMetadata {
 
         // DRM first: it explains everything that follows. A protected file is
         // shown, badged and otherwise left alone – never unlocked (CONCEPT §12).
-        let drm: DRMKind? = archive.entry(at: encryptionPath) != nil ? .adobeADEPT : nil
+        let drm: DRMKind? = announcesProtection(archive) ? .adobeADEPT : nil
 
         guard let opfPath = opfPath(in: archive, warnings: &warnings),
             let opfText = try? archive.data(at: opfPath, limit: ZipReader.textLimit),

@@ -17,6 +17,48 @@ struct DRMProbeTests {
 
     // MARK: The probe itself
 
+    private func epub(announcing entries: String) throws -> Data {
+        let archive = try ZipReader(data: SyntheticEPUB(book: Book(title: "T", authors: ["A"])).data())
+        return try EPUBArchiveWriter.archive(
+            try EPUBArchiveWriter.entries(rewriting: archive) + [
+                .raw(path: EPUBMetadata.encryptionPath, text: "<encryption>\(entries)</encryption>")
+            ])
+    }
+
+    private func entry(_ algorithm: String) -> String {
+        "<EncryptedData><EncryptionMethod Algorithm=\"\(algorithm)\"/></EncryptedData>"
+    }
+
+    private static let fonts = ["http://www.idpf.org/2008/embedding", "http://ns.adobe.com/pdf/enc#RC"]
+
+    /// A publisher scrambles an embedded font so nobody lifts it out of the
+    /// book. The book itself is open.
+    @Test("a scrambled font is not protection", arguments: fonts)
+    func scrambledFont(algorithm: String) throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.write("f.epub", data: try epub(announcing: entry(algorithm)))
+        #expect(DRMProbe.drm(of: url, format: .epub) == nil)
+        #expect(EPUBMetadata.read(try ZipReader(url: url), fallbackTitle: "f").drm == nil)
+        #expect(throws: Never.self) { try EPUBFileReplacement.preflight(url) }
+    }
+
+    @Test("anything beside or instead of a font still is", arguments: [true, false])
+    func fontAndMore(hasFont: Bool) throws {
+        let folder = try TemporaryFolder()
+        let text = (hasFont ? entry(Self.fonts[0]) : "") + entry("http://www.w3.org/2001/04/xmlenc#aes128-cbc")
+        let url = try folder.write("f.epub", data: try epub(announcing: text))
+        #expect(DRMProbe.drm(of: url, format: .epub) == .adobeADEPT)
+    }
+
+    @Test(
+        "a file that does not say clearly counts as protected",
+        arguments: ["", "<EncryptedData/>", "<EncryptedData>", "<EncryptedData><EncryptionMethod/></EncryptedData>"])
+    func unclear(text: String) throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.write("f.epub", data: try epub(announcing: text))
+        #expect(DRMProbe.drm(of: url, format: .epub) == .adobeADEPT)
+    }
+
     @Test("an EPUB with META-INF/encryption.xml is Adobe DRM")
     func adobeEPUB() throws {
         let folder = try TemporaryFolder()

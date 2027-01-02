@@ -3,6 +3,17 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Change — a scrambled font is not protection · 28 December 2026
+
+- **An open book with scrambled fonts no longer wears the protection badge**, and
+  can be written to like any other. Publishers scramble an embedded font so that
+  nobody lifts it out of the book. Shelf took the file that says so for DRM.
+  Anything else in that file, or a file that cannot be read, still counts as
+  protected (ADR 0012). Nothing is decrypted.
+- A library already indexed keeps the old badges until "Rebuild Index".
+
+**Not checked:** a book bought from a real shop.
+
 ## Fix — a sync deletes only what was named and ticked · 28 December 2026
 
 **Erik's decision:** a sync may still delete, under these rules.
