@@ -38,6 +38,34 @@ struct LibraryIndexTests {
             })
     }
 
+    /// The same name can be spelled with one letter or with a letter and an
+    /// accent. Nobody sees the difference, so it must not be two authors.
+    @Test("one name in two Unicode spellings is one row")
+    func unicodeSpellings() async throws {
+        let index = try LibraryIndex(inMemory: "unicode")
+        try await index.save(entry(title: "A", authors: ["M\u{FC}ller"], tags: ["K\u{FC}che"], number: 1))
+        try await index.save(entry(title: "B", authors: ["Mu\u{308}ller"], tags: ["Ku\u{308}che"], number: 2))
+
+        #expect(try await index.tagFacets().map(\.count) == [2])
+        #expect(try await index.authorFacets().map(\.count) == [2])
+        try await index.applyAuthorSortOverrides(["Mu\u{308}ller": "Mueller"])
+        #expect(try await index.authorSort(for: "M\u{FC}ller") == "Mueller")
+        #expect(try await index.authorSort(for: "Mu\u{308}ller") == "Mueller")
+    }
+
+    @Test("ß and ss find each other")
+    func sharpS() async throws {
+        let index = try LibraryIndex(inMemory: "sharp-s")
+        let street = entry(title: "Die lange Straße", number: 1)
+        let river = entry(title: "Am Fluss", number: 2)
+        try await index.save(street)
+        try await index.save(river)
+
+        #expect(try await index.search("strasse") == [street.id])
+        #expect(try await index.search("straße") == [street.id])
+        #expect(try await index.search("fluß") == [river.id])
+    }
+
     @Test("a book written comes back whole")
     func saveAndRead() async throws {
         let index = try LibraryIndex(inMemory: "read")
@@ -906,6 +934,47 @@ struct LibraryIndexTests {
 /// Migration").
 @Suite("Migrating an index that already exists")
 struct IndexMigrationTests {
+
+    /// Two rows for one name are already on disk, and a book points at each.
+    @Test("an index with one name in two spellings is joined up, and ß becomes findable")
+    func spellingsAreJoined() throws {
+        let queue = try DatabaseQueue()
+        try IndexSchema.migrator.migrate(queue, upTo: "v4-drm-examined")
+        try queue.write { database in
+            for (number, id, title) in [(1, "b1", "Straße"), (2, "b2", "Weg")] {
+                try database.execute(
+                    sql: """
+                        INSERT INTO books (id, number, folder, title, title_sort, added_at, modified_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """,
+                    arguments: [id, number, id, title, title, Date(), Date()])
+            }
+            for (id, name) in [("a1", "M\u{FC}ller"), ("a2", "Mu\u{308}ller"), ("a3", "Bo\u{308}ll")] {
+                try database.execute(
+                    sql: "INSERT INTO authors (id, name, name_sort) VALUES (?, ?, ?)", arguments: [id, name, name])
+            }
+            for (book, author) in [("b1", "a1"), ("b2", "a2"), ("b1", "a2"), ("b2", "a3")] {
+                try database.execute(
+                    sql: "INSERT INTO book_authors (book_id, author_id, position) VALUES (?, ?, 0)",
+                    arguments: [book, author])
+            }
+        }
+
+        try IndexSchema.migrator.migrate(queue)
+
+        let names = try queue.read { try String.fetchAll($0, sql: "SELECT name FROM authors") }
+        #expect(Set(names.map { Array($0.utf8) }) == [Array("M\u{FC}ller".utf8), Array("B\u{F6}ll".utf8)])
+        let books = try queue.read {
+            try String.fetchAll($0, sql: "SELECT book_id FROM book_authors WHERE author_id = 'a1' ORDER BY book_id")
+        }
+        #expect(books == ["b1", "b2"])
+        let hits = try queue.read {
+            try String.fetchAll(
+                $0, sql: "SELECT book_id FROM search WHERE search MATCH ?",
+                arguments: [LibraryIndex.ftsPattern(for: "strasse")])
+        }
+        #expect(hits == ["b1"])
+    }
 
     @Test("a library indexed before Sprint 2b becomes searchable by ISBN without a rebuild")
     func searchTableIsRefilled() throws {

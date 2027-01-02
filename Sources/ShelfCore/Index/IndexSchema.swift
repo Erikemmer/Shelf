@@ -65,6 +65,15 @@ enum IndexSchema {
             }
             try database.execute(sql: "UPDATE formats SET drm_examined = 0 WHERE format = 'kfx'")
         }
+        // One name in two Unicode spellings was two rows, and "strasse" did not
+        // find "Straße" (`IndexText`). Both can be put right from what is here.
+        migrator.registerMigration("v5-spellings") { database in
+            try IndexText.joinSpellings(in: "authors", links: [("book_authors", "author_id")], database: database)
+            try IndexText.joinSpellings(in: "tags", links: [("book_tags", "tag_id")], database: database)
+            try IndexText.joinSpellings(in: "series", links: [("books", "series_id")], database: database)
+            try database.execute(sql: "DELETE FROM search")
+            try refillSearchTable(in: database)
+        }
         return migrator
     }()
 
@@ -271,15 +280,15 @@ enum IndexSchema {
         try database.execute(
             sql: """
                 INSERT INTO search (title, authors, series, tags, description, isbn, book_id)
-                SELECT b.title,
-                       COALESCE((SELECT group_concat(a.name, ' ') FROM book_authors ba
+                SELECT replace(replace(b.title, 'ß', 'ss'), 'ẞ', 'SS'),
+                       COALESCE((SELECT group_concat(replace(replace(a.name, 'ß', 'ss'), 'ẞ', 'SS'), ' ') FROM book_authors ba
                                   JOIN authors a ON a.id = ba.author_id
                                  WHERE ba.book_id = b.id), ''),
-                       COALESCE(s.name, ''),
-                       COALESCE((SELECT group_concat(t.name, ' ') FROM book_tags bt
+                       replace(replace(COALESCE(s.name, ''), 'ß', 'ss'), 'ẞ', 'SS'),
+                       COALESCE((SELECT group_concat(replace(replace(t.name, 'ß', 'ss'), 'ẞ', 'SS'), ' ') FROM book_tags bt
                                   JOIN tags t ON t.id = bt.tag_id
                                  WHERE bt.book_id = b.id), ''),
-                       COALESCE(b.description, ''),
+                       replace(replace(COALESCE(b.description, ''), 'ß', 'ss'), 'ẞ', 'SS'),
                        COALESCE((SELECT group_concat(i.value, ' ') FROM identifiers i
                                  WHERE i.book_id = b.id
                                    AND i.scheme IN ('isbn', 'isbn_normalised')), ''),
