@@ -307,7 +307,7 @@ public struct BookMergeRunner: Sendable {
         let destination = survivorFolder.appendingPathComponent(fileName)
         let hash: String
         do {
-            hash = try FileDigest.sha256(of: coverURL, makeHasher: makeHasher)
+            hash = try FileDigest.sha256(of: coverURL, makeHasher: makeHasher, stopsWhenCancelled: false)
         } catch {
             throw Failure.moveFailed(error.localizedDescription)
         }
@@ -350,7 +350,7 @@ public struct BookMergeRunner: Sendable {
 
     /// Whether this very file is at `url`.
     private func holds(_ url: URL, sha256: String) -> Bool {
-        (try? FileDigest.sha256(of: url, makeHasher: makeHasher)) == sha256
+        (try? FileDigest.sha256(of: url, makeHasher: makeHasher, stopsWhenCancelled: false)) == sha256
     }
 
     /// Rebuilds the survivor's final format list from a manifest entry,

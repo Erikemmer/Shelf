@@ -454,11 +454,15 @@ struct WriteIntoBookSheet: View {
     private var buttons: some View {
         HStack {
             Spacer()
-            Button(isFinished ? Loc.string("Close") : Loc.string("Cancel")) {
-                model.epubWritePhase = nil
-                dismiss()
+            // While it writes, the button beside the progress stops it. One
+            // that only closed the sheet would leave it writing unseen.
+            if !isWriting {
+                Button(isFinished ? Loc.string("Close") : Loc.string("Cancel")) {
+                    model.epubWritePhase = nil
+                    dismiss()
+                }
+                .keyboardShortcut(.cancelAction)
             }
-            .keyboardShortcut(.cancelAction)
             if case .ready(let plan) = model.epubWritePhase, !plan.books.isEmpty {
                 let cannotWriteYet = !hasUnderstood || Self.changingCount(plan) == 0
                 Button(Loc.string("Write into the Book File")) { model.runEPUBWrite(plan) }
@@ -473,6 +477,11 @@ struct WriteIntoBookSheet: View {
                     .opacity(cannotWriteYet ? 0.4 : 1)
             }
         }
+    }
+
+    private var isWriting: Bool {
+        if case .running = model.epubWritePhase { return true }
+        return false
     }
 
     private var isFinished: Bool {

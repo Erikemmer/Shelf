@@ -216,14 +216,16 @@ public enum EPUBFileReplacement {
         }
 
         let expectedDigest = FileDigest.sha256(of: newContent, makeHasher: makeHasher)
-        guard let writtenDigest = try? FileDigest.sha256(of: part, makeHasher: makeHasher),
+        guard let writtenDigest = try? FileDigest.sha256(of: part, makeHasher: makeHasher, stopsWhenCancelled: false),
             writtenDigest == expectedDigest
         else {
             try? FileManager.default.removeItem(at: part)
             throw Refusal.readBackFailed("the written file's own hash did not match what was written")
         }
 
-        if let plannedFrom, (try? FileDigest.sha256(of: url, makeHasher: makeHasher)) != plannedFrom {
+        if let plannedFrom,
+            (try? FileDigest.sha256(of: url, makeHasher: makeHasher, stopsWhenCancelled: false)) != plannedFrom
+        {
             try? FileManager.default.removeItem(at: part)
             throw Refusal.changedSincePlanned
         }
@@ -332,8 +334,9 @@ extension EPUBFileReplacement {
 
         var updated = entry
         updated.formats = entry.formats.map { $0.fileName == epub.fileName ? result.format : $0 }
+        let row = updated
         do {
-            try await index.save(updated)
+            try await finishingRegardless { try await index.save(row) }
         } catch {
             return .wroteWithoutIndex(
                 beforeSHA256: beforeSHA256, result: result, reason: error.localizedDescription)

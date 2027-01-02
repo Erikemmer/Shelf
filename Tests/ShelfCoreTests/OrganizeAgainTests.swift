@@ -58,6 +58,25 @@ struct OrganizeAgainTests {
         OrganizeBookProbe.holdsBook(at: entry.folder, id: entry.id, under: library.root)
     }
 
+    /// "Stop" means after this book. Its checksums are read last, and one that
+    /// was broken off is no sign of a damaged file.
+    @Test("a stop while a book is being moved finishes that book, and only that one")
+    func stopFinishesTheBook() async throws {
+        let temporary = try TemporaryFolder()
+        let library = try self.library(temporary)
+        let entries = [try book("Emma", in: library), try book("Persuasion", number: 2, in: library)]
+        let options = OrganizeRunner.Options(
+            library: library, plan: plan(entries, in: library), manifest: OrganizeManifest.read(in: library))
+        let runner = self.runner
+
+        let outcome = try await Task.detached {
+            try await runner.run(options, progress: { _ in withUnsafeCurrentTask { $0?.cancel() } })
+        }.value
+
+        #expect(outcome.report.failures.isEmpty)
+        #expect(outcome.report.moved.count == 1)
+    }
+
     @Test("a book renamed and organised twice is really at its second folder")
     func movesTheSecondTime() async throws {
         let temporary = try TemporaryFolder()

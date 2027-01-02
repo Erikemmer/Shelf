@@ -28,6 +28,7 @@ struct MergeSheet: View {
             case .running(let progress):
                 running(progress)
             case .done(let groupCount, let bookCount, let failures):
+                StoppedRunNote()
                 finished(groupCount: groupCount, bookCount: bookCount, failures: failures)
             }
 
@@ -162,11 +163,15 @@ struct MergeSheet: View {
                 Button(Loc.string("Undo Merge")) { model.undoMerge() }
             }
             Spacer()
-            Button(isFinished ? Loc.string("Done") : Loc.string("Cancel")) {
-                model.mergePhase = nil
-                dismiss()
+            if case .running = model.mergePhase {
+                StopRunButton()
+            } else {
+                Button(isFinished ? Loc.string("Done") : Loc.string("Cancel")) {
+                    model.mergePhase = nil
+                    dismiss()
+                }
+                .keyboardShortcut(.cancelAction)
             }
-            .keyboardShortcut(.cancelAction)
             if case .ready(let plan) = model.mergePhase, !plan.isEmpty {
                 Button(Loc.count("Merge %lld Groups", plan.groups.count)) {
                     model.runMerge(plan)

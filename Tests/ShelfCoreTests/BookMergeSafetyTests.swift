@@ -207,6 +207,37 @@ struct BookMergeSafetyTests {
         return try OPFDocument.read(try Data(contentsOf: url), fallbackTitle: "").book
     }
 
+    /// "Stop" can come while a book is being merged. Its files have moved by
+    /// then, so the index has to follow; GRDB refuses to write for a task that
+    /// has been cancelled.
+    @Test("a stop in the middle of a group still leaves files and index in step")
+    func stopMidGroup() async throws {
+        let index = try LibraryIndex(library: library)
+        let metadata = BookMergeMetadata(library: library, index: index)
+        let (emma, persuasion) = (try pair("Emma", number: 1), try pair("Persuasion", number: 3))
+        for entry in [emma, persuasion].flatMap({ [$0.survivor, $0.absorbed] }) { try await index.save(entry) }
+        let bin = try temporary.folder("stopped")
+        let stopping = BookMergeRunner(
+            makeHasher: PortableSHA256Hasher.factory,
+            disposal: FolderDisposal { url in
+                withUnsafeCurrentTask { $0?.cancel() }
+                let target = bin.appendingPathComponent("\(UUID().uuidString)-\(url.lastPathComponent)")
+                try FileManager.default.moveItem(at: url, to: target)
+                return target
+            })
+        let options = self.options([emma, persuasion])
+
+        let outcome = try await Task.detached {
+            try await stopping.run(options, finished: { try await metadata.apply($0, entries: options.entries) })
+        }.value
+
+        #expect(outcome.failures.isEmpty)
+        #expect(outcome.groups.map(\.survivingID) == [emma.survivor.id])
+        #expect(try await index.entry(id: emma.absorbed.id) == nil)
+        #expect(try await index.entry(id: emma.survivor.id)?.book.publisher == "Murray")
+        #expect(try await index.entry(id: persuasion.absorbed.id) != nil)
+    }
+
     /// Merged, edited, taken back: what the merge brought goes, what a person
     /// did afterwards stays, and the file says the same as the index.
     @Test("undo takes the merge's metadata out of the file as well, and leaves later edits alone")

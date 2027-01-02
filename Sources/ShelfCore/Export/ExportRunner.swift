@@ -324,7 +324,7 @@ public struct ExportRunner: Sendable {
         }
         // Read, and not judged by its size: what is replaced is gone, and an
         // edit can leave the size as it was.
-        let digest = try FileDigest.sha256(of: target, makeHasher: makeHasher)
+        let digest = try FileDigest.sha256(of: target, makeHasher: makeHasher, stopsWhenCancelled: false)
         if let previous, previous.contentDigest == digest { return nil }
         // Not what the manifest says. A run that was cut short leaves such
         // files, and then the contents are the very ones to be written;
@@ -335,7 +335,7 @@ public struct ExportRunner: Sendable {
 
     private func isAsWritten(_ url: URL, by entry: ExportManifest.Entry) -> Bool {
         guard let written = entry.contentDigest else { return false }
-        return (try? FileDigest.sha256(of: url, makeHasher: makeHasher)) == written
+        return (try? FileDigest.sha256(of: url, makeHasher: makeHasher, stopsWhenCancelled: false)) == written
     }
 
     /// The digest of a file that was linked. The index knows a book's, and

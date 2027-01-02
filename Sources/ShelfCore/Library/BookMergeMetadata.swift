@@ -28,8 +28,11 @@ public struct BookMergeMetadata: Sendable {
             surviving: survivor.book, absorbed: absorbed.map { ($0.id, $0.book) })
         let change = MetadataChange.make(from: survivor.book) { $0 = merged.book }
         survivor.formats = outcome.newFormats
-        try await editor.apply(change, to: survivor, in: index)
-        for id in outcome.absorbedIDs { try await index.delete(id: id) }
+        let (editor, index, complete) = (editor, index, survivor)
+        try await finishingRegardless {
+            try await editor.apply(change, to: complete, in: index)
+            for id in outcome.absorbedIDs { try await index.delete(id: id) }
+        }
     }
 
     /// The way back: the counter-change, laid over the survivor **as it is
@@ -38,15 +41,19 @@ public struct BookMergeMetadata: Sendable {
     /// their folders.
     public func takeBack(_ group: BookMergeRunner.UndoneGroup) async throws {
         let prior = group.priorSurvivorEntry
-        var survivor = try await index.entry(id: prior.id) ?? prior
+        let index = self.index
+        var survivor = try await finishingRegardless { try await index.entry(id: prior.id) } ?? prior
         let merged = BookMetadataMerge.merge(
             surviving: prior.book, absorbed: group.restoredEntries.map { ($0.id, $0.book) })
         let change = MetadataChange.make(from: survivor.book) {
             BookMetadataMerge.takeBack(from: &$0, prior: prior.book, merged: merged.book)
         }
         survivor.formats = formats(of: survivor, without: group.merge)
-        try await editor.apply(change, to: survivor, in: index)
-        try await index.save(group.restoredEntries)
+        let (editor, complete) = (editor, survivor)
+        try await finishingRegardless {
+            try await editor.apply(change, to: complete, in: index)
+            try await index.save(group.restoredEntries)
+        }
     }
 
     /// Today's files, less the ones that went back, plus the survivor's own
