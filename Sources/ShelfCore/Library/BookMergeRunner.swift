@@ -85,24 +85,27 @@ public struct BookMergeRunner: Sendable {
         checkpoint: @Sendable (BookMergeManifest) -> Void = { _ in }
     ) async throws -> Outcome {
         var manifest = options.manifest
-        let alreadyDone = manifest.mergedSurvivorIDs
+        let done = options.plan.groups.compactMap { finishedEntry(for: $0, in: manifest, options: options) }
         var groupOutcomes: [GroupOutcome] = []
         var sinceLastWrite = 0
+        var wasCancelled = false
 
         for (index, groupPlan) in options.plan.groups.enumerated() {
-            if Task.isCancelled { break }
+            if Task.isCancelled {
+                wasCancelled = true
+                break
+            }
             progress(
                 Progress(done: index, total: options.plan.groups.count, currentTitle: groupPlan.survivingTitle))
 
-            if alreadyDone.contains(groupPlan.survivingID) {
-                if let entry = manifest.entry(for: groupPlan.survivingID) {
-                    groupOutcomes.append(
-                        outcome(from: entry, survivorFormats: options.entries[groupPlan.survivingID]?.formats ?? []))
-                }
+            if let entry = finishedEntry(for: groupPlan, in: manifest, options: options) {
+                groupOutcomes.append(
+                    outcome(from: entry, survivorFormats: options.entries[groupPlan.survivingID]?.formats ?? []))
                 continue
             }
 
             let entry = try runGroup(groupPlan, options: options)
+            manifest.beginIfFinished(keeping: done)
             manifest.record(entry)
             groupOutcomes.append(
                 outcome(from: entry, survivorFormats: options.entries[groupPlan.survivingID]?.formats ?? []))
@@ -115,8 +118,27 @@ public struct BookMergeRunner: Sendable {
             }
         }
 
+        if !wasCancelled, manifest.finishedAt == nil { manifest.finishedAt = Date() }
         try? manifest.write(in: options.library)
         return Outcome(manifest: manifest, groups: groupOutcomes)
+    }
+
+    /// The manifest's row for this group, if its word that the group is done
+    /// still holds: the same books went into the same survivor, and none of
+    /// the files the plan wants out of their folders is there any more. The
+    /// manifest outlives its run, so a row alone only says it happened *once*.
+    private func finishedEntry(
+        for groupPlan: BookMergeGroupPlan, in manifest: BookMergeManifest, options: Options
+    ) -> BookMergeManifest.Entry? {
+        let wanted =
+            groupPlan.moves.map { ($0.sourceBookID, $0.format.fileName) }
+            + groupPlan.discards.map { ($0.sourceBookID, $0.format.fileName) }
+        let isWaiting = wanted.contains { bookID, fileName in
+            guard bookID != groupPlan.survivingID, let folder = options.entries[bookID]?.folder else { return false }
+            return OrganizeBookProbe.exists("\(folder)/\(fileName)", under: options.library.root)
+        }
+        guard !isWaiting else { return nil }
+        return manifest.entry(for: groupPlan.survivingID, absorbing: groupPlan.absorbedIDs)
     }
 
     private func runGroup(_ groupPlan: BookMergeGroupPlan, options: Options) throws -> BookMergeManifest.Entry {
@@ -290,7 +312,7 @@ public struct BookMergeRunner: Sendable {
             try undoGroup(entry, in: library)
             undone.append(
                 UndoneGroup(priorSurvivorEntry: entry.priorSurvivorEntry, restoredEntries: entry.absorbedEntries))
-            working.entries.removeAll { $0.survivingID == entry.survivingID }
+            working.entries.removeAll { $0.id == entry.id }
             try? working.write(in: library)
         }
 

@@ -214,7 +214,10 @@ public enum OrganizePlanner {
                         reason: .nameTooLong))
                 continue
             }
-            if VolumeCase.same(entry.folder, path, folding: foldsCase), entry.folder == path {
+            // Right only if it is there: an index naming the right path with
+            // no folder behind it is a stale index, and calling that "already
+            // right" hides a book whose folder is somewhere else.
+            if entry.folder == path, folderExists(path) {
                 alreadyInPlace += 1
                 continue
             }

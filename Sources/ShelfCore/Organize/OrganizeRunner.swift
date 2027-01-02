@@ -54,8 +54,8 @@ public struct OrganizeRunner: Sendable {
     public struct Options: Sendable {
         public var library: Library
         public var plan: OrganizePlan
-        /// What a previous, interrupted run already did. Books named in here
-        /// are skipped.
+        /// What the last run did, finished or cut off. A book it names is
+        /// skipped only when the disk agrees; see `isDone`.
         public var manifest: OrganizeManifest
 
         public init(library: Library, plan: OrganizePlan, manifest: OrganizeManifest = OrganizeManifest()) {
@@ -114,10 +114,15 @@ public struct OrganizeRunner: Sendable {
         // `Undo Organize` able to put *all* of them back rather than most.
         // The same argument, and the same word, as a resumed transfer adopting
         // the files it wrote itself.
-        for found in options.plan.relocated where manifest.entry(for: found.bookID) == nil {
+        var done = Set(options.plan.moves.filter { isDone($0, by: manifest, under: root) }.map(\.bookID))
+        for found in options.plan.relocated where manifest.entry(for: found.bookID)?.to == found.folder {
+            done.insert(found.bookID)
+        }
+        for found in options.plan.relocated where !done.contains(found.bookID) {
             let digests =
                 (try? self.digests(of: root.appendingPathComponent(found.folder, isDirectory: true)))
                 ?? [:]
+            _ = manifest.beginIfFinished(keeping: done)
             manifest.record(
                 .init(
                     bookID: found.bookID, from: found.previousFolder, to: found.folder,
@@ -125,32 +130,38 @@ public struct OrganizeRunner: Sendable {
         }
         if !options.plan.relocated.isEmpty { try? manifest.write(in: options.library) }
 
-        let alreadyDone = manifest.movedBookIDs
         var moved: [(bookID: UUID, folder: String)] = []
         var succeeded: [OrganizeMove] = []
         var emptied: [String] = []
         var failures: [OrganizeReport.Failure] = recovered
         var sinceLastWrite = 0
+        var wasCancelled = false
 
         for (index, move) in options.plan.moves.enumerated() {
-            if Task.isCancelled { break }
+            if Task.isCancelled {
+                wasCancelled = true
+                break
+            }
             progress(Progress(done: index, total: options.plan.moves.count, currentTitle: move.title))
 
             // Already done by the run this one is resuming.
-            if alreadyDone.contains(move.bookID) {
+            if done.contains(move.bookID) {
                 moved.append((move.bookID, move.to))
                 continue
             }
 
             do {
                 let digests = try moveFolder(move, in: options.library, manifest: &manifest)
+                let isNewRun = manifest.beginIfFinished(keeping: done)
                 manifest.record(
                     .init(bookID: move.bookID, from: move.from, to: move.to, digests: digests))
                 moved.append((move.bookID, move.to))
                 succeeded.append(move)
                 if let gone = trashIfEmptied(parentOf: move.from, under: root) { emptied.append(gone) }
                 sinceLastWrite += 1
-                if sinceLastWrite >= Self.manifestBatchSize {
+                // A new run is on the disk from its first move: killed before
+                // that, the file would still describe the last one.
+                if isNewRun || sinceLastWrite >= Self.manifestBatchSize {
                     try? manifest.write(in: options.library)
                     checkpoint(manifest)
                     sinceLastWrite = 0
@@ -162,7 +173,9 @@ public struct OrganizeRunner: Sendable {
         }
 
         // Whatever happened, the library is left describing what was done and
-        // with no half-named folder in it.
+        // with no half-named folder in it. A run that was stopped stays open,
+        // so the next one adds to it and one undo takes both back.
+        if !wasCancelled, manifest.finishedAt == nil { manifest.finishedAt = Date() }
         try? manifest.write(in: options.library)
         checkpoint(manifest)
 
@@ -176,6 +189,24 @@ public struct OrganizeRunner: Sendable {
             failures: failures,
             emptiedFolders: emptied.sorted())
         return Outcome(report: report, manifest: manifest, moved: moved)
+    }
+
+    /// Whether the manifest's word that this move has happened still holds.
+    ///
+    /// Three things, all of them asked of the disk or of this very move: the
+    /// row names the same destination, nothing is left at the old path, and
+    /// what stands at the new one is this book. The manifest outlives its run,
+    /// because it is the way back, so "this book is in it" says only that it
+    /// was moved *once* — by an organise that may be weeks old and to a folder
+    /// named after a title it no longer has.
+    private func isDone(_ move: OrganizeMove, by manifest: OrganizeManifest, under root: URL) -> Bool {
+        guard let entry = manifest.entry(for: move.bookID), entry.to == move.to,
+            !OrganizeBookProbe.exists(move.from, under: root)
+        else { return false }
+        if OrganizeBookProbe.holdsBook(at: move.to, id: move.bookID, under: root) { return true }
+        // No readable OPF to ask: then the files themselves, by checksum.
+        let folder = root.appendingPathComponent(move.to, isDirectory: true)
+        return !entry.digests.isEmpty && (try? digests(of: folder)) == entry.digests
     }
 
     // MARK: The way back

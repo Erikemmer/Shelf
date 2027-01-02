@@ -525,6 +525,7 @@ What it guarantees, and what each one is worth knowing:
   picks up.
 - **There is a way back**, and it survives a crash because it is a file rather
   than the window's undo stack: `Undo Organize`, or `shelf-tool organize-undo`.
+  It takes back the **last** run; the next one that moves something replaces it.
 
 **A setting, off by default:** *Shelf ▸ Keep Folders in Step with Metadata
 Changes*. Off, because a path can be referenced from a script, a hardlink
