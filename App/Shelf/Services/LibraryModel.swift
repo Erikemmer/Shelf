@@ -986,73 +986,34 @@ final class LibraryModel {
         selectedBookID = entry.id
     }
 
-    /// A click, with whatever was held down.
-    ///
-    /// ⇧ extends from the anchor, ⌘ adds or removes one, neither replaces the
-    /// selection — the three gestures every list on this platform has. The
-    /// anchor moves to the clicked book in all three cases: it is the book the
-    /// inspector shows, and clicking a book while holding ⌘ is still a
-    /// statement about which book you mean.
+    /// A click, with whatever was held down (`SelectionRule.clicking`).
     func select(_ entry: LibraryEntry, extending: Bool, toggling: Bool) {
-        if extending, let anchor = selectedBookID,
-            let from = visible.firstIndex(where: { $0.id == anchor }),
-            let to = visible.firstIndex(where: { $0.id == entry.id })
-        {
-            let range = from <= to ? from...to : to...from
-            selection = Set(visible[range].map(\.id))
-            // Set directly: going through `selectedBookID` would reset the
-            // selection to one book, because that is what a plain move means.
-            setAnchorKeepingSelection(entry.id)
-            return
-        }
-        if toggling {
-            if selection.contains(entry.id), selection.count > 1 {
-                selection.remove(entry.id)
-                if selectedBookID == entry.id {
-                    setAnchorKeepingSelection(selection.first)
-                }
-                return
-            }
-            selection.insert(entry.id)
-            setAnchorKeepingSelection(entry.id)
-            return
-        }
-        selectedBookID = entry.id
+        take(
+            SelectionRule.clicking(
+                entry.id, extending: extending, toggling: toggling, in: visible.map(\.id), from: wholeSelection))
     }
 
     /// The whole selection at once — what a table's own selection binding sets.
-    ///
-    /// The anchor is kept if it is still in there, and otherwise moved to
-    /// whichever of the selected books comes first on screen: the inspector has
-    /// to show one of the books that are selected, not one that is not.
     func replaceSelection(_ ids: Set<UUID>) {
         guard ids != selection else { return }
-        if let anchor = selectedBookID, ids.contains(anchor) {
-            selection = ids
-            return
-        }
-        let first = visible.first { ids.contains($0.id) }?.id ?? ids.first
-        selection = ids
-        setAnchorKeepingSelection(first)
+        take(SelectionRule.replacing(with: ids, in: visible.map(\.id), from: wholeSelection))
     }
 
     func selectAll() {
         guard !visible.isEmpty else { return }
-        selection = Set(visible.map(\.id))
-        if selectedBookID == nil || !selection.contains(selectedBookID ?? UUID()) {
-            setAnchorKeepingSelection(visible.first?.id)
-        }
+        let all = visible.map(\.id)
+        take(SelectionRule.replacing(with: Set(all), in: all, from: wholeSelection))
     }
 
-    /// Moves the anchor without collapsing the selection to it.
-    ///
-    /// `selectedBookID`'s own `didSet` means "one book is selected now", which
-    /// is right for an arrow key and wrong for a ⇧-click. Both are needed, so
-    /// the selection is put back after the anchor moves.
-    private func setAnchorKeepingSelection(_ id: UUID?) {
-        let keep = selection
-        selectedBookID = id
-        selection = keep.isEmpty ? (id.map { [$0] } ?? []) : keep
+    private var wholeSelection: SelectionRule.Selection {
+        SelectionRule.Selection(books: selection, current: selectedBookID)
+    }
+
+    /// The current book first: its own `didSet` means "one book is selected
+    /// now", which is right for an arrow key and wrong for a ⇧-click.
+    private func take(_ new: SelectionRule.Selection) {
+        selectedBookID = new.current
+        selection = new.books
     }
 
     func selectNext() {
@@ -1475,20 +1436,14 @@ final class LibraryModel {
     /// opposite of `replace(_:)`, which every write until now only ever
     /// needed the "still here, different values" half of.
     ///
-    /// The selection goes to the neighbour, and to the other selected books
-    /// where there are any. Left to the filter it went to the first book of the
-    /// library, which threw whoever was tidying a list back to its top.
+    /// Where the selection goes is `SelectionRule.removing`. Left to the filter
+    /// it went to the first book of the library, which threw whoever was tidying
+    /// a list back to its top.
     private func removeEntry(id: UUID) {
-        let neighbour = SelectionRule.afterRemoving(id, from: visible.map(\.id))
+        let left = SelectionRule.removing(id, from: visible.map(\.id), selected: wholeSelection)
         entries.removeAll { $0.id == id }
         visible.removeAll { $0.id == id }
-        selection.remove(id)
-        guard selectedBookID == id else { return }
-        if let other = visible.first(where: { selection.contains($0.id) }) {
-            setAnchorKeepingSelection(other.id)
-        } else {
-            selectedBookID = neighbour
-        }
+        take(left)
     }
 
     // MARK: Merging books

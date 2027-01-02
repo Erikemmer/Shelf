@@ -3,6 +3,18 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — clicking in a selection of several books · 28 December 2026
+
+- **⌘-clicking the current book out of a selection goes on to the next selected
+  one on screen.** It was a random one, so the inspector jumped about.
+- **A plain click on the current book of several selects only that one.** Nothing
+  happened before.
+- After a selected book has been removed, the next selected one is shown, not the
+  first of them.
+
+What a click means is in `SelectionRule` now. Red first with core tests. **Not
+checked:** the mouse in the running app.
+
 ## Fix — the size of the cover cache · 28 December 2026
 
 "Clear Cover Cache (…)" always said nothing was there: the size was never asked
