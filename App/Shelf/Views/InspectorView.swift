@@ -368,7 +368,7 @@ struct InspectorView: View {
                 // Not editable, and not a field: both are facts about the disk
                 // rather than claims about the book.
                 SlateValueRow(name: Loc.string("Added"), value: added)
-                SlateValueRow(name: Loc.string("Size"), value: ByteCount.format(totalBytes))
+                SlateValueRow(name: Loc.string("Size"), value: Loc.size(totalBytes))
                     .help(
                         model.hasMultipleSelection
                             ? Loc.string("Every file of all %lld books together", model.selection.count)
@@ -720,7 +720,7 @@ struct InspectorView: View {
                     DRMUnexaminedBadge()
                 }
                 Spacer(minLength: 4)
-                Text(ByteCount.format(format.byteSize))
+                Text(Loc.size(format.byteSize))
                     .font(.caption)
                     .foregroundStyle(Slate.textSecondary)
                     .monospacedDigit()
