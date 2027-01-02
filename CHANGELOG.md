@@ -3,6 +3,24 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — different books are no longer taken for duplicates · 28 December 2026
+
+- **Two files with different valid ISBNs are two books**, also under one title.
+  An ISBN-10 and its ISBN-13 count as the same number.
+- **"C++ Primer Plus" is not "C Primer Plus".** A `+` or `#` after a letter
+  counts when an import compares titles, or the names of files in one folder.
+- **A missing author or a title such as "Untitled" joins nothing.**
+- **Entries of a Calibre library are compared by identity and content only.** What
+  Calibre keeps apart stays apart, and one entry's files stay together.
+- **"Add Format…" adds to the book that was selected**, whatever the file is
+  called or says about itself, and names it after that book. A format the book
+  already has is skipped with that reason.
+
+More books than before arrive as new ones, for instance an EPUB and a PDF without
+an author under different names. The *Duplicates* collection shows those that
+share title and author. Checked with core tests. Not checked: "Add Format…" by
+hand in the window.
+
 ## Fix — the question before deleting on a device is in German too · 28 December 2026
 
 - The question, the sentence below it and the result were English in a German

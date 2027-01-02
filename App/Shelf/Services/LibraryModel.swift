@@ -1138,18 +1138,19 @@ final class LibraryModel {
     /// Adds another file to the book that is selected.
     ///
     /// The same operation as dragging a second file onto the window, and it
-    /// goes through the same `ImportPlanner`: the planner recognises the book
-    /// by its ISBN or its title and author and turns the file into an
-    /// `.addFormat` into the folder that book already has (ADR 0002, decision
-    /// 8). Nothing here writes over a file that is there — a file of the same
-    /// name in the folder is refused by the runner, not overwritten.
+    /// goes through the same `ImportPlanner`, with one difference: the book is
+    /// handed along. The person has already said which one it is, and a
+    /// `scan.pdf` cannot. The file becomes an `.addFormat` into the folder that
+    /// book has (ADR 0002, decision 8). Nothing here writes over a file that is
+    /// there — a file of the same name in the folder is refused by the runner,
+    /// not overwritten.
     ///
     /// A *second copy of a format the book already has* is skipped as a
     /// duplicate, and the sheet says so before anything is copied. That is the
     /// planner's judgement and not this method's, which is the point of not
     /// having a second path for it.
     func presentAddFormatPanel() {
-        guard let importModel, selectedEntry != nil else { return }
+        guard let importModel, let entry = selectedEntry else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
@@ -1160,7 +1161,7 @@ final class LibraryModel {
                 + "nothing is written over.")
         guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
         isImportSheetPresented = true
-        Task { await importModel.examine(panel.urls) }
+        Task { await importModel.examine(panel.urls, addingTo: entry) }
     }
 
     /// Shows one of a book's files in the Finder – the file, not the folder.

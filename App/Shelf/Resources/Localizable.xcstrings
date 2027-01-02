@@ -10129,6 +10129,23 @@
         }
       }
     },
+    "the book already has a file of this format": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "das Buch hat schon eine Datei in diesem Format"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the book already has a file of this format"
+          }
+        }
+      }
+    },
     "The book files alone. The rating, the read status, the tags and the shelves will not go with them — they live in the metadata.opf, and that is not written.": {
       "extractionState": "manual",
       "localizations": {

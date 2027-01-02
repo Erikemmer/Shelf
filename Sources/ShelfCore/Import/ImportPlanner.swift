@@ -170,6 +170,8 @@ public struct SkippedImport: Equatable, Sendable {
         /// format. Only a Calibre import can see this: its candidates carry
         /// Calibre's own UUIDs, where a folder import mints fresh ones.
         case sameBook
+        /// The book the file was chosen for has a file of this format.
+        case formatAlreadyThere
         /// The file is there, or its name is, and it could not be read: no
         /// permission, a drive that is gone, a link to nothing.
         case unreadable
@@ -185,6 +187,7 @@ public struct SkippedImport: Equatable, Sendable {
             case .sameTitleAndAuthor: return "already in the library (same title and author)"
             case .duplicateWithinImport: return "the same book twice in this import"
             case .sameBook: return "already in the library (the same book)"
+            case .formatAlreadyThere: return "the book already has a file of this format"
             case .unreadable: return "could not be read"
             case .missing: return "listed by Calibre, but not there"
             case .notABook: return "not a book format Shelf reads"
@@ -270,6 +273,15 @@ public struct ImportPlan: Equatable, Sendable {
 /// aim at the same folder.
 public enum ImportPlanner {
 
+    /// What makes two books the same one, besides identical bytes.
+    public enum Matching: Sendable {
+        /// The identity, a neighbour's name, the ISBN, the title.
+        case evidence
+        /// The identity alone. For a Calibre library, where every entry is a
+        /// book somebody keeps apart from the others on purpose.
+        case identity
+    }
+
     public static func plan(
         candidates: [ImportCandidate],
         knowledge: ImportKnowledge = ImportKnowledge(),
@@ -281,7 +293,11 @@ public enum ImportPlanner {
         existingFolders: Set<String> = [],
         /// Files that never became a candidate because they could not be read.
         /// Part of the plan, so that they are named before the run and after.
-        leftOut: [SkippedImport] = []
+        leftOut: [SkippedImport] = [],
+        matching: Matching = .evidence,
+        /// The book the files were chosen for ("Add Format…"). Then there is
+        /// nothing to recognise, whatever the files say about themselves.
+        addingTo target: LibraryEntry? = nil
     ) -> ImportPlan {
         var operations: [ImportOperation] = []
         var skipped = leftOut
@@ -293,13 +309,11 @@ public enum ImportPlanner {
         // What this very import has already decided, so a drop that contains
         // both the EPUB and the AZW3 of one book creates one book with two
         // formats rather than two books.
-        var plannedBooks: [String: (id: UUID, folder: String, title: String)] = [:]
+        var matcher = ImportMatcher(knowledge: knowledge, matching: matching)
         var plannedFormats: [UUID: Set<BookFileFormat>] = [:]
         var plannedDigests: Set<String> = []
-        // Which book each *stem* in each source folder has become. Only stems
-        // that more than one file shares are in here: a lone file is a book
-        // and needs no rule.
-        var plannedSiblings: [String: (id: UUID, folder: String, title: String)] = [:]
+        // Only stems that more than one file shares are in here: a lone file is
+        // a book and needs no rule.
         let siblingGroups = siblingKeys(of: candidates)
 
         // The order decides two things, so it is chosen rather than incidental.
@@ -331,20 +345,11 @@ public enum ImportPlanner {
                 continue
             }
 
-            // 2. The same book, by its neighbours in the folder, then by
-            //    ISBN, then by title + author.
-            let key = DuplicateKey.titleAuthor(for: candidate.book)
-            let sibling = siblingGroups[candidate.source.path]
-            let match = existingBook(
-                for: candidate, key: key, siblingKey: sibling, knowledge: knowledge, planned: plannedBooks,
-                siblings: plannedSiblings)
-
-            if let match {
-                // A file that belongs to a book takes its neighbours with it,
-                // and it does so even when the file itself is skipped: a
-                // second copy of the EPUB the library already has still says
-                // which book the PDF beside it belongs to.
-                if let sibling { plannedSiblings[sibling] = (match.id, match.folder, match.title ?? "") }
+            // 2. The book somebody chose for the file, or the one it belongs to
+            //    by its identity, its neighbours, its ISBN or its title.
+            let sibling = siblingGroups[path]
+            if let match = target.map(chosen) ?? matcher.match(for: candidate, siblingKey: sibling) {
+                matcher.didMatch(match, siblingKey: sibling)
                 let alreadyHas =
                     (knowledge.formatsByBook[match.id] ?? []).union(plannedFormats[match.id] ?? [])
                 if alreadyHas.contains(candidate.format) {
@@ -359,7 +364,8 @@ public enum ImportPlanner {
                     .addFormat(
                         .init(
                             candidate: candidate, bookID: match.id, folder: match.folder,
-                            fileName: BookFolderName.fileName(for: candidate.book, format: candidate.format))))
+                            fileName: BookFolderName.fileName(
+                                for: target?.book ?? candidate.book, format: candidate.format))))
                 plannedFormats[match.id, default: []].insert(candidate.format)
                 plannedDigests.insert(candidate.sha256)
                 continue
@@ -374,71 +380,14 @@ public enum ImportPlanner {
                     .init(
                         candidate: candidate, number: assigned, folder: folder,
                         fileName: BookFolderName.fileName(for: candidate.book, format: candidate.format))))
-            plannedBooks[key] = (candidate.book.id, folder, candidate.book.title)
-            if let isbn = candidate.book.isbn {
-                plannedBooks["isbn:\(isbn)"] = (candidate.book.id, folder, candidate.book.title)
-            }
+            matcher.willCreate(candidate.book, in: folder, siblingKey: sibling)
             plannedFormats[candidate.book.id, default: []].insert(candidate.format)
             plannedDigests.insert(candidate.sha256)
-            if let sibling { plannedSiblings[sibling] = (candidate.book.id, folder, candidate.book.title) }
         }
 
         return ImportPlan(
             operations: operations,
             skipped: skipped.sorted { $0.path < $1.path })
-    }
-
-    /// The book this candidate belongs to, if any – in the library or already
-    /// planned in this run.
-    ///
-    /// ISBN before title, because an ISBN names an edition and a title does
-    /// not: "Dune" by Frank Herbert is one title and a dozen editions, and the
-    /// ISBN is the only one of the two that can tell them apart.
-    private static func existingBook(
-        for candidate: ImportCandidate,
-        key: String,
-        siblingKey: String?,
-        knowledge: ImportKnowledge,
-        planned: [String: (id: UUID, folder: String, title: String)],
-        siblings: [String: (id: UUID, folder: String, title: String)]
-    ) -> (id: UUID, folder: String, title: String?, reason: SkippedImport.Reason)? {
-        // The UUID first, and only here: it is an identity, not a guess. An
-        // ISBN names an *edition* and a title names a work, but a UUID names
-        // the very book record — which is what makes a resumed Calibre import
-        // rejoin its own books rather than making second copies of them.
-        if let folder = knowledge.foldersByBook[candidate.book.id] {
-            return (candidate.book.id, folder, title(of: candidate.book.id, in: knowledge), .sameBook)
-        }
-        // Then the file's own neighbours. `Emma - Jane Austen.epub` and
-        // `.pdf` in one folder are one book even when the PDF carries no
-        // metadata at all — which is the ordinary case, and which no rule
-        // below this one can see. It comes after the UUID because an identity
-        // outranks a file name, and before the ISBN and the title because it
-        // is the better evidence: two files somebody put side by side under
-        // one name are a statement about them, where a matching title is a
-        // guess (CONCEPT §7.2).
-        if let siblingKey, let sibling = siblings[siblingKey] {
-            return (sibling.id, sibling.folder, sibling.title, .duplicateWithinImport)
-        }
-        if let isbn = candidate.book.isbn {
-            if let planned = planned["isbn:\(isbn)"] {
-                return (planned.id, planned.folder, planned.title, .duplicateWithinImport)
-            }
-            if let id = knowledge.isbns[isbn] {
-                return (id, knowledge.foldersByBook[id] ?? "", title(of: id, in: knowledge), .sameISBN)
-            }
-        }
-        if let planned = planned[key] {
-            return (planned.id, planned.folder, planned.title, .duplicateWithinImport)
-        }
-        // Only an unambiguous match counts. Two library books with the same
-        // title and author and no ISBN are a mess Shelf must not make worse by
-        // picking one of them; the new file becomes its own book, and the
-        // "Duplicates" smart collection is where that gets sorted out.
-        if let ids = knowledge.titleKeys[key], ids.count == 1, let id = ids.first {
-            return (id, knowledge.foldersByBook[id] ?? "", title(of: id, in: knowledge), .sameTitleAndAuthor)
-        }
-        return nil
     }
 
     /// The stem each candidate shares with a neighbour, by source path.
@@ -470,7 +419,11 @@ public enum ImportPlanner {
     static func siblingKey(for source: URL) -> String {
         let folder = source.deletingLastPathComponent().path
         let stem = source.deletingPathExtension().lastPathComponent
-        return "\(folder)\u{0}\(DuplicateKey.fold(stem))"
+        return "\(folder)\u{0}\(DuplicateKey.foldKeepingMarks(stem))"
+    }
+
+    private static func chosen(_ target: LibraryEntry) -> ImportMatcher.Match {
+        .init(id: target.id, folder: target.folder, title: target.book.title, reason: .formatAlreadyThere)
     }
 
     private static func title(of id: UUID, in knowledge: ImportKnowledge) -> String? {
