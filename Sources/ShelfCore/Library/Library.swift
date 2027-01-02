@@ -148,15 +148,30 @@ public struct Library: Equatable, Sendable {
     /// columns there while the window is open, and the window saving its sort
     /// order must not take them out again.
     ///
-    /// `known` stands in when the file cannot be read. Answers with what is in
-    /// the file now.
+    /// `known` stands in when the file cannot be read, but a file from a newer
+    /// Shelf is an error (`descriptor(orKnown:)`). Answers with what is in the
+    /// file now.
     public func update(
         _ known: LibraryDescriptor, _ change: (inout LibraryDescriptor) -> Void
     ) throws -> LibraryDescriptor {
-        var stored = (try? readDescriptor()) ?? known
+        var stored = try descriptor(orKnown: known)
         change(&stored)
         try write(stored)
         return stored
+    }
+
+    /// `library.json` as it is now, or `known` when it cannot be read.
+    ///
+    /// Not for one that a newer Shelf has written while this window was open, on
+    /// another Mac with the same synced folder: that file is in order, and what
+    /// this version knows would take its place.
+    func descriptor(orKnown known: LibraryDescriptor) throws -> LibraryDescriptor {
+        do {
+            return try readDescriptor()
+        } catch let failure as Failure {
+            if case .newerSchema = failure { throw failure }
+            return known
+        }
     }
 
     /// Carries over what a newer Shelf wrote and this one has no name for. A

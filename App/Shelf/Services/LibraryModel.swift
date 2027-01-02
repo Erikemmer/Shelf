@@ -2659,7 +2659,7 @@ final class LibraryModel {
             // A new shelf inside a folded one would be invisible, which reads
             // as "nothing happened".
             if let parent { collapsedShelves.remove(parent) }
-            guard write(made.tree) else { return nil }
+            guard write(ShelfStep(from: shelfTree, to: made.tree)) else { return nil }
             errorMessage = nil
             return made.id
         }
@@ -2764,9 +2764,10 @@ final class LibraryModel {
     ) {
         // The books only if the tree was saved: they would name a shelf that is
         // gone with the next start.
-        guard write(tree) else { return }
+        let step = ShelfStep(from: previousTree, to: tree)
+        guard write(step) else { return }
         undoManager?.beginUndoGrouping()
-        record(undo: previousTree, redo: tree, named: nil, on: undoManager) { model, _, step in
+        record(undo: step.reversed, redo: step, named: nil, on: undoManager) { model, _, step in
             model.write(step)
         }
         let named = Self.actionName(actionName, books: changes.count)
@@ -2776,27 +2777,38 @@ final class LibraryModel {
         errorMessage = nil
     }
 
+    /// A change to the shelves as what it changes, not as the tree it leads to:
+    /// an import may add shelves between the step and its ⌘Z (`ShelfEdit.carry`).
+    private struct ShelfStep: Sendable {
+        var from: ShelfTree
+        var to: ShelfTree
+        var reversed: ShelfStep { ShelfStep(from: to, to: from) }
+    }
+
     /// `library.json` first, then the index — the same order as everything
     /// else, because the file is the truth and the index is a cache of it.
     ///
     /// The index's turn comes in the same line as the books' writes, so that a
     /// renamed shelf is there before the first book that stands on it is saved.
     /// Answers whether the file was written.
-    private func write(_ tree: ShelfTree) -> Bool {
+    private func write(_ step: ShelfStep) -> Bool {
         guard var descriptor, let library, let index else { return false }
         do {
-            descriptor = try library.update(descriptor) { $0.shelves = tree.shelves }
+            descriptor = try library.update(descriptor) {
+                $0.shelves = ShelfEdit.carry(from: step.from, to: step.to, into: $0.shelfTree).shelves
+            }
         } catch {
             show(error, doing: Loc.string("save the shelves"))
             return false
         }
         self.descriptor = descriptor
+        let written = descriptor.shelves
         pendingWrites.enqueue {
             // As they are when this has its turn: a rebuild before it may have
             // added a shelf that only the books remembered.
             let now = self.index === index ? self.descriptor?.shelves : nil
             do {
-                try await index.saveShelves(now ?? tree.shelves)
+                try await index.saveShelves(now ?? written)
             } catch {
                 self.show(error, doing: Loc.string("save the shelves"))
             }
@@ -3642,6 +3654,14 @@ final class LibraryModel {
                     "%1$lld folder(s) are copies of a book that is in another folder, and are not "
                         + "shown: %2$@. Nothing was changed.", result.duplicateFolders.count,
                     result.duplicateFolders.count > 3 ? named + " …" : named))
+        }
+        if !result.vanished.isEmpty {
+            let named = result.vanished.prefix(3).joined(separator: ", ")
+            notes.append(
+                Loc.string(
+                    "%1$lld file(s) or folder(s) went away while the library was being read, and were "
+                        + "left out: %2$@.", result.vanished.count,
+                    result.vanished.count > 3 ? named + " …" : named))
         }
         if !result.unreadableFolders.isEmpty {
             notes.append(
