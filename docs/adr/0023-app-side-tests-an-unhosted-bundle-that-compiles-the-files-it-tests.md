@@ -62,3 +62,7 @@ exists, nothing touches a library.
 a matter of keyboard focus, which no rule in the core can show. The test puts the
 field into an `NSWindow` that is never ordered on screen and types through AppKit.
 The bundle is still not hosted, and the file imports nothing else of the app.
+
+**Added 2 January 2027:** `LibraryStrip.swift` and `Theme.swift` are compiled in
+too. The strip above the books takes its controls as views and knows nothing of
+the model, so a test can measure whether it fits its column.

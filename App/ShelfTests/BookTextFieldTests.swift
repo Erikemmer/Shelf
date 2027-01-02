@@ -20,6 +20,7 @@ final class BookTextFieldTests: XCTestCase {
         var titles: [UUID: String] = [:]
         var selected: UUID
         var isShown = true
+        var wraps = false
         var saved: [String] = []
         @ObservationIgnored let edit = OpenEdit()
 
@@ -42,7 +43,8 @@ final class BookTextFieldTests: XCTestCase {
                 if inspected.isShown {
                     let book = inspected.selected
                     BookTextField(
-                        books: [book], value: inspected.titles[book] ?? "", edit: inspected.edit
+                        books: [book], value: inspected.titles[book] ?? "", wraps: inspected.wraps,
+                        edit: inspected.edit
                     ) { inspected.save($0, for: book) }
                 }
                 Text(verbatim: "the rest of the window")
@@ -184,5 +186,48 @@ final class BookTextFieldTests: XCTestCase {
         XCTAssertEqual(inspected.saved, ["Alpha, revised -> first"])
         leaveField()
         XCTAssertEqual(inspected.saved, ["Alpha, revised -> first"])
+    }
+
+    // MARK: A long title, on more than one line
+
+    private func wrap() {
+        inspected.wraps = true
+        settle()
+    }
+
+    private func press(_ key: String, code: UInt16) throws {
+        let event = try XCTUnwrap(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code))
+        window.sendEvent(event)
+        settle()
+    }
+
+    func testALongTitleIsShownWhole() throws {
+        wrap()
+        let short = try XCTUnwrap(textField()).frame.height
+        inspected.titles[inspected.first] = "Wenn das die Lösung ist, will ich mein Problem zurück haben"
+        settle()
+        XCTAssertGreaterThan(try XCTUnwrap(textField()).frame.height, short * 1.5)
+    }
+
+    func testReturnInALongTitleSavesAndBreaksNoLine() throws {
+        wrap()
+        try putCursorInField()
+        try type("Alpha, revised")
+        try press("\r", code: 36)
+        XCTAssertEqual(inspected.saved, ["Alpha, revised -> first"])
+        XCTAssertEqual(try editor().string, "Alpha, revised")
+        leaveField()
+        XCTAssertEqual(inspected.saved, ["Alpha, revised -> first"])
+    }
+
+    func testAPastedLineBreakInATitleBecomesASpace() throws {
+        wrap()
+        try putCursorInField()
+        try type("Alpha\nrevised")
+        leaveField()
+        XCTAssertEqual(inspected.saved, ["Alpha revised -> first"])
     }
 }

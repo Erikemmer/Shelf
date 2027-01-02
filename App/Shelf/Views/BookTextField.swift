@@ -14,6 +14,8 @@ import SwiftUI
 ///
 /// - ⏎ or losing the keyboard finishes the field; in a field of several lines
 ///   ⏎ is a line break. Escape puts the old value back.
+/// - A field that `wraps` shows a long value on several lines, but the value
+///   stays one line: ⏎ finishes it, and a pasted line break becomes a space.
 /// - When the book changes under it, the old book gets what was typed and the
 ///   field shows the new book's value. It keeps the keyboard, so the next key
 ///   is still text and not one of the window's single-key commands.
@@ -26,6 +28,7 @@ struct BookTextField: View {
     var placeholder: String = ""
     var alignment: TextAlignment = .leading
     var isMultiline = false
+    var wraps = false
     var lineLimit = 6
     var font: Font = .callout
     let edit: OpenEdit
@@ -79,15 +82,26 @@ struct BookTextField: View {
         if isMultiline {
             TextField(placeholder, text: typed, prompt: prompt, axis: .vertical)
                 .lineLimit(1...lineLimit)
+        } else if wraps {
+            TextField(placeholder, text: typed, prompt: prompt, axis: .vertical)
+                .lineLimit(1...lineLimit)
+                .onSubmit(submit)
+                // A vertical field takes ⏎ for a line break.
+                .onKeyPress(.return) {
+                    submit()
+                    return .handled
+                }
         } else {
             TextField(placeholder, text: typed, prompt: prompt)
-                .onSubmit {
-                    edit.finish(field)
-                    // The keyboard stays. What is in the field now is what a
-                    // further change is measured against.
-                    begin(with: draft)
-                }
+                .onSubmit(submit)
         }
+    }
+
+    private func submit() {
+        edit.finish(field)
+        // The keyboard stays. What is in the field now is what a further change
+        // is measured against.
+        begin(with: draft)
     }
 
     /// The draft, telling `OpenEdit` about each key as it is typed rather than
@@ -95,7 +109,8 @@ struct BookTextField: View {
     private var typed: Binding<String> {
         Binding(
             get: { draft },
-            set: { new in
+            set: { typed in
+                let new = wraps ? typed.replacingOccurrences(of: "\n", with: " ") : typed
                 // SwiftUI also writes the same text back when the keyboard
                 // arrives or leaves. That is not typing.
                 guard new != draft else { return }

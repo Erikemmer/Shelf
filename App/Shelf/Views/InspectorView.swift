@@ -816,7 +816,7 @@ struct InspectorView: View {
         VStack(alignment: .leading, spacing: 2) {
             BookTextField(
                 books: [entry.id], value: which.text(of: entry.book), placeholder: Loc.core(which.placeholder),
-                isMultiline: which.isMultiline, font: font, edit: model.openEdit
+                isMultiline: which.isMultiline, wraps: !which.isMultiline, font: font, edit: model.openEdit
             ) { model.commit(which, $0, for: [entry.id], undoManager: undoManager) }
             // Named for the accessibility tree as well as for the pointer. A
             // field whose only label is its placeholder has no label at all
