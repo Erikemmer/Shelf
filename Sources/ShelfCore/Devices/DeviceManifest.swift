@@ -70,7 +70,7 @@ public struct DeviceManifest: Equatable, Sendable, Codable {
     // MARK: Asking it things
 
     /// Every digest on the device, so a plan can skip what is already there.
-    public var digests: Set<String> { Set(entries.map(\.sha256)) }
+    public var digests: Set<String> { Set(entries.map(\.sha256)).subtracting([""]) }
 
     /// Which formats of a book are on the device already.
     public func formats(of bookID: UUID) -> Set<BookFileFormat> {

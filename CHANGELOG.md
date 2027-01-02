@@ -3,6 +3,22 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — Wi-Fi: a book that differs, and a file nobody mentioned · 28 December 2026
+
+- **A book on the reader is no longer taken for unchanged because Shelf does not
+  know better.** KOReader names no checksum, and Shelf filled in the library's
+  own. Such books are now "Not checked"; "Check Now" reads them back.
+- **A file KOReader does not list is not written over.** It only knows what was
+  sent to it, not what was copied by cable. Shelf now asks for the name first and
+  writes only when it is free or holds the beginning of the same book.
+- A book that is there already, byte for byte, is not sent again. This also
+  holds for "Send to Device".
+
+Red first with core tests against the KOReader stand-in. **Not checked:** a real
+KOReader and the dialogue by hand. What Shelf noted about a reader before this
+version may still be wrong; see
+[ADR 0024](docs/adr/0024-a-wireless-reader-is-asked-in-and-read-back.md).
+
 ## Fix — an import reads what lies beside a book, and names what it could not read · 28 December 2026
 
 - **One `metadata.opf` in a folder of several books no longer names them all.**

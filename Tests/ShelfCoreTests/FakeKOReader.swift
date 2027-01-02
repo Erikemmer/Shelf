@@ -28,6 +28,9 @@ final class FakeKOReader: WirelessTransport, @unchecked Sendable {
         case claimsBookCount(Int)
         /// Lists this many books, each with this much around it.
         case padsTheList(books: Int, bytes: Int)
+        /// Lists only what a server sent, as KOReader does: it reads its own
+        /// list and not the card, so a file copied over by cable is missing.
+        case hidesFiles
         /// Answers every question, and takes its time over each.
         case takesItsTime(Duration)
     }
@@ -166,6 +169,7 @@ final class FakeKOReader: WirelessTransport, @unchecked Sendable {
         for case .claimsBookCount(let count) in faults {
             return reply(.ok, #"{"willStream":true,"willScan":true,"count":\#(count)}"#)
         }
+        if faults.contains(.hidesFiles) { return reply(.ok, #"{"willStream":true,"willScan":true,"count":0}"#) }
         for case .padsTheList(let books, let bytes) in faults {
             reply(.ok, #"{"willStream":true,"willScan":true,"count":\#(books)}"#)
             let padding = String(repeating: "x", count: bytes)
@@ -204,4 +208,8 @@ final class FakeKOReader: WirelessTransport, @unchecked Sendable {
             reply(.ok, #"{"uuid":"none"}"#)
         }
     }
+}
+
+extension PortableSHA256Hasher {
+    static func digest(of data: Data) -> String { FileDigest.sha256(of: data, makeHasher: factory) }
 }

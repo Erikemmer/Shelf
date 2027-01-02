@@ -96,6 +96,14 @@ struct DeviceSyncSheet: View {
             }
             .padding(.vertical, 12)
 
+        case .checking(let count):
+            HStack(spacing: 10) {
+                ProgressView().controlSize(.small)
+                Text(Loc.count("Reading %lld books back from the device…", count))
+                    .foregroundStyle(Slate.textSecondary)
+            }
+            .padding(.vertical, 12)
+
         case .removing(let count):
             HStack(spacing: 10) {
                 ProgressView().controlSize(.small)
@@ -193,10 +201,15 @@ struct DeviceSyncSheet: View {
                     statBadge(Loc.string("New"), count: plan.newUploads.count)
                     statBadge(Loc.string("Update"), count: plan.updateUploads.count)
                     statBadge(Loc.string("Unchanged"), count: plan.unchangedCount)
+                    if !plan.unchecked.isEmpty {
+                        statBadge(Loc.string("Not checked"), count: plan.unchecked.count)
+                    }
                     if !plan.removals.isEmpty {
                         statBadge(Loc.string("Delete"), count: plan.removals.count, isDestructive: true)
                     }
                 }
+
+                if !plan.unchecked.isEmpty { uncheckedNote(plan) }
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 4) {
@@ -215,6 +228,12 @@ struct DeviceSyncSheet: View {
                                     .foregroundStyle(Slate.textSecondary)
                             }
                         }
+                        ForEach(plan.unchecked) { file in
+                            Label(file.path, systemImage: "questionmark.circle")
+                                .font(.caption)
+                                .foregroundStyle(Slate.textSecondary)
+                                .lineLimit(1)
+                        }
                         ForEach(plan.removals) { file in
                             HStack(spacing: 6) {
                                 Image(systemName: "trash")
@@ -230,6 +249,26 @@ struct DeviceSyncSheet: View {
                     }
                 }
                 .frame(maxHeight: 200)
+            }
+        }
+    }
+
+    /// KOReader says a book is there and not what is in it.
+    private func uncheckedNote(_ plan: DeviceSyncPlan) -> some View {
+        HStack(alignment: .top) {
+            Text(
+                Loc.string(
+                    "KOReader does not say whether these books are still the same as in the library. "
+                        + "Checking reads them back and takes about as long as sending them.")
+            )
+            .font(.caption)
+            .foregroundStyle(Slate.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer()
+            Button(Loc.string("Check Now")) {
+                model.devices.checkForSync(plan, entries: model.entries) { digests in
+                    model.recordSyncedDigests(digests, removedBookIDs: [], for: savedDeviceID)
+                }
             }
         }
     }
@@ -287,7 +326,7 @@ struct DeviceSyncSheet: View {
                     }
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(plan.isUpToDate)
+                .disabled(plan.hasNothingToDo)
             }
         }
     }

@@ -77,6 +77,11 @@ public actor WirelessConversation {
         public var records: [WirelessBookRecord]
     }
 
+    public struct FileContents: Equatable, Sendable {
+        public var byteSize: Int64
+        public var sha256: String
+    }
+
     typealias Frame = (opcode: WirelessOpcode, payloadData: Data)
 
     private let transport: any WirelessTransport
@@ -149,6 +154,29 @@ public actor WirelessConversation {
         }
     }
 
+    /// Reads files back whole and says what is in them. A path without a file
+    /// is left out; stopping leaves out the rest.
+    public func contents(of paths: [String], makeHasher: HasherFactory) async throws -> [String: FileContents] {
+        var found: [String: FileContents] = [:]
+        for path in paths {
+            if Task.isCancelled { break }
+            // A turn for each file, so the keep-alive gets its own in between.
+            found[path] = try await exclusively {
+                let hasher = makeHasher()
+                var length: Int64 = 0
+                let isThere = try await readBack(path) {
+                    hasher.update($0)
+                    length += Int64($0.count)
+                }
+                if isThere { return FileContents(byteSize: length, sha256: hasher.finish()) }
+                // Hanging up sounds the same as having no such file.
+                _ = try await ask(.noop)
+                return nil
+            }
+        }
+        return found
+    }
+
     /// Says goodbye, so KOReader closes its own side tidily, and hangs up.
     public func eject() async {
         try? await exclusively { _ = try await ask(.noop, WirelessPayloads.EjectNoopRequest()) }
@@ -167,14 +195,16 @@ public actor WirelessConversation {
     ///
     /// - Parameters:
     ///   - existing: every path the device reported. KOReader writes over a
-    ///     file without asking, so Shelf has to know what is there.
+    ///     file without asking, so Shelf has to know what is there. The list is
+    ///     KOReader's own and not the card's, so a new name is asked about too.
     ///   - replacing: the paths of older copies this run is meant to replace.
     public func send(
         _ plan: TransferPlan, entries: [UUID: LibraryEntry], existing: Set<String>, replacing: Set<String>,
         makeHasher: HasherFactory, progress: @Sendable (TransferRunner.Progress) -> Void = { _ in }
     ) async -> SendOutcome {
         let started = Date()
-        var taken = Set(existing.subtracting(replacing).map { $0.lowercased() })
+        let reported = Set(existing.subtracting(replacing).map { $0.lowercased() })
+        var written: Set<String> = []
         var sent: [TransferReport.Sent] = []
         var failures: [TransferReport.Failure] = []
         var records: [WirelessBookRecord] = []
@@ -185,15 +215,20 @@ public actor WirelessConversation {
                 .init(
                     filesDone: index, filesTotal: plan.fileCount, bytesDone: bytesDone, bytesTotal: plan.totalBytes,
                     currentTitle: operation.title))
+            let name = operation.destinationPath.lowercased()
+            let target: Target =
+                written.contains(name)
+                ? .writtenInThisRun
+                : replacing.contains(operation.destinationPath)
+                    ? .olderCopy : .new(isReported: reported.contains(name))
             let result = await sendOne(
-                operation, entry: entries[operation.bookID],
-                isTaken: taken.contains(operation.destinationPath.lowercased()),
-                place: (index, plan.fileCount), makeHasher: makeHasher)
+                operation, entry: entries[operation.bookID], target: target, place: (index, plan.fileCount),
+                makeHasher: makeHasher)
             bytesDone += operation.byteSize
             switch result {
             case .verified(let record):
                 // From here on it is a book of this run, whatever it replaced.
-                taken.insert(operation.destinationPath.lowercased())
+                written.insert(name)
                 records.append(record)
                 sent.append(
                     .init(
@@ -212,6 +247,14 @@ public actor WirelessConversation {
         return SendOutcome(report: report, records: records)
     }
 
+    /// What Shelf knows about the name a book is to have.
+    private enum Target: Equatable, Sendable {
+        case new(isReported: Bool)
+        /// The sync plan names it as an older copy of the same book.
+        case olderCopy
+        case writtenInThisRun
+    }
+
     private enum BookResult: Sendable {
         case verified(WirelessBookRecord)
         case failed(String)
@@ -220,7 +263,7 @@ public actor WirelessConversation {
     }
 
     private func sendOne(
-        _ operation: TransferOperation, entry: LibraryEntry?, isTaken: Bool, place: (index: Int, total: Int),
+        _ operation: TransferOperation, entry: LibraryEntry?, target: Target, place: (index: Int, total: Int),
         makeHasher: HasherFactory
     ) async -> BookResult {
         // Only ever between two books: KOReader counts a book's bytes and
@@ -228,15 +271,61 @@ public actor WirelessConversation {
         // would cost the connection and leave half a book.
         if isClosed { return .problem(.notAttempted) }
         if Task.isCancelled { return .problem(.stopped) }
-        if isTaken { return .problem(.nameTaken) }
+        if target == .writtenInThisRun { return .problem(.nameTaken) }
         guard let entry, let source = BookSource(operation.source) else { return .problem(.unreadableSource) }
         do {
             return try await exclusively {
-                try await sendAndLook(source, operation: operation, entry: entry, place: place, makeHasher: makeHasher)
+                if case .new(let isReported) = target {
+                    let hasher = makeHasher()
+                    switch try await occupant(of: operation.destinationPath, comparedTo: source, hasher: hasher) {
+                    case .sameBook:
+                        return .verified(
+                            Self.record(of: operation, entry: entry, length: source.length, digest: hasher.finish()))
+                    case .other: return .problem(.nameTaken)
+                    // Reported under a name that differs in case only.
+                    case .nobody where isReported: return .problem(.nameTaken)
+                    case .nobody, .startOfTheBook: break
+                    }
+                }
+                return try await sendAndLook(
+                    source, operation: operation, entry: entry, place: place, makeHasher: makeHasher)
             }
         } catch {
             return .problem(.connectionLost)
         }
+    }
+
+    private enum Occupant {
+        case nobody
+        case sameBook
+        /// The first part of this very book, or nothing at all: what a lost
+        /// connection leaves. Writing over it loses nothing.
+        case startOfTheBook
+        case other
+    }
+
+    private func occupant(
+        of path: String, comparedTo source: BookSource, hasher: any ContentHasher
+    ) async throws -> Occupant {
+        var length: Int64 = 0
+        var agrees = true
+        let isThere = try await readBack(path) { part in
+            hasher.update(part)
+            length += Int64(part.count)
+            if agrees { agrees = (try? source.read(upTo: part.count)) == part }
+        }
+        try source.rewind()
+        guard isThere else { return .nobody }
+        guard agrees else { return .other }
+        return length == source.length ? .sameBook : .startOfTheBook
+    }
+
+    private static func record(
+        of operation: TransferOperation, entry: LibraryEntry, length: Int64, digest: String
+    ) -> WirelessBookRecord {
+        WirelessBookRecord(
+            priKey: 0, lpath: operation.destinationPath, uuid: entry.id, title: operation.title,
+            authors: entry.book.authors, byteSize: length, lastModified: Date(), sha256: digest)
     }
 
     private func sendAndLook(
@@ -257,9 +346,7 @@ public actor WirelessConversation {
         let isThere = try await readBack(path) { hasher.update($0) }
         if isThere, hasher.finish() == sentDigest {
             return .verified(
-                WirelessBookRecord(
-                    priKey: 0, lpath: path, uuid: entry.id, title: operation.title, authors: entry.book.authors,
-                    byteSize: source.length, lastModified: Date()))
+                Self.record(of: operation, entry: entry, length: source.length, digest: sentDigest))
         }
         // Shelf's own copy, written a moment ago and known to be wrong. Left
         // alone, the next connection would find the book by name and call it
@@ -488,4 +575,5 @@ private struct BookSource {
     }
 
     func read(upTo count: Int) throws -> Data { try handle.read(upToCount: count) ?? Data() }
+    func rewind() throws { try handle.seek(toOffset: 0) }
 }

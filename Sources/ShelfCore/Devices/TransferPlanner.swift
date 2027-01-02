@@ -214,7 +214,7 @@ public enum TransferPlanner {
             // file is still there: a book deleted on the reader leaves its row
             // behind, and could never be sent again.
             let isThere = manifest.entries.contains {
-                $0.sha256 == format.sha256
+                !format.sha256.isEmpty && $0.sha256 == format.sha256
                     && (!onDevice.canLook || onDevice.byteSize($0.path) == $0.byteSize)
             }
             if isThere {

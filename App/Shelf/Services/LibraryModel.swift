@@ -241,20 +241,19 @@ final class LibraryModel {
     func importBooksFromConnectedDevice(_ device: ConnectedDevice, into deviceID: UUID) -> Int {
         guard let idx = savedDevices.firstIndex(where: { $0.id == deviceID }) else { return 0 }
         let files = devices.files(on: device)
-        let entriesByID = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
+        let known = Set(entries.map(\.id))
         var existing = Set(savedDevices[idx].bookIDs)
         var added = 0
         for file in files {
-            guard let bookID = file.bookID, let entry = entriesByID[bookID] else { continue }
+            guard let bookID = file.bookID, known.contains(bookID) else { continue }
             if existing.insert(bookID).inserted {
                 savedDevices[idx].bookIDs.append(bookID)
                 added += 1
             }
             if savedDevices[idx].syncedDigests[bookID] == nil,
-                let fmt = entry.formats.first(where: { $0.format == file.format }) ?? entry.preferredFormat,
-                !fmt.sha256.isEmpty
+                let digest = devices.knownDigest(of: file, on: device)
             {
-                savedDevices[idx].syncedDigests[bookID] = fmt.sha256
+                savedDevices[idx].syncedDigests[bookID] = digest
             }
         }
         if added > 0 {

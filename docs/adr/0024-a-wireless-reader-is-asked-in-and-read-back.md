@@ -81,6 +81,25 @@ The conversation lives in the core (`WirelessConversation`), over a
 - Not done: asking for the list only after the yes. It would be better still, but
   whether KOReader puts up with a silence there has to be tried on a real one.
 
+## Addendum, 28 December 2026: what KOReader does not say
+
+KOReader's list is its own, not the card's: a file copied over by cable is
+missing from it. And it names no digest, so "there" does not mean "the same".
+
+- **Before a new book is sent, its name is asked about** with the same
+  `GET_BOOK_FILE_SEGMENT`. Nothing there: it is sent. The same bytes: it counts
+  as there and is not sent again. The first part of this very book, or an empty
+  file: what a lost connection leaves, and it is replaced. Anything else is
+  somebody's file and stays (decision 4). A file in the way is read whole for
+  this; a free name costs one question.
+- **A digest is only believed if it was read off the device.** Shelf used to put
+  the library's own in its place and then found the two alike. A book whose
+  digest nobody knows is now "Not checked" in a sync: neither sent nor called
+  unchanged, and read back on request.
+- Digests noted before this change by "Add Books from Device" were the
+  library's too, and cannot be told from real ones. A book that was changed on
+  the device before then can still pass as unchanged.
+
 ## What is not proven
 
 - No real e-reader has been connected to this version. The stand-in was written

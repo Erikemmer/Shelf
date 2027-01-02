@@ -197,21 +197,8 @@ final class DeviceModel {
                     let records = wirelessClient?.device.id == device.id ? (wirelessClient?.records ?? []) : []
                     let matched = WirelessDeviceMatching.matchedFiles(from: records, to: entries)
                     files[device.id] = matched
-                    var manifest = DeviceManifest(deviceID: device.profile.id)
-                    let entriesByID = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
-                    for file in matched {
-                        guard let bookID = file.bookID,
-                            let entry = entriesByID[bookID],
-                            let fmt = entry.formats.first(where: { $0.format == file.format })
-                        else { continue }
-                        manifest.record(
-                            DeviceManifest.Entry(
-                                path: file.path, bookID: bookID, title: entry.book.title,
-                                author: entry.book.authors.joined(separator: ", "),
-                                format: fmt.format, byteSize: file.byteSize,
-                                sha256: fmt.sha256, sentAt: file.modifiedAt))
-                    }
-                    manifests[device.id] = manifest
+                    manifests[device.id] = WirelessDeviceMatching.manifest(
+                        for: matched, records: records, entries: entries)
                     continue
                 }
                 let manifest = DeviceManifest.read(fromVolume: device.volume.url, deviceID: device.profile.id)
@@ -263,6 +250,11 @@ final class DeviceModel {
 
     private static func goneMessage(_ identity: DeviceIdentity?) -> String {
         Loc.string("“%@” is no longer connected. Nothing was changed on any device.", identity?.name ?? "")
+    }
+
+    /// The digest of a file as it was read off the device, if it ever was.
+    func knownDigest(of file: DeviceFile, on device: ConnectedDevice) -> String? {
+        manifests[device.id]?.entry(at: file.path)?.sha256
     }
 
     func files(on device: ConnectedDevice) -> [DeviceFile] { filesByDevice[device.id] ?? [] }
@@ -533,6 +525,7 @@ final class DeviceModel {
 
     enum SyncPhase: Equatable {
         case idle
+        case checking(Int)
         case uploading(TransferRunner.Progress)
         case removing(Int)
         case finished(DeviceSyncResult)
@@ -540,7 +533,7 @@ final class DeviceModel {
 
         var isRunning: Bool {
             switch self {
-            case .uploading, .removing: return true
+            case .checking, .uploading, .removing: return true
             default: return false
             }
         }
@@ -569,6 +562,35 @@ final class DeviceModel {
             connectedDevice: target,
             filesOnDevice: files,
             manifest: manifest)
+    }
+
+    /// Reads the books back whose contents nobody knows, so the next plan can
+    /// say whether they are still the library's. Only on request: it takes as
+    /// long as sending them.
+    func checkForSync(
+        _ plan: DeviceSyncPlan, entries: [LibraryEntry], onCompleted: @escaping ([UUID: String]) -> Void
+    ) {
+        guard !syncPhase.isRunning, !phase.isRunning, !plan.unchecked.isEmpty else { return }
+        guard let device = stillConnected(plan.device) else {
+            syncPhase = .failed(Self.goneMessage(plan.device))
+            return
+        }
+        syncPhase = .checking(plan.unchecked.count)
+        transferTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let found = try await self.wirelessServer.contents(of: plan.unchecked.map(\.path))
+                let pairs = plan.unchecked.compactMap { file -> (UUID, String)? in
+                    guard let id = file.bookID, let contents = found[file.path] else { return nil }
+                    return (id, contents.sha256)
+                }
+                onCompleted(Dictionary(pairs, uniquingKeysWith: { first, _ in first }))
+                await self.refresh(entries: entries)
+                self.syncPhase = .idle
+            } catch {
+                self.syncPhase = .failed(Self.describe(error, device: device))
+            }
+        }
     }
 
     func runSync(

@@ -110,6 +110,66 @@ struct DeviceSafetyTests {
         #expect(files.map(\.path) == ["Dune.epub"])
     }
 
+    // MARK: Not known is not the same
+
+    private func manifest(_ records: [WirelessBookRecord], _ entries: [LibraryEntry]) -> DeviceManifest {
+        WirelessDeviceMatching.manifest(
+            for: WirelessDeviceMatching.matchedFiles(from: records, to: entries), records: records, entries: entries)
+    }
+
+    private func wirelessPlan(
+        _ book: LibraryEntry, _ record: WirelessBookRecord, synced: [UUID: String] = [:]
+    ) throws -> DeviceSyncPlan {
+        DeviceSyncPlanner.plan(
+            savedDevice: SavedDevice(name: "Kindle", bookIDs: [book.id], syncedDigests: synced), entries: [book],
+            libraryRoot: URL(fileURLWithPath: "/library"), connectedDevice: try reader(),
+            filesOnDevice: WirelessDeviceMatching.matchedFiles(from: [record], to: [book]),
+            manifest: manifest([record], [book]))
+    }
+
+    /// Shelf filled in the library's own digest for a file it had only heard
+    /// the name of, and then found the two alike.
+    @Test("a wireless book nobody has looked into is not called unchanged")
+    func unknownIsNotUnchanged() throws {
+        let book = entry("Dune", [.epub])
+        var record = WirelessBookRecord(priKey: 1, lpath: "Dune.epub", uuid: book.id)
+        let unknown = try wirelessPlan(book, record)
+        #expect(unknown.unchangedCount == 0)
+        #expect(unknown.uploads.isEmpty, "not known to be different either")
+        #expect(unknown.unchecked.map(\.path) == ["Dune.epub"])
+        #expect(!unknown.isUpToDate)
+
+        record.sha256 = book.formats[0].sha256
+        #expect(try wirelessPlan(book, record).unchangedCount == 1)
+        record.sha256 = "something else"
+        #expect(try wirelessPlan(book, record).updateUploads.count == 1)
+    }
+
+    /// The device was looked into a minute ago; the note is from last week.
+    @Test("what was read off the device beats what was remembered")
+    func evidenceBeatsMemory() throws {
+        let book = entry("Dune", [.epub])
+        var record = WirelessBookRecord(priKey: 1, lpath: "Dune.epub", uuid: book.id)
+        record.sha256 = book.formats[0].sha256
+        #expect(try wirelessPlan(book, record, synced: [book.id: "old"]).unchangedCount == 1)
+        record.sha256 = "old"
+        let plan = try wirelessPlan(book, record, synced: [book.id: book.formats[0].sha256])
+        #expect(plan.updateUploads.count == 1)
+    }
+
+    @Test("two digests nobody knows are not the same digest")
+    func emptyDigests() throws {
+        var book = entry("Dune", [.epub])
+        let record = WirelessBookRecord(priKey: 1, lpath: "Dune.epub", uuid: book.id)
+        book.formats[0].sha256 = ""
+        let plan = TransferPlanner.plan(
+            candidates: [TransferCandidate(entry: book, folder: URL(fileURLWithPath: "/x"))], device: try reader(),
+            manifest: manifest([record], [book]), fileExists: { _ in true })
+        #expect(plan.operations.count == 1)
+        #expect(manifest([record], [book]).digests.isEmpty)
+        #expect(try wirelessPlan(book, record, synced: [book.id: "x"]).unchecked.count == 1)
+    }
+
     // MARK: Two books, two names
 
     @Test("two books that would be called the same get two names in a sync")
@@ -130,7 +190,7 @@ struct DeviceSafetyTests {
         let file = DeviceFile(path: "an author - dune.epub", format: .epub, byteSize: 1_000, bookID: first.id)
         let plan = try syncPlan([second, first], files: [file])
         #expect(plan.newUploads.map(\.operation.destinationPath) == ["An Author - Dune (2).epub"])
-        #expect(plan.unchangedCount == 1)
+        #expect(plan.unchecked == [file])
     }
 
     // MARK: What the manifest says, and what is there

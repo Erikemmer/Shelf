@@ -73,7 +73,9 @@ struct SavedDeviceTests {
         let savedKeep = SavedDevice(
             name: "Kindle",
             bookIDs: [idNew, idUpdated, idSame],
-            removeUnselectedOnSync: false)
+            removeUnselectedOnSync: false,
+            // Without it nobody knows whether Book 3 is the same (ADR 0024).
+            syncedDigests: [idSame: "h3"])
         let planKeep = DeviceSyncPlanner.plan(
             savedDevice: savedKeep,
             entries: entries,
