@@ -57,6 +57,8 @@ final class ImportModel {
     private let library: Library
     @ObservationIgnored private let index: LibraryIndex
     @ObservationIgnored private var candidates: [ImportCandidate] = []
+    /// Files that could not be read, for the plan to name.
+    @ObservationIgnored private var leftOut: [SkippedImport] = []
     @ObservationIgnored private let examination = SupersedingTask()
 
     init(library: Library, index: LibraryIndex) {
@@ -91,12 +93,12 @@ final class ImportModel {
         // Detached: reading the database and hashing every file is the slow
         // part of a large library, and none of it belongs on the main actor.
         let outcome = await CancellableDetached.run {
-            () -> Result<(CalibreLibrary, CalibreCensus, [ImportCandidate]), any Error> in
+            () -> Result<(CalibreLibrary, CalibreCensus, CalibreImportSource.Result), any Error> in
             do {
                 let calibre = try CalibreReader().read(folder: folder, cacheDirectory: cache)
                 let census = CalibreCensusTaker().take(of: calibre, destination: destination)
                 let read = CalibreImportSource(makeHasher: SHA256Hasher.factory).read(calibre, progress: onProgress)
-                return .success((calibre, census, read.candidates))
+                return .success((calibre, census, read))
             } catch {
                 return .failure(error)
             }
@@ -113,7 +115,8 @@ final class ImportModel {
         case .success(let (calibre, census, found)):
             calibreCensus = census
             calibreColumns = calibre.customColumns
-            candidates = found
+            candidates = found.candidates
+            leftOut = found.leftOut
             await buildPlan()
         }
     }
@@ -173,19 +176,19 @@ final class ImportModel {
         let onProgress = examiningProgress()
         // Detached so reading several thousand files does not block the window.
         // `ImportCandidate` is `Sendable`, so the result crosses back cleanly.
-        let read = await CancellableDetached.run { () -> [ImportCandidate] in
-            var result: [ImportCandidate] = []
-            result.reserveCapacity(files.count)
+        let read = await CancellableDetached.run { () -> ImportReading in
+            var reading = Self.reading()
             for (index, url) in files.enumerated() {
-                if Task.isCancelled { return result }
+                if Task.isCancelled { return reading }
                 onProgress(index, files.count)
-                if let candidate = Self.candidate(for: url) { result.append(candidate) }
+                reading.add(url)
             }
-            return result
+            return reading
         }
 
         guard !Task.isCancelled else { return }
-        candidates = read
+        candidates = read.candidates
+        leftOut = read.leftOut
         await buildPlan()
     }
 
@@ -254,7 +257,8 @@ final class ImportModel {
                 candidates: candidates,
                 knowledge: knowledge,
                 startingNumber: startingNumber,
-                existingFolders: Self.existingFolders(library))
+                existingFolders: Self.existingFolders(library),
+                leftOut: leftOut)
             phase = .ready
         } catch {
             // A cancelled examination is not a broken index (Sprint 15, Teil A).
@@ -350,11 +354,21 @@ final class ImportModel {
         try await index.saveCustomColumns(descriptor.customColumns)
     }
 
+    /// The shelves an archive's books remember, before the books: the index
+    /// skips a shelf it has never heard of, without an error (ADR 0008).
+    private func registerShelves() async throws {
+        let paths = plan.shelfPaths
+        guard !paths.isEmpty else { return }
+        _ = try await ShelfRegistration.register(
+            paths, in: library, descriptor: library.readDescriptor(), index: index)
+    }
+
     /// Copies the files the plan names, verifying each one.
     func run() async {
         guard case .ready = phase, !plan.isEmpty else { return }
         do {
             try await saveCalibreColumns()
+            try await registerShelves()
         } catch {
             errorMessage = Self.describe(error)
             return
@@ -471,6 +485,7 @@ final class ImportModel {
         phase = .idle
         plan = .empty
         candidates = []
+        leftOut = []
         imported = []
         errorMessage = nil
         calibreCensus = nil
@@ -481,49 +496,16 @@ final class ImportModel {
 
     // MARK: Reading files
 
-    /// One file into a candidate: metadata, cover and digest.
+    /// The core's reading with this layer's readers in it: `FileReader` picks
+    /// the reader off `BookFileFormat.readerLayer`, the core for EPUB, MOBI,
+    /// AZW3 and CBZ, this layer for PDF and CBR.
     ///
-    /// `nonisolated` and static because it runs off the main actor: reading a
-    /// few thousand EPUBs and hashing them must not touch the window's thread,
-    /// and a static method of a `@MainActor` type would be main-actor isolated
-    /// like everything else in here.
-    nonisolated private static func candidate(for url: URL) -> ImportCandidate? {
-        // The format comes from the name the *user* sees; everything else from
-        // the file the name points at (`FileFacts` follows symlinks).
-        guard let format = BookFileFormat.of(url),
-            let facts = FileFacts.of(url),
-            let digest = try? FileDigest.sha256(of: facts.url, makeHasher: SHA256Hasher.factory)
-        else { return nil }
-
-        // One call for every format since Sprint 4: `FileReader` picks the
-        // reader off `BookFileFormat.readerLayer` — the core for EPUB, MOBI,
-        // AZW3 and CBZ, this layer for PDF and CBR, and the file name for KFX,
-        // which nothing can read. It never throws: a file that will not parse
-        // is still a book named after itself, and what went wrong is in the
-        // warnings and therefore in `Import-Report.txt`.
-        //
-        // The *original* URL is handed in for the name, because that is what
-        // the user chose; the bytes come from `facts.url`, which has followed
-        // any symlink.
-        let read = FileReader.read(url: facts.url, format: format)
-        var book = read.book
-        // A file behind a symlink is named by the link, and the link's name is
-        // the one the person picked. Only when the file itself said nothing.
-        if !read.fromTheFile, facts.url != url {
-            let stem = url.deletingPathExtension().lastPathComponent
-            book = Book(title: FileNameMetadata.title(from: stem), authors: FileNameMetadata.authors(from: stem))
-        }
-        // A `metadata.opf` already beside the file is the authority
-        // (CONCEPT §5.3) — the same precedence `IndexRebuilder.readFolder`
-        // already gives a folder already in a library, extended here to one
-        // being imported for the first time (`SidecarOPF`, Sprint 21, Teil B4).
-        if let fromOPF = SidecarOPF.book(besideFile: facts.url, fallbackTitle: book.title) {
-            book = fromOPF
-        }
-        return ImportCandidate(
-            source: facts.url, byteSize: facts.byteSize, format: format, sha256: digest, book: book,
-            cover: read.cover, coverName: read.coverName, drm: read.drm, drmExamined: read.drmExamined,
-            modifiedAt: facts.modifiedAt, warnings: read.warnings)
+    /// `nonisolated` because it runs off the main actor: reading a few thousand
+    /// EPUBs and hashing them must not touch the window's thread.
+    nonisolated private static func reading() -> ImportReading {
+        ImportReading(
+            makeHasher: SHA256Hasher.factory,
+            readFile: { FileReader.read(url: $0, format: $1) })
     }
 
     /// Every book file in what was chosen: the files themselves, and the

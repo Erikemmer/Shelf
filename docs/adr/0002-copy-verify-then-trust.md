@@ -124,3 +124,14 @@ measured, and a slow one will show more of it.
 What stays open: whether the drive really empties its buffer when it is asked is
 the drive's word. On Linux neither switch exists, and nothing changes there. The
 write into an EPUB (ADR 0021) keeps its own read-back as it was.
+
+## Addendum – 28 December 2026: what decision 11 asks for
+
+Decision 11 says that the report names every file that could not be read. The
+window dropped such files before the plan was made. They are now part of the
+plan (`SkippedImport.Reason.unreadable`, and `.missing` for a file Calibre lists
+and its folder has not got), so the sheet and the report name the same ones.
+
+"Verified" still means that a digest was compared. A `metadata.opf` that could
+not be written, or a batch the index did not take, does not change that word;
+each is a warning in the report, with what helps.

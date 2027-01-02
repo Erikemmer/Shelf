@@ -1086,7 +1086,9 @@ Two shapes are looked for — `<stem>.opf` beside `<stem>.epub`, and a shared
 `metadata.opf` in the folder. The shared one is believed **only when the
 folder's book files are all different formats**, because then they are one
 book; two files of the same format make it a pile, and believing the OPF would
-give fifty books one UUID.
+give fifty books one UUID. All book files in the folder count, not only the
+chosen ones. The cover beside a believed OPF (`cover.jpg`, or `<stem>.jpg`) wins
+over the one in the book file.
 
 The identity comes from the OPF too (`dc:identifier opf:scheme="uuid"`), which
 is what makes a re-import *reconstruct* a library rather than reinvent it — and

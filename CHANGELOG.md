@@ -3,6 +3,25 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — an import reads what lies beside a book, and names what it could not read · 28 December 2026
+
+- **One `metadata.opf` in a folder of several books no longer names them all.**
+  The window now asks the question `shelf-tool` already asked: does this OPF
+  speak for this file? The neighbours on the disk decide, not the selection.
+- **An archive written by Shelf comes back whole in the window**: its shelves are
+  created before the books, a flat export's `<name>.opf` is found, and the cover
+  beside a believed OPF wins over the one in the book file.
+- **A file that could not be read is named** in the plan and in
+  `Import-Report.txt`, and so is one Calibre lists that is not there.
+- **A `metadata.opf` that could not be written, and books the index did not take,
+  are warnings in the report.** Both were passed over before.
+
+The window and the tool share one way of reading (`ImportReading`). Checked with
+core tests on real temporary folders, among them an export and re-import in both
+shapes. Not checked: the import sheet by hand, and files that iCloud has not
+downloaded. Two *different* books in different formats in one folder with one
+`metadata.opf` still count as one book, as before in `shelf-tool`.
+
 ## Fix — a damaged library.json can be repaired · 28 December 2026
 
 - **A damaged `library.json` was a dead end:** opening said "not a library, make

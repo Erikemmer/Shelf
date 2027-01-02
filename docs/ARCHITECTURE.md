@@ -260,13 +260,17 @@ either write.
 `ImportSheet` binds to `ImportModel` (`@MainActor @Observable`, owned by
 `LibraryModel` so a run survives the sheet being closed). Choosing files or
 dropping them runs `ImportModel.examine` on a detached task: each file's
-metadata, cover and SHA-256, nothing written. The plan is then computed by
+metadata, cover and SHA-256, nothing written. `ImportReading` in the core does
+that for the window and for `shelf-tool`; it also decides whether a
+`metadata.opf` beside the file speaks for it, and lists the files that could not
+be read. The plan is then computed by
 `ImportPlanner` against a snapshot of what the library already knows (digests,
 ISBNs, title keys, formats per book) — one snapshot rather than three queries
 per file.
 
 What the sheet shows is that `ImportPlan`, and "Import" hands the very same
-value to `ImportRunner`. Afterwards the index is written in batches of 500, the
+value to `ImportRunner`, after `ShelfRegistration` has told the library about
+the shelves the new books name (ADR 0008). Afterwards the index is written in batches of 500, the
 report is appended to `.shelf/Import-Report.txt`, and the library's book-number
 counter is stored. See [ADR 0002](adr/0002-copy-verify-then-trust.md).
 

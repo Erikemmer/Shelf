@@ -3894,6 +3894,23 @@
         }
       }
     },
+    "could not be read": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "konnte nicht gelesen werden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "could not be read"
+          }
+        }
+      }
+    },
     "Could not read the library index: %@": {
       "extractionState": "manual",
       "localizations": {
@@ -5475,6 +5492,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Left alone, because the file there is not what this export wrote:"
+          }
+        }
+      }
+    },
+    "listed by Calibre, but not there": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bei Calibre verzeichnet, aber nicht vorhanden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "listed by Calibre, but not there"
           }
         }
       }

@@ -7,34 +7,12 @@ extension Commands {
 
     // MARK: Helpers
 
-    /// Reads one file into a candidate: metadata, cover and digest.
-    static func readCandidate(_ url: URL, among all: [URL] = []) throws -> ImportCandidate? {
-        // `FileFacts` follows symlinks; `attributesOfItem` does not, and the
-        // difference is a book imported with a size of eighty bytes.
-        guard let format = BookFileFormat.of(url), let facts = FileFacts.of(url) else { return nil }
-        let digest = try FileDigest.sha256(of: facts.url, makeHasher: PortableSHA256Hasher.factory)
-
-        // One call for every format. This tool has no app layer, so PDF and
-        // CBR come back as their file names with a warning saying why — which
-        // is honest, and is what `BookFileReader` says of them.
-        let read = BookFileReader.read(url: facts.url, format: format)
-
-        // A `metadata.opf` beside the book outranks the book's own metadata:
-        // it is the library's record, where the rating, the read status, the
-        // tags and the shelves live (`SidecarMetadata`).
-        let folder = url.deletingLastPathComponent()
-        let siblings = all.filter { $0.deletingLastPathComponent() == folder }
-        var book = read.book
-        if let sidecar = SidecarMetadata.url(for: url, in: folder, siblings: siblings),
-            let parsed = SidecarMetadata.read(at: sidecar)
-        {
-            book = SidecarMetadata.merged(parsed, over: read.book)
-        }
-
-        return ImportCandidate(
-            source: facts.url, byteSize: facts.byteSize, format: format, sha256: digest, book: book,
-            cover: read.cover, coverName: read.coverName, drm: read.drm, drmExamined: read.drmExamined,
-            modifiedAt: facts.modifiedAt, warnings: read.warnings)
+    /// Reads files the way the window does. This tool has no app layer, so PDF
+    /// and CBR come back as their file names with a warning saying why.
+    static func reading() -> ImportReading {
+        ImportReading(
+            makeHasher: PortableSHA256Hasher.factory,
+            readFile: { BookFileReader.read(url: $0, format: $1) })
     }
 
     /// Every book file under a folder, however deep.
@@ -55,28 +33,6 @@ extension Commands {
             files.append(next)
         }
         return files.sorted { $0.path < $1.path }
-    }
-
-    /// Makes sure every shelf path the incoming books name exists, in
-    /// `library.json` and in the index, **before** a book is saved.
-    ///
-    /// The shape of the shelves lives in `library.json` and membership lives
-    /// in each book (ADR 0008), so a library receiving books that remember
-    /// shelves it has never heard of has to be told about them first. The
-    /// rebuild does exactly this, for exactly this reason.
-    static func registerShelves(
-        named paths: Set<String>, in library: Library, descriptor: LibraryDescriptor,
-        index: LibraryIndex
-    ) async throws -> LibraryDescriptor {
-        guard !paths.isEmpty else { return descriptor }
-        var tree = descriptor.shelfTree
-        for path in paths.sorted() { _ = tree.ensure(path: path) }
-        var updated = descriptor
-        updated.shelves = tree.shelves
-        try library.write(updated)
-        try await index.saveShelves(updated.shelves)
-        print("shelves registered before the books: \(updated.shelves.count)")
-        return updated
     }
 
     static func openOrCreate(_ url: URL) throws -> (Library, LibraryDescriptor) {

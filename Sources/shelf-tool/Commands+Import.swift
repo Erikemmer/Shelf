@@ -27,12 +27,12 @@ extension Commands {
         let files = bookFiles(under: source)
         print("reading \(files.count) files from \(source.path)")
 
-        var candidates: [ImportCandidate] = []
+        var reading = Self.reading()
         for (number, url) in files.enumerated() {
-            guard let candidate = try readCandidate(url, among: files) else { continue }
-            candidates.append(candidate)
+            reading.add(url)
             if (number + 1) % 1_000 == 0 { print("  read \(number + 1) / \(files.count)") }
         }
+        let candidates = reading.candidates
         print("read in \(ImportReport.duration(Date().timeIntervalSince(readStarted)))")
 
         // MARK: Take back what a killed run left
@@ -70,7 +70,7 @@ extension Commands {
         let plainStart = max(descriptor.nextBookNumber, try await index.highestBookNumber() + 1)
         let plan = ImportPlanner.plan(
             candidates: candidates, knowledge: knowledge, startingNumber: plainStart,
-            existingFolders: existingFolders(library))
+            existingFolders: existingFolders(library), leftOut: reading.leftOut)
         print("plan: \(plan.summary())")
 
         // The shelves before the books, always. A book's OPF names its shelves
@@ -79,9 +79,8 @@ extension Commands {
         // first files every one of them nowhere, without an error (ADR 0008).
         // An archive export carries shelf paths in its OPFs, which is how a
         // re-import comes to need this at all.
-        descriptor = try await registerShelves(
-            named: Set(candidates.flatMap { $0.book.shelves }), in: library, descriptor: descriptor,
-            index: index)
+        descriptor = try await ShelfRegistration.register(
+            plan.shelfPaths, in: library, descriptor: descriptor, index: index)
 
         // What the library already holds for each book a format is being
         // added to. Without it the runner writes an entry holding only the new
