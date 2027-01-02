@@ -3,6 +3,12 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — the size of the cover cache · 28 December 2026
+
+"Clear Cover Cache (…)" always said nothing was there: the size was never asked
+for. It is now counted in the background after a library has opened, and covers
+made after that are not in it. **Not checked:** the menu in the running app.
+
 ## Fix — what changes during an import or a rebuild · 28 December 2026
 
 - **⌘Z on a shelf no longer takes away the shelves an import has made since.**

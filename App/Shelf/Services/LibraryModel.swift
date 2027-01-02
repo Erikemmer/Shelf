@@ -637,7 +637,11 @@ final class LibraryModel {
 
             // Once per open, in the background: a cache over its limit is
             // trimmed oldest first.
-            Task.detached(priority: .background) { await loader.trimDiskCache() }
+            // The menu says how much there is, so it is counted after that.
+            Task.detached(priority: .background) { [weak self] in
+                await loader.trimDiskCache()
+                await self?.refreshCoverCacheSize()
+            }
 
             // A proof script needs to start a real import without driving the
             // Add Books panel through System Events — the same reason
@@ -791,6 +795,7 @@ final class LibraryModel {
         filter = .everything
         selectedBookID = nil
         coversOnDisk = []
+        coverCacheBytes = 0
         savedDevices = []
         devices.forgetLibrary()
         forgetSheets()
@@ -3477,11 +3482,15 @@ final class LibraryModel {
 
     // MARK: The cover cache
 
+    /// What the covers take up, for the menu item that names it.
     private(set) var coverCacheBytes: Int64 = 0
 
-    func refreshCoverCacheSize() async {
+    /// The folder is walked on the cache's own actor, not here.
+    private func refreshCoverCacheSize() async {
         guard let loader else { return }
-        coverCacheBytes = await loader.diskCacheBytes()
+        let bytes = await loader.diskCacheBytes()
+        // Another library may be open by now, with a cache of its own.
+        if self.loader === loader { coverCacheBytes = bytes }
     }
 
     func clearCoverCache() async {
