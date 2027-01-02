@@ -562,6 +562,23 @@
         }
       }
     },
+    "%@ stays as it is": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ bleibt, wie es ist"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ stays as it is"
+          }
+        }
+      }
+    },
     "%@ to write": {
       "extractionState": "manual",
       "localizations": {
@@ -9955,6 +9972,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Standardize Fields…"
+          }
+        }
+      }
+    },
+    "stays as it is": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bleibt, wie es ist"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "stays as it is"
           }
         }
       }

@@ -31,7 +31,11 @@ public enum EPUBWrite {
         /// way the old "never invents structure" behaviour once did
         /// (`CHANGELOG.md`, Sprint 10 part 2).
         public var willBeWritten: Bool
-        public var changed: Bool { before != after }
+        /// Empty in Shelf, and not in the file. The file keeps what it has:
+        /// an empty field may as well mean that nobody filled it in, and that is
+        /// no instruction to take something out of a book (ADR 0021).
+        public var isKept: Bool { after.isEmpty && !before.isEmpty }
+        public var changed: Bool { before != after && !isKept }
 
         public init(field: Field, before: String, after: String, willBeWritten: Bool) {
             self.field = field
@@ -322,7 +326,7 @@ public enum EPUBWrite {
                 .authors, before.authors.joined(separator: ", "), after.authors.joined(separator: ", "),
                 key: "authors"),
             make(.publisher, before.publisher ?? "", after.publisher ?? "", key: "publisher"),
-            make(.published, text(before.published), text(after.published), key: "published"),
+            make(.published, text(before.published), text(after.published), key: "date"),
             make(.language, before.language ?? "", after.language ?? "", key: "language"),
             make(.description, before.description ?? "", after.description ?? "", key: "description"),
         ]
