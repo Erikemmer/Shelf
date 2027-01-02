@@ -102,6 +102,12 @@ public struct BookMergeManifest: Equatable, Sendable, Codable {
             self.mergedAt = mergedAt
         }
 
+        /// Whether the merge went through. The absorbed folders go last, and
+        /// each of them leaves a record whether or not it reached the Trash,
+        /// so a row without them is a group that stopped halfway *and* could
+        /// not be put back on the spot. It is kept for `Undo Merge` alone.
+        public var isComplete: Bool { absorbedFolderTrash.count == absorbedEntries.count }
+
         /// Where a particular absorbed book's folder landed, if it did.
         public func trashedFolder(for bookID: UUID) -> URL? {
             absorbedFolderTrash.first { $0.bookID == bookID }?.trashedAt
@@ -133,10 +139,11 @@ public struct BookMergeManifest: Equatable, Sendable, Codable {
 
     /// Starts afresh when the run this describes was finished, and carries on
     /// when it was not. The rule, and the reason it waits for the first merge
-    /// there is to record, are `OrganizeManifest.beginIfFinished`'s.
+    /// there is to record, are `OrganizeManifest.beginIfFinished`'s. A group
+    /// that stopped halfway stays, whatever the run: its files are out of place.
     mutating func beginIfFinished(keeping kept: [Entry]) {
         guard finishedAt != nil else { return }
-        entries = kept
+        entries.removeAll { entry in entry.isComplete && !kept.contains { $0.id == entry.id } }
         startedAt = Date()
         finishedAt = nil
     }

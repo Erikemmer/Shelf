@@ -3,6 +3,26 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — merging copies of the same name, and taking a merge back · 28 December 2026
+
+Two copies of one book have the same title and author, so their files have the
+same name. When the absorbed copy was the better one, the merge ended there with
+an error, and up to four groups already merged were in no manifest.
+
+- The weaker file goes to the Trash first, then the better one takes its place.
+  Before that, every file of the group is checked against its checksum.
+- A group that fails is put back and named in the sheet; the others go on.
+  Manifest, `metadata.opf` and index are written after every group.
+- **Undo Merge finds the surviving book's own file again**, follows a book that
+  has been organised into another folder since, and can be repeated: what is
+  back already is passed over, and a group that fails keeps its way back.
+- **Undo Merge writes `metadata.opf` too**, not the index alone. It takes out
+  what the merge brought and leaves what was changed afterwards.
+
+Tested with synthetic books and a stand-in for the Trash. Not checked: the sheet
+by hand, the real Trash, and a process killed in the middle of one group — the
+manifest is written after a group, so that one group would have no way back.
+
 ## Fix — ⌘Z acts on the book as it is now, in its own library · 28 December 2026
 
 - **An undo step no longer remembers the folder of that day.** After an organise,

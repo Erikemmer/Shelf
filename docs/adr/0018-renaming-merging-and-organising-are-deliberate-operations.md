@@ -196,3 +196,11 @@ way back. Two decisions keep that from being read as "this is already done":
   in the same one, so its undo still leads to where each book began. Stacking
   every run since the library was made would have turned `Undo Organize` into
   something nobody could predict the size of.
+
+For a book merge, the group is the unit: it is recorded, written to
+`metadata.opf` and the index, and fails, on its own. `Undo Merge` moves files
+back and then applies a **counter-change to the book as it is today**, through
+`MetadataEditor`: a value goes back only while it is still the one the merge
+wrote, and of the tags and shelves only the added ones go. Restoring the old
+record whole would have undone a person's later work with it, and restoring it
+in the index alone left the merged values in the file, which is the truth.

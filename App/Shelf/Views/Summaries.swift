@@ -26,6 +26,15 @@ enum Summaries {
         parts.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
+    // MARK: Merging books
+
+    /// "Emma: another file or folder is in the way (Emma - Jane Austen.epub)".
+    static func line(for failure: BookMergeRunner.GroupFailure) -> String {
+        let reason = Loc.core(failure.reason.label)
+        guard let detail = failure.reason.detail else { return "\(failure.title): \(reason)" }
+        return "\(failure.title): \(reason) (\(detail))"
+    }
+
     // MARK: Adding books
 
     static func line(for plan: ImportPlan) -> String {

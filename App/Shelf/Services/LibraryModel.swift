@@ -1246,7 +1246,7 @@ final class LibraryModel {
         /// The preview. Nothing has moved.
         case ready(BookMergePlan)
         case running(BookMergeRunner.Progress)
-        case done(groupCount: Int, bookCount: Int)
+        case done(groupCount: Int, bookCount: Int, failures: [BookMergeRunner.GroupFailure])
     }
 
     var mergePhase: MergePhase?
@@ -1303,8 +1303,8 @@ final class LibraryModel {
     }
 
     /// Carries out the preview exactly as shown (ADR 0018) and writes the
-    /// survivors' metadata through `MetadataEditor`, the mechanism already
-    /// trusted to merge a change onto whatever is currently in the OPF.
+    /// survivors' metadata through `BookMergeMetadata`, group by group, so
+    /// that a run cut off halfway leaves whole groups behind it.
     func runMerge(_ plan: BookMergePlan) {
         guard let library, let index else { return }
         mergePhase = .running(BookMergeRunner.Progress(done: 0, total: plan.groups.count, currentTitle: ""))
@@ -1315,17 +1315,18 @@ final class LibraryModel {
                 let onProgress: @Sendable (BookMergeRunner.Progress) -> Void = { [weak self] progress in
                     Task { @MainActor in self?.mergePhase = .running(progress) }
                 }
+                let metadata = BookMergeMetadata(library: library, index: index)
                 let outcome = try await Task.detached(priority: .userInitiated) {
                     try await BookMergeRunner(makeHasher: SHA256Hasher.factory)
                         .run(
                             .init(library: library, plan: plan, entries: entriesByID, manifest: manifest),
-                            progress: onProgress)
+                            progress: onProgress,
+                            finished: { try await metadata.apply($0, entries: entriesByID) })
                 }.value
-
-                try await applyMergeOutcome(outcome.groups, plan: plan, entriesByID: entriesByID, in: index)
                 canUndoMerge = !outcome.manifest.isEmpty
                 let bookCount = outcome.groups.reduce(0) { $0 + 1 + $1.absorbedIDs.count }
-                mergePhase = .done(groupCount: outcome.groups.count, bookCount: bookCount)
+                mergePhase = .done(
+                    groupCount: outcome.groups.count, bookCount: bookCount, failures: outcome.failures)
                 await reload()
             } catch {
                 mergePhase = nil
@@ -1334,55 +1335,31 @@ final class LibraryModel {
         }
     }
 
-    /// Writes every survivor's merged metadata and complete format list, and
-    /// removes every absorbed book from the index — folder first, index
-    /// second, as everywhere else (ADR 0001). The runner itself never
-    /// touched either.
-    private func applyMergeOutcome(
-        _ groupOutcomes: [BookMergeRunner.GroupOutcome], plan: BookMergePlan,
-        entriesByID: [UUID: LibraryEntry], in index: LibraryIndex
-    ) async throws {
-        guard let library else { return }
-        let editor = MetadataEditor(library: library)
-        for groupOutcome in groupOutcomes {
-            guard let groupPlan = plan.groups.first(where: { $0.survivingID == groupOutcome.survivingID }),
-                let survivorBefore = entriesByID[groupOutcome.survivingID]
-            else { continue }
-            let absorbedBooks = groupPlan.absorbedIDs.compactMap { entriesByID[$0] }.map { ($0.id, $0.book) }
-            let merged = BookMetadataMerge.merge(surviving: survivorBefore.book, absorbed: absorbedBooks)
-
-            var updated = survivorBefore
-            updated.formats = groupOutcome.newFormats
-            let change = MetadataChange.make(from: survivorBefore.book) { $0 = merged.book }
-            try await editor.apply(change, to: updated, in: index)
-
-            for absorbedID in groupOutcome.absorbedIDs {
-                try await index.delete(id: absorbedID)
-            }
-        }
-    }
-
     /// Puts every merged group back: every absorbed book's folder and index
-    /// entry, every moved or discarded file, the survivor's own prior
-    /// metadata and format list.
+    /// entry, every moved or discarded file, and out of the survivor's
+    /// metadata what the merge brought. A group that fails stays undoable.
     func undoMerge() {
         guard let library, let index else { return }
         mergePhase = .running(BookMergeRunner.Progress(done: 0, total: 0, currentTitle: ""))
         let manifest = BookMergeManifest.read(in: library)
+        let folders = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0.folder) })
         Task {
             do {
+                let metadata = BookMergeMetadata(library: library, index: index)
                 let outcome = try await Task.detached(priority: .userInitiated) {
-                    try await BookMergeRunner(makeHasher: SHA256Hasher.factory).undo(manifest, in: library)
+                    try await BookMergeRunner(makeHasher: SHA256Hasher.factory)
+                        .undo(
+                            manifest, in: library, folders: folders,
+                            restored: { try await metadata.takeBack($0) })
                 }.value
-                for undone in outcome.undone {
-                    try await index.save(undone.priorSurvivorEntry)
-                    for restored in undone.restoredEntries {
-                        try await index.save(restored)
-                    }
-                }
                 canUndoMerge = !outcome.manifest.isEmpty
                 mergePhase = nil
                 await reload()
+                if !outcome.failures.isEmpty {
+                    errorMessage = Loc.string(
+                        "Could not %1$@: %2$@", Loc.string("bring the merged books back"),
+                        outcome.failures.map(Summaries.line(for:)).joined(separator: "; "))
+                }
             } catch {
                 mergePhase = nil
                 show(error, doing: Loc.string("bring the merged books back"))
