@@ -126,8 +126,10 @@ extension LibraryModel {
         // library again is minutes of disk for no new information.
         var digests: [String: String] = [:]
         var folders: [UUID: String] = [:]
+        var dates: [UUID: Date] = [:]
         for entry in entries {
             folders[entry.id] = entry.folder
+            dates[entry.id] = entry.book.addedAt
             for format in entry.formats {
                 let key = IndexRebuilder.digestKey(
                     folder: entry.folder, fileName: format.fileName, byteSize: format.byteSize,
@@ -135,9 +137,9 @@ extension LibraryModel {
                 digests[key] = format.sha256
             }
         }
-        let reading = Task.detached(priority: .userInitiated) { [digests, folders] in
+        let reading = Task.detached(priority: .userInitiated) { [digests, folders, dates] in
             try IndexRebuilder(makeHasher: SHA256Hasher.factory)
-                .rebuild(library, knownDigests: digests, knownFolders: folders)
+                .rebuild(library, knownDigests: digests, knownFolders: folders, knownDates: dates)
         }
         folderReading = reading
         defer { folderReading = nil }

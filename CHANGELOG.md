@@ -3,6 +3,18 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — a book without a metadata.opf stays the same book · 28 December 2026
+
+- **A rebuild no longer turns a book without a `metadata.opf` into a new one.**
+  Most comics, PDFs and MOBIs carry no identifier of their own, so each rebuild
+  gave such a book another one: a saved device lost it. Every book without a
+  `metadata.opf` also moved to the top of "added", with the time of the rebuild.
+  Both are now kept from the index.
+
+Found in an end-to-end run with 2 400 synthetic books; red first with a core test.
+**Not checked:** the window. **Known:** when the index is gone as well, nothing
+is left that could say which book it was.
+
 ## Refactor — `LibraryModel.swift` in several files · 28 December 2026
 
 3 700 lines are now 20 files, one subject each; the largest has under 500. The

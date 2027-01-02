@@ -28,8 +28,15 @@ Open:
 5. **"12 books changed" after correcting a name** is worked out and shown nowhere.
 6. **Books imported onto a shelf that was just renamed** keep the later name when
    the renaming is undone.
-7. **Not tried by hand:** any of it in the running app, on a real reader, a slow
-   card, a network volume or with a real KOReader.
+7. **Custom columns lose name and type** when an exported archive is imported into
+   a new library; the values stay. The OPF holds only the label.
+8. **`shelf-tool` crashes with a system message** on a damaged index or
+   `library.json`, where a sentence belongs.
+9. **1.2.0 opens a library this version has written**, but drops the saved devices
+   and hidden sidebar sections with its first change of `library.json`, and finds
+   "ß" only after a rebuild.
+10. **Not tried by hand:** any of it in the running app, on a real reader, a slow
+    card, a network volume or with a real KOReader.
 
 ## 1.3.0 is prepared, not released · 27 December 2026
 

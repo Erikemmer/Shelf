@@ -85,11 +85,13 @@ public struct IndexRebuilder: Sendable {
     /// whether a file is a duplicate, always hashes.
     ///
     /// `knownFolders` is where the index has each book now. It decides which of
-    /// two folders with one UUID stands for the book.
+    /// two folders with one UUID stands for the book, and which book a folder
+    /// without a `metadata.opf` is. `knownDates` is when each was added.
     public func rebuild(
         _ library: Library,
         knownDigests: [String: String] = [:],
         knownFolders: [UUID: String] = [:],
+        knownDates: [UUID: Date] = [:],
         progress: @Sendable (Int, String) -> Void = { _, _ in }
     ) throws -> Result {
         var result = Result()
@@ -136,8 +138,34 @@ public struct IndexRebuilder: Sendable {
         guard manager.fileExists(atPath: library.root.path) else {
             throw Library.Failure.cannotRead(library.name)
         }
+        Self.keepIdentities(in: &result, knownFolders: knownFolders, knownDates: knownDates)
         Self.settleDuplicates(in: &result, knownFolders: knownFolders)
         return result
+    }
+
+    /// Gives a book without a `metadata.opf` back what the index knows about it.
+    ///
+    /// Nothing in its folder says when it was added, and in most comics, PDFs and
+    /// MOBIs nothing says which book it is. Every rebuild would make it a new
+    /// one, and what remembers it by its UUID, a saved device, would lose it.
+    private static func keepIdentities(
+        in result: inout Result, knownFolders: [UUID: String], knownDates: [UUID: Date]
+    ) {
+        let withoutOPF = Set(result.withoutOPF)
+        guard !withoutOPF.isEmpty else { return }
+        let found = Set(result.entries.map(\.id))
+        let knownIDs = Dictionary(knownFolders.map { ($0.value, $0.key) }, uniquingKeysWith: { first, _ in first })
+        for position in result.entries.indices where withoutOPF.contains(result.entries[position].folder) {
+            var entry = result.entries[position]
+            // Not when either book is somewhere else as well: a UUID that was
+            // read from a file or an OPF is worth more than the folder's name.
+            if knownFolders[entry.id] == nil, let id = knownIDs[entry.folder], !found.contains(id) {
+                entry.book.id = id
+                for format in entry.formats.indices { entry.formats[format].bookID = id }
+            }
+            if let added = knownDates[entry.id] { entry.book.addedAt = added }
+            result.entries[position] = entry
+        }
     }
 
     /// Leaves one folder per UUID in `entries` and names the others.
