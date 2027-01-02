@@ -126,4 +126,18 @@ struct BookFileReaderTests {
         #expect(read.book.title == "Dune")
         #expect(!read.warnings.isEmpty)
     }
+
+    @Test("KFX auxiliary sidecar files are detected so imports skip them")
+    func kfxSidecarDetection() throws {
+        let folder = try TemporaryFolder()
+        let metadataKfx = try write(folder, "metadata.kfx", Data("CONT".utf8))
+        let posMapKfx = try write(folder, "CR!ABC123.kfx", Data("CONT\0kfxgen.positionMaps\0".utf8))
+        let pidMapKfx = try write(folder, "CR!DEF456.kfx", Data("CONT\0kfxgen.pidMapWithOffset\0".utf8))
+        let realKfx = try write(folder, "Dune - Frank Herbert.kfx", Data("CONT\0book".utf8))
+
+        #expect(BookFileReader.isAuxiliarySidecarFile(metadataKfx))
+        #expect(BookFileReader.isAuxiliarySidecarFile(posMapKfx))
+        #expect(BookFileReader.isAuxiliarySidecarFile(pidMapKfx))
+        #expect(!BookFileReader.isAuxiliarySidecarFile(realKfx))
+    }
 }

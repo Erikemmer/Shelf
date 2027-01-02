@@ -1185,8 +1185,11 @@ as it was.
       (10 October 2026). `Commit.wrote` carries `leftBehind`, the inspector
       says so; `recoverAsides` restores or re-trashes `.shelf-cover-aside-*`
       on the next replace; failure branches tested.
-- [ ] Run `recoverAsides` when a book is selected or a library opens, so a
-      book a crash left without a cover is restored without a replace.
+- [x] Run `recoverAsides` when a library opens, so a book a crash left without
+      a cover is restored without a replace (29 November 2026): inside the
+      existing cover walk, coverless folders only (`CoverReplacement.scan`,
+      ADR 0020 addendum). A covered folder with a leftover holder is still
+      only retried on the next replace; no selection hook.
 - [x] **`FileManager.trashItem` fails reproducibly inside the `swift test`
       runner process, not in `shelf-tool` or the app.** Confirmed with two
       standalone `swift` scripts that ran the identical write-then-trash
@@ -1445,6 +1448,21 @@ candidate found and what each was built from, rather than aborting on the
 first (possibly stale) one discovery happened to pick; more than one match
 takes the newest and says so in one line. All twenty-one scripts call it.
 `docs/CHANGELOG.md`, Sprint 11, Aufräum-Sitzung Teil A.
+
+## Follow-up — the stamp proves the commit, not the working tree · done (29 November 2026)
+
+Two worktrees on the same commit each have a DerivedData root stamped with the
+same `HEAD`; `find_current_shelf_app` took the newest of them, so `make smoke`
+in one tree could measure the other's build (seen 11 November 2026: "2 built
+candidates are stamped with HEAD"). The stamp check itself stays. Added the
+working tree: DerivedData's own `info.plist` carries `WorkspacePath`, the
+`.xcodeproj` the root was made for, and a candidate counts only when that is
+this checkout's `Shelf.xcodeproj` (physical paths compared). Chosen over
+`xcodebuild -showBuildSettings` because that is a slow call per run and needs
+the project generated; the plist is a read. Foreign candidates are named on
+stderr with their workspace. `Scripts/test-current-shelf-app.sh` tests the rule
+on a fixture; the real measurement (two worktrees, one commit, two builds) is in
+`CHANGELOG.md`.
 
 ## Follow-up — the size the cover row left out · done
 

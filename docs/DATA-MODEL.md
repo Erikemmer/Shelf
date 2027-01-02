@@ -111,6 +111,25 @@ Sprint 2c lacks it. The descriptor is decoded by hand so that absent means "the
 default", because a new field that makes existing libraries unopenable would be
 a migration, and this is not worth one.
 
+`hiddenSidebarSections` lists the sidebar sections somebody chose to hide. A
+section that is not named is shown, so a new one is never hidden by accident.
+
+### `savedDevices`: which books belong on which reader
+
+```json
+"savedDevices" : [
+  { "id" : "…", "name" : "Kindle", "bookIDs" : [ "…" ],
+    "removeUnselectedOnSync" : false, "syncedDigests" : [ "<book id>", "<sha-256>" ] }
+]
+```
+
+A name and a chosen list of books, not a piece of hardware: any connected
+reader can be synced with it. `syncedDigests` is what was **verified** to be on
+the device after the last sync. A wireless reader reports neither sizes nor
+hashes, so this is how a changed book is noticed. (Swift writes a dictionary
+with UUID keys as a flat list of key, value, key, value.) Older libraries lack
+the block, which means none.
+
 ## 3. `metadata.opf`
 
 The Calibre OPF schema: Dublin Core plus `calibre:` metas, plus Shelf's own

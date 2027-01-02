@@ -157,6 +157,11 @@ Full schema: [docs/DATA-MODEL.md](DATA-MODEL.md).
 4. `LibraryModel.reload()` reads everything the window shows in one pass: all
    entries in the current sort order, the totals, and the tag/author/series/
    format facets.
+   Inside `reload()`, `refreshCoversOnDisk` walks the book folders once —
+   `CoverReplacement.scan`, one `stat` per book. A book with **no** cover
+   additionally gets one directory listing, so a cover a crash stranded in a
+   hidden `.shelf-cover-aside-*` folder mid-swap is renamed back
+   (ADR 0020, addendum). Books that have a cover cost what they always did.
 5. The filter is applied in memory and the warmer starts in rings around the
    selection. The disk cache is trimmed once, in the background.
 
@@ -224,7 +229,7 @@ split between the core and the window is the same one `EmptiedFolder` has from
 **`ShelfAppTests`** (`App/ShelfTests/`) is the project's one app-side test
 target, added for this pair: an unhosted bundle that compiles `CoverImage.swift`
 and `Strings.swift` into itself, so no app and no window start
-(`docs/adr/0023-…`). `make test` runs it after `swift test`; Linux CI does not.
+(`docs/adr/0023-…`). `make test` runs it after `swift test` where `xcodebuild` exists (on a platform without it the step is skipped with a SKIPPED line, never silently on a Mac); the `app-macos` CI job runs it too.
 
 The core never opens an image. It knows a magic number (`CoverFile`) and a
 ceiling (`CoverImageRule.maxEdgePixels`, 1 600 px, which is 1.6× the largest
@@ -480,6 +485,27 @@ what "Verified" means in the report.
 
 **Deleting is not in this picture at all**, and cannot be reached from it
 ([ADR 0014](adr/0014-deleting-on-a-device-needs-a-named-confirmation.md)).
+
+### Over Wi-Fi
+
+KOReader connects to Shelf rather than the other way round
+([ADR 0024](adr/0024-a-wireless-reader-is-asked-in-and-read-back.md)).
+
+```
+UDP "hello" ──▶ WirelessDeviceServer (app: sockets, off by default)
+TCP 9090   ──▶ WirelessAdmission (core: one at a time, asked in by a person)
+                    │ NetworkTransport
+                    ▼
+            WirelessConversation (core: one question at a time)
+              send ▸ ask for the file back ▸ hash ▸ compare
+              delete ▸ ask for the file ▸ gone?
+                    │ TransferReport
+                    ▼
+            DeviceSyncResult ──▶ the sheet, SavedDevice.syncedDigests
+```
+
+There is no manifest on such a device: KOReader takes books and nothing else.
+What a saved device holds is remembered in `library.json` instead.
 
 ## Data flow: asking the net about a book
 

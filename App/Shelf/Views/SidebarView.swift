@@ -16,16 +16,34 @@ struct SidebarView: View {
     /// text the alert's field is showing.
     @State private var editingAuthorSort: String?
     @State private var authorSortDraft = ""
+    @State private var isCustomizingSidebar = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let library = model.library {
-                SlateSidebarHeaderRow(library.name, help: library.root.path)
+                HStack(spacing: 4) {
+                    SlateSidebarHeaderRow(library.name, help: library.root.path)
+                    Spacer(minLength: 0)
+                    Button {
+                        isCustomizingSidebar.toggle()
+                    } label: {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.caption)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Slate.textSecondary)
+                    .help(Loc.string("Customize Sidebar"))
+                    .accessibilityLabel(Loc.string("Customize Sidebar"))
+                    .padding(.trailing, 10)
+                    .popover(isPresented: $isCustomizingSidebar, arrowEdge: .trailing) {
+                        sidebarCustomizer
+                    }
+                }
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     collections
-                    ForEach(SidebarSection.allCases) { section in
+                    ForEach(SidebarSection.allCases.filter { model.isSidebarSectionVisible($0) }) { section in
                         // Shelves are the one section that can be changed from
                         // here – made, renamed, dropped on – so they have their
                         // own view rather than a fifth case in `rows(for:)`.
@@ -37,6 +55,7 @@ struct SidebarView: View {
                             DevicesSection()
                         } else {
                             SlateSidebarSection(section.title)
+                                .contextMenu { sectionHeaderMenu(for: section) }
                             rows(for: section)
                         }
                     }
@@ -285,6 +304,47 @@ struct SidebarView: View {
         case .shelves, .devices: return
         }
         model.filter = filter
+    }
+
+    // MARK: Sidebar customisation
+
+    private var sidebarCustomizer: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(Loc.string("Customize Sidebar"))
+                .font(.headline)
+                .foregroundStyle(Slate.textPrimary)
+            ForEach(SidebarSection.allCases) { section in
+                Toggle(
+                    section.title,
+                    isOn: Binding(
+                        get: { model.isSidebarSectionVisible(section) },
+                        set: { _ in model.toggleSidebarSection(section) }
+                    )
+                )
+                .toggleStyle(.checkbox)
+                .foregroundStyle(Slate.textPrimary)
+            }
+            if !model.hiddenSidebarSections.isEmpty {
+                Divider()
+                Button(Loc.string("Show All Sections")) {
+                    model.showAllSidebarSections()
+                }
+                .buttonStyle(.link)
+                .font(.caption)
+            }
+        }
+        .padding(14)
+        .frame(minWidth: 200, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func sectionHeaderMenu(for section: SidebarSection) -> some View {
+        Button(Loc.string("Hide “%@”", section.title)) {
+            model.toggleSidebarSection(section)
+        }
+        Button(Loc.string("Customize Sidebar…")) {
+            isCustomizingSidebar = true
+        }
     }
 
     // MARK: Footer

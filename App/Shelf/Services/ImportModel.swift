@@ -496,10 +496,11 @@ final class ImportModel {
                         at: url, includingPropertiesForKeys: [.isRegularFileKey],
                         options: [.skipsHiddenFiles, .skipsPackageDescendants])
                 else { continue }
-                for case let file as URL in walker where BookFileFormat.of(file) != nil {
+                for case let file as URL in walker
+                where BookFileFormat.of(file) != nil && !BookFileReader.isAuxiliarySidecarFile(file) {
                     found.append(file)
                 }
-            } else if BookFileFormat.of(url) != nil {
+            } else if BookFileFormat.of(url) != nil && !BookFileReader.isAuxiliarySidecarFile(url) {
                 found.append(url)
             }
         }

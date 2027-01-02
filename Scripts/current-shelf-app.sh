@@ -84,6 +84,48 @@ verify_shelf_app_is_current() {
     return 0
 }
 
+# ## Whose build is it? The workspace, not only the commit
+#
+# The commit stamp proves *which commit* a bundle was built from, not *which
+# working tree*. Two worktrees on the same commit each have their own
+# DerivedData root, both stamped with the same HEAD, and a smoke run in one
+# could pick — by mtime — the other's build, with the other's uncommitted
+# changes in it (measured 11 November 2026: "2 built candidates are stamped
+# with HEAD"). Xcode records, in the DerivedData root's own `info.plist`, the
+# `WorkspacePath` of the project the root was made for; a candidate counts
+# only when that is *this* repository's `Shelf.xcodeproj`. Read, never
+# written: nothing is rebuilt and nothing is guessed.
+#
+# `shelf_app_derived_data_root` prints the root of a bundle that lives under
+# `<root>/Build/Products/…`; `shelf_app_workspace` prints what that root's
+# `info.plist` says it was built from (empty if it says nothing). Paths are
+# compared physically (`pwd -P`) so a symlinked checkout does not look foreign.
+shelf_app_derived_data_root() {
+    local app="${1:?needs a Shelf.app path}"
+    case "$app" in
+        */Build/Products/*) echo "${app%%/Build/Products/*}" ;;
+        *) return 1 ;;
+    esac
+}
+
+shelf_app_workspace() {
+    local root
+    root="$(shelf_app_derived_data_root "${1:?needs a Shelf.app path}")" || return 0
+    /usr/libexec/PlistBuddy -c "Print :WorkspacePath" "$root/info.plist" 2>/dev/null || true
+}
+
+# Succeeds when the bundle was built from this repository's own project.
+# A path that cannot be resolved (the working tree was removed) never matches.
+shelf_app_built_from_this_worktree() {
+    local app="${1:?needs a Shelf.app path}" repo_root="${2:?needs the repository root}"
+    local workspace
+    workspace="$(shelf_app_workspace "$app")"
+    [ -n "$workspace" ] || return 1
+    local dir
+    dir="$(cd "$(dirname "$workspace")" 2>/dev/null && pwd -P)" || return 1
+    [ "$dir/$(basename "$workspace")" = "$(cd "$repo_root" && pwd -P)/Shelf.xcodeproj" ]
+}
+
 # ## The search itself, not only the check on what it hands back
 #
 # `verify_shelf_app_is_current` above can only refuse a candidate that
@@ -104,12 +146,20 @@ verify_shelf_app_is_current() {
 #     fi
 #
 # Prints the chosen bundle's path to stdout and returns 0. If more than one
-# candidate is stamped with HEAD (two builds of the same commit in
-# different DerivedData roots), the newest of those wins by mtime and a
-# single line to stderr says so — never silently, since two identical
-# stamps still means two different files were considered.
+# candidate qualifies (this tree's Debug and Release builds, say), the newest
+# of those wins by mtime and a single line to stderr says so — never
+# silently, since two identical stamps still means two different files were
+# considered.
 #
-# If no candidate under DerivedData is stamped with HEAD, nothing is
+# `SHELF_DERIVED_DATA` overrides where to look (default
+# `~/Library/Developer/Xcode/DerivedData`); it exists so
+# `Scripts/test-current-shelf-app.sh` can search a fixture, not the real one.
+#
+# A candidate must also have been built from *this* working tree (see "Whose
+# build is it?" above): a bundle stamped with HEAD but built from another
+# worktree is listed on stderr as foreign and never chosen.
+#
+# If no candidate under DerivedData qualifies, nothing is
 # printed to stdout, every candidate that *was* found is named on stderr
 # together with the commit each carries (or "no build-commit stamp at all"
 # for one built before this check existed), and this returns 1. It never
@@ -133,20 +183,24 @@ find_current_shelf_app() {
         if [ -f "$plist" ]; then
             stamped="$(/usr/libexec/PlistBuddy -c "Print :ShelfBuildCommit" "$plist" 2>/dev/null || true)"
         fi
-        report="${report}  ${stamped:-<no build-commit stamp>}  $candidate"$'\n'
-        if [ "$stamped" = "$expected" ]; then
+        local foreign=""
+        shelf_app_built_from_this_worktree "$candidate" "$repo_root" ||
+            foreign="  [built from $(shelf_app_workspace "$candidate" | sed 's/^$/an unknown workspace/')]"
+        report="${report}  ${stamped:-<no build-commit stamp>}  $candidate${foreign}"$'\n'
+        if [ "$stamped" = "$expected" ] && [ -z "$foreign" ]; then
             matches=$((matches + 1))
             if [ "$mtime" -gt "$best_mtime" ]; then
                 best="$candidate"
                 best_mtime="$mtime"
             fi
         fi
-    done < <(find ~/Library/Developer/Xcode/DerivedData -name "Shelf.app" -path "*/Build/Products/*" \
+    done < <(find "${SHELF_DERIVED_DATA:-$HOME/Library/Developer/Xcode/DerivedData}" -name "Shelf.app" -path "*/Build/Products/*" \
         -not -path "*Index.noindex*" -maxdepth 6 -exec stat -f '%m %N' {} \; 2>/dev/null | sort -rn)
 
     if [ -z "$best" ]; then
         echo "find_current_shelf_app: FAILED – no built Shelf.app under DerivedData is stamped with" >&2
-        echo "  this repository's current HEAD ($expected)." >&2
+        echo "  this repository's current HEAD ($expected) *and* built from this working tree's" >&2
+        echo "  own $repo_root/Shelf.xcodeproj." >&2
         if [ -n "$report" ]; then
             echo "  Every candidate found, and what commit each was built from:" >&2
             printf '%s' "$report" >&2
@@ -158,7 +212,7 @@ find_current_shelf_app() {
         return 1
     fi
     if [ "$matches" -gt 1 ]; then
-        echo "find_current_shelf_app: $matches built candidates are stamped with HEAD ($expected);" >&2
+        echo "find_current_shelf_app: $matches built candidates are stamped with HEAD ($expected) and built from this tree;" >&2
         echo "  using the newest: $best" >&2
     fi
     echo "$best"

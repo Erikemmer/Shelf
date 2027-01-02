@@ -3,6 +3,177 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Refactor — `shelf-tool` in fourteen files instead of one · 27 December 2026
+
+`Sources/shelf-tool/main.swift` (3 387 lines) keeps the usage text and the
+dispatch; each group of commands has its own `Commands+….swift`. Moved, not
+rewritten: compared line by line, the only changes are the file frames and
+three functions that are no longer `private`. Eleven commands gave the same
+output before and after, timestamps aside; `devices` could not be compared.
+`LibraryModel.swift` is left alone while pull requests 7 and 8 change it.
+
+## Fix — a book file is written on command only, again · 27 December 2026
+
+Since 25 December every edit of a title, author, publisher, date, language or
+description, and every cover, also rewrote the book's EPUB, without the
+confirmation ADR 0021 asks for. Erik's decision: on command only. Edits go into
+`metadata.opf` and the index; the EPUB changes through "Write into the Book
+File" and nothing else.
+
+`BookFileOnCommandTests` reads the app's sources and fails when a second way to
+the writer appears; it was red against the code before this fix. It also edits a
+synthetic EPUB's fields and cover and compares the file byte for byte. **An EPUB
+rewritten in those two days stays as it is**: its original went to the Trash,
+and the library's `.shelf/epub-write-report.txt` names each one.
+
+## Fix — the wireless sync is asked in, bounded and read back · 27 December 2026
+
+A review before 1.3.0, with the reasons in [ADR 0024](docs/adr/0024-a-wireless-reader-is-asked-in-and-read-back.md).
+The crash and the unbounded frame were shown by tests against the old code. The
+rest sat in app code no test reached; it moved into the core and was tested
+there, so those tests have only ever seen the new code.
+
+- **Six bytes from the network ended the app** (`5[0,7]`: an Objective-C
+  exception in `JSONSerialization`). A negative book count and an endless frame
+  length were open the same way. Everything a device says now has a limit and a
+  deadline.
+- **"Sent" now means read back.** KOReader confirms nothing, but hands a file
+  back on request; every book is fetched back and hashed. This doubles the
+  traffic. A damaged copy is removed again and named.
+- **Deleting left every later answer one step behind**, because KOReader sends
+  one frame more than was read, and a failed deletion was reported as done.
+- **Listening is off by default** (it was on). A device is asked in by name, one
+  at a time; a second one no longer pushes the first out.
+- **Another file of the same name** on the device is no longer overwritten.
+- **"Stop" during a sync, USB included, no longer goes on to delete** the books
+  that are not in the selection.
+- The sync sheet counted a failed update as updated and took it off the new
+  books; it now counts what arrived and names what did not.
+
+Run: `make test` (the core tests, the app
+tests with real loopback sockets), `make app`, `make lint`, `make smoke`, and
+the Release app against a stand-in over TCP: three hostile devices, a second
+device while one was connected, the dialogue read in German. **Not run: a real
+e-reader.** The stand-in is written from KOReader's source.
+
+## Fix — imports skip KFX helper files, and a subtitle keeps its dash · 25 December 2026
+
+`metadata.kfx` and the `CR!….kfx` position maps a Kindle keeps beside a book
+were imported as books of their own. They are recognised by name and content
+(`BookFileReader.isAuxiliarySidecarFile`) and left out by the app and by
+`shelf-tool`. File names are split at the **last** " - " instead of the first:
+"Book One - Part Two - An Author" is by An Author.
+
+## Feature — saved devices, Wi-Fi sync with KOReader, a sidebar to arrange · 25 December 2026
+
+- **Saved devices**: a name and a chosen list of books, kept in `library.json`
+  (`savedDevices`, [DATA-MODEL](docs/DATA-MODEL.md)). A sync sends what is new
+  or changed and, if asked to, removes what is not in the list; every file to
+  be removed is listed first.
+- **KOReader over Wi-Fi**, through its "Connect to calibre" plugin: TCP 9090 and
+  UDP discovery. Needs the `network.server` entitlement, Shelf's first.
+- **The sidebar's sections can be hidden**, per library.
+- Covers in the grid are drawn 2:3. The welcome screen scrolls. The toolbar
+  separator no longer bleeds on macOS 26.
+- A crash in the UDP handlers (main-actor isolation on a background queue) was
+  fixed the same day.
+- New app icon: coral quotation marks on graphite.
+
+Written down afterwards, on 27 December, from the commits; how these were
+checked at the time is not recorded. **Known gap:** over USB a changed book is
+not replaced. `TransferRunner` never overwrites, so the sync reports it as
+failed.
+
+**Open, Erik's decision:** the same work made metadata and cover changes write
+into an EPUB at once (`autoWriteEPUBIfEligible`). ADR 0021 allows that only on
+an explicit command with a confirmation. Rule and behaviour disagree until he
+has said which one stands.
+
+## Fix — three tests no longer depend on a free cooperative-pool thread · 30 November 2026
+
+On 29 November 2026 the job `ShelfCore tests (macOS)` (macos-15-arm64) went red
+on several branches while `main` and Linux stayed green: "cancelling the caller
+reaches the work" (`CancellableDetachedTests`) failed after ~25 s in run
+46310261743, "Progress is reported once per book, in order"
+(`FillMissingFieldsTests`) after ~21 s in run 46310085095. Cause, in the tests,
+not in `ShelfCore`: Swift Testing runs ~1 000 tests in parallel on the
+cooperative pool, which is only as wide as the runner has cores, and a few tests
+hold a pool thread on purpose (a `Thread.sleep` loop waiting for a cancel, a
+`DispatchSemaphore.wait()` in a progress callback). The first test's cancel
+had to come from its own body, which first needed a free pool thread, then from
+`DispatchQueue.global()`, which draws on the same threads — with all of them
+held, the work's 20 s deadline ended it. Now the cancel (and, in `ImportTests`
+"cancelling the run mid-copy …", the cancel plus the release of the gate) comes
+from a `Thread.detachNewThread`, and the progress test records synchronously
+under a lock instead of spawning a `Task` per call and sleeping 50 ms. No test
+disabled, no `Sources/` change. Measured on a local 8-core Mac (Xcode 27.2):
+with a throw-away test holding 7 of 8 pool threads for 25 s the old code failed
+with the CI's signature (~25 s), the new code passes in ~20 ms. Not measured:
+the CI runner's actual pool width, and which tests held its threads.
+
+## CI — the app-side tests run on every PR; `make test` no longer fails on Linux · 29 November 2026
+
+`.github/workflows/ci.yml`, job `app-macos`: a step runs `xcodebuild test
+-only-testing:ShelfAppTests` (the command of `make test-app`) after the project
+is generated. First run on the PR, Xcode 16.4 on `macos-15`: "Executed 11 tests,
+with 0 failures" — all eleven `CoverImage` tests, HEIC/TIFF ones included, pass
+there as on the Mac (Xcode 27.2). `make test` now runs `make test-app` only on
+Darwin or where `xcodebuild` is found; elsewhere it prints `make test: SKIPPED
+the app-side tests …` after `swift test`. On a Mac it never skips. Not verified:
+the Linux branch of the recipe was run as its shell snippet with a faked `uname`
+and an empty `PATH`, not on a real Linux box. ADR 0023 has an addendum.
+
+## Fix — `make smoke` and the screenshot scripts check their own working tree's build · 29 November 2026
+
+`find_current_shelf_app` (`Scripts/current-shelf-app.sh`) chose among every
+`Shelf.app` under DerivedData that was stamped with `HEAD`. The stamp proves the
+commit, not the working tree: with two worktrees on one commit (measured
+11 November 2026: "2 built candidates are stamped with HEAD") `make smoke` could
+test the other tree's build, uncommitted changes included. A candidate now also
+has to come from this repository's own `Shelf.xcodeproj`: Xcode records the
+project a DerivedData root was made for as `WorkspacePath` in that root's
+`info.plist`, and the search compares it (physical paths) with the checkout it
+runs in. A same-commit build from another tree is listed on stderr as foreign
+and never chosen. The stamp check stays; `SMOKE_APP`/`SHOT_APP` still override.
+`Scripts/test-current-shelf-app.sh` (in `make lint`) tests it against a fixture
+DerivedData: two trees, same commit, the other one newer — each picks its own.
+Measured on the dev Mac: this tree and a second worktree (`pruefkette-beleg`,
+detached at the same `68bac03`, removed afterwards) each ran `make app`; the two
+DerivedData roots both carried the stamp `68bac03`, their `WorkspacePath`s named
+the two different checkouts, and `find_current_shelf_app` run from each tree
+returned that tree's own bundle. Not measured: the old rule's wrong pick on that
+pair (it takes the newer of two equal stamps by mtime).
+
+## Fix — a book a crash left without a cover gets it back when the library opens · 29 November 2026
+
+`CoverReplacement.replace` moves the old cover into a hidden
+`.shelf-cover-aside-*` folder, puts the new one in, then trashes the old one.
+A process dying between the two renames left the book without a cover, and
+`recoverAsides` only ran at the start of the *next replace* in that folder. It
+now also runs from the walk `LibraryModel.refreshCoversOnDisk` already made at
+every open and reload: `CoverReplacement.scan` replaces
+`CoverFile.booksWithACover` there, answers the same question, and for a folder
+with **no** cover also lists it once and renames stranded pictures back to
+their own names (never over an existing file, never `removeItem`, the Trash is
+not asked). Folders that have a cover are not listed. Not done on purpose: a
+folder with a cover *and* a leftover holder (Trash refused) is still only
+retried on the next replace. ADR 0020 has an addendum; `docs/BACKLOG.md`'s item
+is ticked. Eight tests in `CoverRecoveryTests`: crash state restored and found
+by the grid check, every picture of a holder going back, covered folder left alone, covered state re-offered to the
+Trash, unmovable picture stays and is reported, refusing Trash keeps
+everything, clean folders untouched, same answer as before when nothing is
+stranded.
+
+Measured (Mac of this session, release build, `shelf-tool import` of 4 996
+synthetic EPUBs into `~/Library/Caches/Shelf/synthetic-cover-recover-lib`,
+median of 15 alternating runs, warm file cache, run inside the test process):
+walk before / after — all books as generated (96 of 4 996 coverless):
+123 ms / 140 ms; with 10 % of books made coverless (586): 139 ms / 222 ms. So
+about 0.15–0.2 ms per coverless folder and nothing for a folder with a cover;
+the walk is off the main actor (`.utility`). Not measured: a cold file cache,
+the window's open time end to end, an HDD or a network volume, and a real
+process death between the two renames (only the resulting state is tested).
+
 ## Feature — publisher, language and date across a selection · 29 November 2026
 
 With several books selected, **Publisher, Language and Published** can be set

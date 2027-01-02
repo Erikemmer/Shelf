@@ -1,5 +1,21 @@
 # Handoff – where Shelf stands, and what is left
 
+## 1.3.0 is prepared, not released · 27 December 2026
+
+Version 1.3.0 (build 6) is in `project.yml`; the last published version is
+1.2.0. It adds saved devices, Wi-Fi sync with KOReader and a sidebar whose
+sections can be hidden. `CHANGELOG.md` has the details, ADR 0024 the reasons
+for how the wireless part behaves.
+
+Open before a release:
+
+1. **A real KOReader** has not been connected to this version.
+2. **USB sync cannot replace a changed book**: it is reported as failed.
+3. Pull requests 6, 7, 8 and 9 are open. All four touch `CHANGELOG.md`.
+
+Decided on 27 December: an EPUB is written on command only. The automatic
+writing that 1.3.0 had for two days is removed (ADR 0021, second addendum).
+
 ## Where Shelf stands, and what is open · 11 November 2026
 
 **Read this section and stop.** It was written against `main` at `b9ec59f`

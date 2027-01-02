@@ -49,6 +49,22 @@ public enum BookFileReader {
         }
     }
 
+    /// Returns `true` for Kindle KFX auxiliary sidecar files (such as
+    /// `metadata.kfx` or `CR!...kfx` position/PID maps) that are not standalone
+    /// readable books and should be skipped during folder imports.
+    public static func isAuxiliarySidecarFile(_ url: URL) -> Bool {
+        guard url.pathExtension.lowercased() == "kfx" else { return false }
+        let name = url.lastPathComponent
+        if name.lowercased() == "metadata.kfx" { return true }
+        guard name.hasPrefix("CR!"),
+            let handle = try? FileHandle(forReadingFrom: url)
+        else { return false }
+        defer { try? handle.close() }
+        let prefix = (try? handle.read(upToCount: 4096)) ?? Data()
+        return prefix.range(of: Data("kfxgen.positionMaps".utf8)) != nil
+            || prefix.range(of: Data("kfxgen.pidMapWithOffset".utf8)) != nil
+    }
+
     /// Reads a file of a format the core handles.
     ///
     /// Never throws and never refuses: a file that will not parse still becomes

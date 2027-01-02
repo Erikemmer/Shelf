@@ -183,6 +183,8 @@ public struct LibraryDescriptor: Codable, Equatable, Sendable {
     /// row and would silently drop a correction that lived only in the index
     /// (ADR 0001) — `library.json` is what a rebuild reapplies it from.
     public var authorSortOverrides: [String: String]
+    /// User-defined reader profiles with curated sync selections.
+    public var savedDevices: [SavedDevice]
 
     public init(
         schemaVersion: Int = currentSchemaVersion,
@@ -192,7 +194,8 @@ public struct LibraryDescriptor: Codable, Equatable, Sendable {
         shelves: [Shelf] = [],
         view: LibraryViewSettings = LibraryViewSettings(),
         customColumns: [CalibreCustomColumn] = [],
-        authorSortOverrides: [String: String] = [:]
+        authorSortOverrides: [String: String] = [:],
+        savedDevices: [SavedDevice] = []
     ) {
         self.schemaVersion = schemaVersion
         self.name = name
@@ -202,6 +205,7 @@ public struct LibraryDescriptor: Codable, Equatable, Sendable {
         self.view = view
         self.customColumns = customColumns
         self.authorSortOverrides = authorSortOverrides
+        self.savedDevices = savedDevices
     }
 
     /// Decoded by hand so that a field added later can be missing.
@@ -222,6 +226,8 @@ public struct LibraryDescriptor: Codable, Equatable, Sendable {
         customColumns = try values.decodeIfPresent([CalibreCustomColumn].self, forKey: .customColumns) ?? []
         authorSortOverrides =
             try values.decodeIfPresent([String: String].self, forKey: .authorSortOverrides) ?? [:]
+        savedDevices =
+            try values.decodeIfPresent([SavedDevice].self, forKey: .savedDevices) ?? []
     }
 
     public var shelfTree: ShelfTree { ShelfTree(shelves) }
@@ -281,10 +287,28 @@ public struct LibraryViewSettings: Codable, Equatable, Sendable {
     /// and a second interpretation of it here would be a second thing to keep
     /// in step with a framework that owns it.
     public var tableColumns: String?
+    /// Raw identifiers (`SidebarSection.rawValue`) of sidebar sections the user
+    /// chose to hide. Empty means every section is visible.
+    public var hiddenSidebarSections: [String]
 
-    public init(mode: Mode = .grid, order: BookOrder = .byTitle, tableColumns: String? = nil) {
+    public init(
+        mode: Mode = .grid,
+        order: BookOrder = .byTitle,
+        tableColumns: String? = nil,
+        hiddenSidebarSections: [String] = []
+    ) {
         self.mode = mode
         self.order = order
         self.tableColumns = tableColumns
+        self.hiddenSidebarSections = hiddenSidebarSections
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        mode = try values.decodeIfPresent(Mode.self, forKey: .mode) ?? .grid
+        order = try values.decodeIfPresent(BookOrder.self, forKey: .order) ?? .byTitle
+        tableColumns = try values.decodeIfPresent(String.self, forKey: .tableColumns)
+        hiddenSidebarSections =
+            try values.decodeIfPresent([String].self, forKey: .hiddenSidebarSections) ?? []
     }
 }

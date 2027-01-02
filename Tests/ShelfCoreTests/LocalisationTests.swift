@@ -152,6 +152,7 @@ struct LocalisationTests {
         all.append(MetadataChange.severalFields)
         all += SkippedImport.Reason.allCases.map(\.label)
         all += SkippedTransfer.Reason.allCases.map(\.label)
+        all += WirelessSendProblem.allCases.map(\.rawValue)
         all += KoboReadingState.ReadStatus.allCases.map(\.label)
         all += DeviceFile.Match.allCases.map(\.label)
         all += CalibreCustomColumn.Kind.allCases.map(\.label)
@@ -238,6 +239,7 @@ struct LocalisationTests {
         // than written inline at the `UserDefaults` call, which is why
         // `notDrawing`'s "forKey" does not catch it.
         "de.erikemmer.shelf.keepFoldersInStep",
+        "wirelessServerEnabled",
         "libarchive (version unknown)", "Shelf",
         // A sort sentinel and a line break, neither of which anybody reads.
         "\\u{10FFFF}", "\\n",

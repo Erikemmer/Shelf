@@ -54,8 +54,9 @@ public struct ConnectedDevice: Equatable, Sendable, Identifiable {
     /// may claim: a guessed device is one the person vouched for.
     public var wasChosenByHand: Bool
 
-    public var id: String { volume.url.path }
+    public var id: String { volume.url.scheme == "file" ? volume.url.path : volume.url.absoluteString }
     public var name: String { volume.name }
+    public var isWireless: Bool { volume.url.scheme == "koreader" }
 
     /// Where books live on it, absolute.
     public var booksFolder: URL {

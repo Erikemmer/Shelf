@@ -104,10 +104,10 @@ com.apple.security.files.bookmarks.app-scope          true
 com.apple.security.files.removable-volumes.read-write true
 com.apple.security.files.user-selected.read-write     true
 com.apple.security.network.client                     true
+com.apple.security.network.server                     true
 ```
 
-Five, and no more. There is **no** server entitlement: Shelf listens for nothing
-(CONCEPT §12).
+Six entitlements: `network.server` powers the optional local KOReader Calibre-Wireless listener (TCP 9090 + UDP LAN discovery, off until turned on in the Devices header, ADR 0024).
 
 Measured again on 21 September 2026, version 1.0.0, on Erik's Mac — the numbers
 that can change between releases, quoted so the next run can be checked
