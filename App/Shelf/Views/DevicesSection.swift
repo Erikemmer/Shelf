@@ -49,7 +49,7 @@ struct DevicesSection: View {
                         .padding(.vertical, 2)
                 }
                 if let address = model.devices.wirelessAddressHint {
-                    Text("KOReader WLAN: \(address)")
+                    Text(Loc.string("KOReader wireless: %@", address))
                         .font(.caption2)
                         .foregroundStyle(Slate.textSecondary)
                         .textSelection(.enabled)

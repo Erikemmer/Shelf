@@ -25,6 +25,15 @@ struct SelectionAndSearchTests {
         #expect(SelectionRule.rowStep(mode: .grid, gridColumns: 0) == 1)
     }
 
+    @Test("removing the selected book selects its neighbour, not the first book")
+    func afterRemoving() {
+        #expect(SelectionRule.afterRemoving(b, from: [a, b, c]) == c)
+        #expect(SelectionRule.afterRemoving(c, from: [a, b, c]) == b)
+        #expect(SelectionRule.afterRemoving(a, from: [a, b, c]) == b)
+        #expect(SelectionRule.afterRemoving(a, from: [a]) == nil)
+        #expect(SelectionRule.afterRemoving(c, from: [a, b]) == a)
+    }
+
     /// Everything the search answered, as the window would have shown it.
     @MainActor private final class Shown {
         var answers: [String] = []

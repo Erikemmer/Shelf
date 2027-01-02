@@ -3,6 +3,28 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — keyboard, VoiceOver, German texts and small things · 28 December 2026
+
+- **Banners are buttons.** They could only be clicked with the mouse. "Tidy the
+  folders now?" has a close button; it had no way to say no. The checkboxes in
+  Similar Spellings have a name for VoiceOver.
+- **German:** "Sie" everywhere, "Schlagwort" for a tag, "1 Gruppe" instead of
+  "1 Gruppen" and "Buch/Bücher", and the merge result no longer gives the total
+  as a number per group. The merge preview and the reasons why Organize left a
+  folder where it was were English only. English has its singulars too.
+- The help of "Add Books" names ⇧⌘I. ⌘I is the inspector.
+- **After moving a book to the Trash, its neighbour is selected**, not the first
+  book of the library.
+- **"Merge into…" opens as a merge**, with the name to merge into still to be
+  typed. It opened the same sheet as "Rename…".
+- Opening a library reads the entries once instead of twice when it is not sorted
+  by title, and the device sheet works out its plan once per drawing.
+
+`LocalisationTests` now checks the two forms of every counted sentence, the
+wording, and that nothing clickable is a bare tap gesture. **Not checked:**
+VoiceOver itself and the running app. The accessibility run (`ax-proof.sh`) does
+not visit more views than before; that needs the app on screen.
+
 ## Fix — Wi-Fi: a book that differs, and a file nobody mentioned · 28 December 2026
 
 - **A book on the reader is no longer taken for unchanged because Shelf does not

@@ -163,7 +163,7 @@ struct OrganizeSheet: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(report.failures, id: \.path) { failure in
-                            Text(verbatim: "\(failure.title): \(failure.message)")
+                            Text(verbatim: "\(failure.title): \(Loc.message(for: failure.reason))")
                                 .font(.caption2)
                                 .foregroundStyle(Slate.accent)
                         }

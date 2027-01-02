@@ -152,6 +152,22 @@ extension Loc {
         }
     }
 
+    /// Why a folder was not moved.
+    static func message(for reason: OrganizeReport.Failure.Reason) -> String {
+        switch reason {
+        case .destinationExists:
+            return string("something is already at that path")
+        case .contentsChanged:
+            return string("what arrived differs from what left — the folder has been put back")
+        case .cannotCreateFolder(let name):
+            return string("the folder “%@” could not be made", name)
+        case .parked:
+            return string("a folder from an interrupted run is parked here and could not be put back")
+        case .system(let said):
+            return said
+        }
+    }
+
     /// Why a change to the shelf tree was refused.
     static func message(for rejection: ShelfEdit.Rejection) -> String {
         switch rejection {

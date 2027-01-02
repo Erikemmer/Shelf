@@ -17,12 +17,36 @@ public struct OrganizeReport: Equatable, Sendable {
     public struct Failure: Equatable, Sendable {
         public var title: String
         public var path: String
-        public var message: String
+        public var reason: Reason
+        /// The English line of the report. The window says it in its own words.
+        public var message: String { reason.message }
 
-        public init(title: String, path: String, message: String) {
+        public init(title: String, path: String, reason: Reason) {
             self.title = title
             self.path = path
-            self.message = message
+            self.reason = reason
+        }
+
+        public enum Reason: Equatable, Sendable {
+            case destinationExists
+            case contentsChanged
+            case cannotCreateFolder(String)
+            /// A folder an interrupted run left between two names.
+            case parked
+            /// What the system said, in the system's own language.
+            case system(String)
+
+            public var message: String {
+                switch self {
+                case .destinationExists: return "something is already at that path"
+                case .contentsChanged:
+                    return "what arrived differs from what left — the folder has been put back"
+                case .cannotCreateFolder(let name): return "the folder “\(name)” could not be made"
+                case .parked:
+                    return "a folder from an interrupted run is parked here and could not be put back"
+                case .system(let said): return said
+                }
+            }
         }
     }
 

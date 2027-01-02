@@ -49,11 +49,11 @@ struct WelcomeView: View {
     /// does what `Shelf ▸ Check for Updates…` does – Sparkle's own dialog
     /// takes it from there, so nothing here downloads or installs anything.
     private func updateBanner(_ version: String) -> some View {
-        SlateBanner(Loc.string("Shelf %@ is available — click to update", version), tint: Slate.accent)
-            .onTapGesture { model.updater.checkForUpdates() }
-            .help(Loc.string("Shelf %@ is available — click to update", version))
-            .accessibilityLabel(Loc.string("Update available: Shelf %@", version))
-            .accessibilityAddTraits(.isButton)
+        BannerButton(
+            message: Loc.string("Shelf %@ is available — click to update", version), tint: Slate.accent,
+            help: Loc.string("Shelf %@ is available — click to update", version)
+        ) { model.updater.checkForUpdates() }
+        .accessibilityLabel(Loc.string("Update available: Shelf %@", version))
     }
 
     private var recentList: some View {

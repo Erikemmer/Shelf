@@ -15,4 +15,13 @@ public enum SelectionRule {
     public static func rowStep(mode: LibraryViewSettings.Mode, gridColumns: Int) -> Int {
         mode == .table ? 1 : max(1, gridColumns)
     }
+
+    /// Which book is selected when the selected one leaves the window: the one
+    /// that moves up into its place, or the last one when there is none behind
+    /// it.
+    public static func afterRemoving(_ gone: UUID, from visible: [UUID]) -> UUID? {
+        guard let place = visible.firstIndex(of: gone) else { return visible.first }
+        let left = visible.filter { $0 != gone }
+        return left.isEmpty ? nil : left[min(place, left.count - 1)]
+    }
 }

@@ -144,8 +144,12 @@ struct FillMissingFieldsSheet: View {
     }
 
     private func finished(booksFilled: Int, coversFilled: Int) -> some View {
-        Text(Loc.string("%1$lld books changed, %2$lld covers added", booksFilled, coversFilled))
-            .foregroundStyle(Slate.textPrimary)
+        Text(
+            Loc.string(
+                "%1$@ changed, %2$@ added", Loc.count("%lld books", booksFilled),
+                Loc.count("%lld covers", coversFilled))
+        )
+        .foregroundStyle(Slate.textPrimary)
     }
 
     @ViewBuilder

@@ -26,6 +26,8 @@ struct MergeNamesSheet: View {
     let kind: NameKind
     /// The spelling the context menu was opened on. It starts ticked.
     let startingFrom: String
+    /// Opened by "Merge into…" rather than "Rename…".
+    let isMerge: Bool
 
     @State private var chosen: Set<String> = []
     @State private var target = ""
@@ -53,15 +55,16 @@ struct MergeNamesSheet: View {
         .background(Slate.windowBackground)
         .onAppear {
             chosen = [startingFrom]
-            // A rename opens with the name itself, because it is a correction;
-            // a merge opens with the spelling that was clicked, because it is
-            // usually the one being kept.
-            target = startingFrom
+            // A rename opens with the name itself, because it is a correction.
+            // A merge opens with nothing typed: the clicked spelling is the one
+            // to be merged *into* another, and which one that is, is the
+            // question.
+            target = isMerge ? "" : startingFrom
         }
     }
 
     private var title: String {
-        chosen.count > 1
+        isMerge || chosen.count > 1
             ? Loc.string("Merge %@", Loc.core(kind.pluralLabel))
             : Loc.string("Rename %@", Loc.core(kind.label))
     }
@@ -185,7 +188,7 @@ struct MergeNamesSheet: View {
             Spacer()
             Button(Loc.string("Cancel")) { dismiss() }
                 .keyboardShortcut(.cancelAction)
-            Button(chosen.count > 1 ? Loc.string("Merge") : Loc.string("Rename")) {
+            Button(isMerge || chosen.count > 1 ? Loc.string("Merge") : Loc.string("Rename")) {
                 isWorking = true
                 Task {
                     await model.applyMerge(merge, undoManager: undoManager)

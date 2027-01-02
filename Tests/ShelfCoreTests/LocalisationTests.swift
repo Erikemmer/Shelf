@@ -122,6 +122,95 @@ struct LocalisationTests {
         #expect(missing.isEmpty, "asked for but not in the catalogue: \(missing.joined(separator: " | "))")
     }
 
+    /// "1 books" and "1 Buch/Bücher" are what a counted sentence without its two
+    /// forms looks like. Every key handed to `Loc.count` has both, in both
+    /// languages.
+    @Test("every counted sentence has a singular and a plural, in both languages")
+    func countedSentencesHaveBothForms() throws {
+        let strings = try Self.strings()
+        var missing: Set<String> = []
+        for file in try Self.swiftSources() {
+            for key in Self.locKeys(in: try String(contentsOf: file, encoding: .utf8), of: ["Loc.count("]) {
+                for language in ["de", "en"] where !Self.hasBothForms(strings[key], in: language) {
+                    missing.insert("\(language): \(key)")
+                }
+            }
+        }
+        #expect(missing.isEmpty, "\(missing.sorted().joined(separator: " | "))")
+    }
+
+    private static func hasBothForms(_ entry: Any?, in language: String) -> Bool {
+        let localizations = (entry as? [String: Any])?["localizations"] as? [String: Any]
+        let variations = (localizations?[language] as? [String: Any])?["variations"] as? [String: Any]
+        let plural = variations?["plural"] as? [String: Any]
+        return plural?["one"] != nil && plural?["other"] != nil
+    }
+
+    /// A key that is only known when the app runs is a sentence no test can look
+    /// up: the merge preview handed over a finished English line with its
+    /// numbers in it, and stayed English.
+    @Test("the window asks for its sentences by their literal key")
+    func keysAreLiterals() throws {
+        var found: [String] = []
+        for file in try Self.swiftSources() where file.lastPathComponent != "Strings.swift" {
+            let source = try String(contentsOf: file, encoding: .utf8)
+            for call in source.matches(of: #/Loc\.(?:string|count)\(\s*[^"\s][^\n]*/#) {
+                found.append("\(file.lastPathComponent): \(call.output)")
+            }
+        }
+        #expect(found.isEmpty, "\(found)")
+    }
+
+    @Test("the German window says Sie, and Schlagwort for a tag")
+    func germanWording() throws {
+        let wrong = #/(?i)\b(?:du|dir|dich|dein\w*|euer|eure\w*)\b/#
+        let tag = #/\bTags?\b/#
+        var found: [String] = []
+        for (key, entry) in try Self.strings() {
+            for value in Self.values(of: entry, in: "de") {
+                // "Tag" is also a day.
+                let saysTag = value.contains(tag) && key.contains(#/(?i)\btags?\b/#)
+                if value.contains(wrong) || saysTag { found.append(value) }
+            }
+        }
+        #expect(found.isEmpty, "\(found.sorted())")
+    }
+
+    private static func values(of entry: Any, in language: String) -> [String] {
+        func walk(_ node: Any) -> [String] {
+            guard let node = node as? [String: Any] else { return [] }
+            if let value = node["value"] as? String { return [value] }
+            return node.values.flatMap(walk)
+        }
+        let localizations = (entry as? [String: Any])?["localizations"] as? [String: Any]
+        return walk(localizations?[language] ?? [:])
+    }
+
+    @Test("the help of the Add Books button names the key that adds books")
+    func addBooksHelp() throws {
+        let shortcut = try #require(ShortcutReference.all.first { $0.label == "Add Books…" })
+        let content = try #require(
+            try Self.swiftSources().first { $0.lastPathComponent == "ContentView.swift" })
+        let source = try String(contentsOf: content, encoding: .utf8)
+        #expect(source.contains("Add books or a folder of books (\(shortcut.keys))"))
+    }
+
+    /// A tap gesture is out of reach of the keyboard and is no button to
+    /// VoiceOver, and a checkbox called "" is announced as nothing at all.
+    @Test("what can be clicked is a button, and every checkbox has a name")
+    func controlsAreReachable() throws {
+        var found: [String] = []
+        for file in try Self.swiftSources() {
+            let name = file.lastPathComponent
+            let source = try String(contentsOf: file, encoding: .utf8)
+            // The cover in the grid is the exception: it needs the modifier
+            // keys, says that it is a button, and the arrow keys reach it.
+            if name != "CoverGridView.swift", source.contains(".onTapGesture") { found.append("\(name): tap") }
+            if source.contains(#/Toggle\(\s*""/#) { found.append("\(name): unnamed checkbox") }
+        }
+        #expect(found.isEmpty, "\(found.sorted())")
+    }
+
     /// Every sentence `ShelfCore` can answer with, walked out of the core's own
     /// enumerations.
     ///
@@ -340,10 +429,12 @@ struct LocalisationTests {
 
     /// `Loc.string("…")` / `Loc.count("…")`, including a key written across
     /// several lines with `+`.
-    static func locKeys(in source: String) -> [String] {
+    static func locKeys(
+        in source: String, of calls: [String] = ["Loc.string(", "Loc.count(", "Loc.contextual("]
+    ) -> [String] {
         var keys: [String] = []
         var rest = Substring(source)
-        while let call = Self.nextCall(in: rest) {
+        while let call = Self.nextCall(of: calls, in: rest) {
             rest = rest[call.upperBound...]
             // Skip the whitespace and newlines a formatted call site may have
             // between the bracket and the literal.
@@ -369,8 +460,8 @@ struct LocalisationTests {
     /// The next `Loc.…("` in `text`. Three call shapes draw a key from a
     /// literal; `Loc.core` is not one of them, because what it is handed is a
     /// value rather than a literal.
-    private static func nextCall(in text: Substring) -> Range<Substring.Index>? {
-        ["Loc.string(", "Loc.count(", "Loc.contextual("]
+    private static func nextCall(of calls: [String], in text: Substring) -> Range<Substring.Index>? {
+        calls
             .compactMap { text.range(of: $0) }
             .min { $0.lowerBound < $1.lowerBound }
     }
