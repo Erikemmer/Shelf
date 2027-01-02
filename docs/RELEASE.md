@@ -156,10 +156,11 @@ what it did.
 
 | | Step | What it is for |
 |---|---|---|
+| 0 | What it will need | Notes in both languages, `gh`, a clean `shelf-releases`, a version not published yet, a build number above every published one |
 | 1 | `make test && make lint` | A release is not a way round the checks. `RELEASE_SKIP_CHECKS=1` exists and the script says so in its output when it is used |
-| 2 | The identity | Reads `Developer ID Application: …` out of the keychain – see below for what happens when there is none |
+| 2 | The identity | Reads `Developer ID Application: …` out of the keychain and asks for the notary profile. None: the run stops, see below |
 | 3 | Archive | `xcodebuild archive`, Release configuration. Hardened Runtime only when step 2 found a real identity (`docs/adr/0022-updates-separate-delivery-sparkle.md`) |
-| 4 | Verify | `codesign --verify --deep --strict`, then the code-directory flags must (or must not) contain `runtime`, matching step 2, then the entitlements are written out to be read |
+| 4 | Sign and verify | `Scripts/sign-release.sh` signs Sparkle's own programs, the framework and the app from the inside out and asks each for the same team, Hardened Runtime and a time stamp. Then `codesign --verify --deep --strict`, then the code-directory flags must (or must not) contain `runtime`, matching step 2, then the entitlements are written out to be read |
 | 5 | Zip | `ditto -c -k --keepParent` — not `zip`, which loses the bundle's symlinks, and notarisation refuses an archive that has |
 | 6 | Notarise | `notarytool submit --wait`, only with a real identity. Minutes, not seconds. The log is kept |
 | 7 | Staple and assess | Only after a real notarisation: `stapler staple` puts the ticket **inside** the bundle so a Mac with no network can still check it; then `spctl -a -vvv -t install`, which is what the other person's Mac runs; then the zip is made again, because the first one has no ticket in it |
@@ -168,11 +169,11 @@ Everything lands in `~/Library/Caches/Shelf/release/` — outside `~/Documents`,
 which is synced (CLAUDE.md). `Shelf-<version>.zip` (or `Shelf-<version>-unsigned.zip`,
 see below) is the download.
 
-**A missing Developer ID no longer stops a real release.** Until Erik enrols
-in the Apple Developer Program, step 2 signs ad hoc instead, steps 6 and 7
-are skipped and say so, and the download's filename ends in `-unsigned` —
-but the run continues all the way through publishing (below), exactly the
-way `v1.0.0` itself was handed out by hand once. `RELEASE_DRY_RUN=1` is the
+**A missing Developer ID stops a real release** (since 28 December 2026: there
+is a certificate now, so "missing" means a locked or wrong keychain).
+`RELEASE_ALLOW_UNSIGNED=1` publishes an ad-hoc build all the same: steps 6 and 7
+are skipped and say so, and the download's filename ends in `-unsigned`, the
+way `v1.0.0` was handed out. `RELEASE_DRY_RUN=1` is the
 one path that always stops before any of that and never publishes,
 regardless of what is or is not in the keychain — the local proof this
 repository can run on its own.
@@ -238,10 +239,15 @@ same commit that added `Scripts/changelog-notes.py`.
 
 ## When a step refuses
 
-**"no Developer ID Application certificate in the keychain"** — no longer a
-refusal for a real run (see above); it signs ad hoc and continues. The dry
-run is what to run to prove the path without publishing anything, whether
-or not a certificate exists.
+**"no Developer ID Application certificate in the keychain"** — unlock the
+keychain and run it again. The dry run proves the path without publishing
+anything, whether or not a certificate exists.
+
+**"build … is not above …"** — raise `CURRENT_PROJECT_VERSION` in
+`project.yml`. Sparkle compares that number and nothing else.
+
+**"… is on GitHub, but no Shelf is offered it yet"** — the release was made and
+the feed was not. The message names the finished feed file and where it goes.
 
 **"no notarytool keychain profile called shelf-notarytool"** — only reached
 with a real identity. The

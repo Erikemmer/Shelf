@@ -169,3 +169,17 @@ channel has the mechanism already proven and does not have to rebuild it.
   future need for it (a real second audience) does not start from zero.
 * − `appcast-beta.xml` is now a dead file that a future session could
   mistake for still-active without reading this Nachtrag first.
+
+## Nachtrag, 28 December 2026 — unsigned only when asked, and Sparkle's programs signed by us
+
+This ADR let a run without a Developer ID publish an ad-hoc build, because there
+was no certificate. There is one since October 2026, so a run that does not find
+it has a locked or wrong keychain, and publishing an unsigned update then would
+be a mistake nobody asked for. **Decision: it stops;
+`RELEASE_ALLOW_UNSIGNED=1` is the deliberate way round.**
+
+`xcodebuild archive` re-signs Sparkle.framework but not the four programs in it.
+`release.sh` signs them itself, inside out, rather than switching to
+`-exportArchive`: that would need export options naming the team, and the
+result has to be read back program by program either way. Not yet proved against
+Apple's notary service.

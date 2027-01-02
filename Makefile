@@ -65,6 +65,7 @@ lint: ## Check formatting with swift-format, and that no script can start Shelf 
 	Scripts/check-array-guard.sh
 	Scripts/check-own-folder-guard.sh
 	Scripts/test-own-folder.sh
+	python3 Scripts/test_release_scripts.py
 
 format: ## Reformat sources in place
 	swift format --in-place --recursive Sources Tests App

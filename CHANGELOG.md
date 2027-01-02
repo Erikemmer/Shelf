@@ -3,6 +3,28 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — a release signs every program and checks each step · 28 December 2026
+
+For the next signed release; nothing was released.
+
+- Xcode's archive leaves the programs inside Sparkle.framework with an ad-hoc
+  signature. `Scripts/sign-release.sh` signs them from the inside out and then
+  asks every program for its team, Hardened Runtime and time stamp.
+- Everything a real run needs is checked before it builds: the notes in both
+  languages, `gh`, the notary profile, a clean `shelf-releases`, a version that
+  is not published, and **a build number above every published one**. The same
+  number used to replace the old entry in the feed without a word.
+- A missing certificate stops the run. An unsigned release needs
+  `RELEASE_ALLOW_UNSIGNED=1` ([ADR 0022](docs/adr/0022-updates-separate-delivery-sparkle.md)).
+- The feed is written after the GitHub release exists, and every copy, commit
+  and push is checked.
+- `make lint` runs `Scripts/test_release_scripts.py`, seven tests for the feed
+  and the notes; the one for a repeated build number was red before.
+
+Run: a dry run with a real archive, and the inside-out signing with an ad-hoc
+identity. **Not run:** signing with the Developer ID, notarisation, a Sparkle
+update from such a build.
+
 ## Fix — the scripts delete, write to and quit only what is their own · 28 December 2026
 
 - A script that deletes a folder asks one shared check first
