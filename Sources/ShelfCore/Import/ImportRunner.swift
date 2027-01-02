@@ -145,6 +145,12 @@ public struct ImportRunner: Sendable {
         // partial's temporary name is only ever written next to the file it
         // is standing in for (`copyAndVerify`'s own `partial` path).
         var touchedFolders: Set<String> = []
+        // Books whose first file could not be copied, for the next file of the
+        // same book.
+        var failedBooks: [UUID: ImportOperation.NewBook] = [:]
+        let leftovers = ImportLeftovers(library: options.library)
+        leftovers.clearAfterKilledRun()
+        leftovers.markRunning()
 
         let total = options.plan.totalBytes
         var done: Int64 = 0
@@ -163,11 +169,13 @@ public struct ImportRunner: Sendable {
             }
 
             do {
-                switch operation {
+                switch Self.standingIn(for: failedBooks, operation, knows: entries) {
                 case .newBook(let new):
+                    failedBooks[new.candidate.book.id] = new
                     touchedFolders.insert(new.folder)
                     let entry = try writeNewBook(new, in: options.library)
                     entries[entry.book.id] = entry
+                    failedBooks[new.candidate.book.id] = nil
                     unsaved.append(entry)
                     order.append(entry.book.id)
                     highestNumber = max(highestNumber, new.number)
@@ -246,7 +254,8 @@ public struct ImportRunner: Sendable {
 
         // Whatever happened – finished, cancelled or full of errors – nothing
         // half-written is left looking like a book.
-        removePartials(in: options.library.root, folders: touchedFolders)
+        leftovers.removePartials(in: touchedFolders)
+        leftovers.markFinished()
 
         if Task.isCancelled {
             let remaining = options.plan.fileCount - newBookCount - addedFormatCount - failures.count
@@ -482,28 +491,18 @@ public struct ImportRunner: Sendable {
         }
     }
 
-    /// Leftovers from a cancelled or failed run. They are never books, so
-    /// they go; the books they would have become are simply not in the
-    /// index.
-    ///
-    /// Only `folders` — the ones *this run* wrote into — are looked at, not
-    /// the whole library: `copyAndVerify`'s own `partial` path is always
-    /// next to the file it stands in for, so a folder this run never
-    /// touched cannot hold one of its partials. A recursive walk of the
-    /// whole library used to run here regardless, which cost about 0.7 s
-    /// against an ~8 000-folder library measured empty of anything to
-    /// remove — real time added to the wait Sprint 13, Teil A/B/C found a
-    /// quit can already spend up to about twenty seconds inside, for work
-    /// that could only ever find something in a folder already on this
-    /// list.
-    private func removePartials(in root: URL, folders: Set<String>) {
-        for folder in folders where !folder.isEmpty {
-            let url = root.appendingPathComponent(folder, isDirectory: true)
-            let names = (try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? []
-            for name in names where name.hasPrefix(Self.partialPrefix) && name.hasSuffix(".part") {
-                try? FileManager.default.removeItem(at: url.appendingPathComponent(name))
-            }
-        }
+    /// A second file of a book whose first one failed. There is no book yet for
+    /// it to be a format of, so it makes the book, in the folder and with the
+    /// number planned for it.
+    private static func standingIn(
+        for failed: [UUID: ImportOperation.NewBook], _ operation: ImportOperation, knows entries: [UUID: LibraryEntry]
+    ) -> ImportOperation {
+        guard case .addFormat(let add) = operation, entries[add.bookID] == nil, let planned = failed[add.bookID]
+        else { return operation }
+        var candidate = add.candidate
+        candidate.book.id = add.bookID
+        return .newBook(
+            .init(candidate: candidate, number: planned.number, folder: planned.folder, fileName: add.fileName))
     }
 
     private func estimate(done: Int64, total: Int64, since started: Date) -> TimeInterval? {

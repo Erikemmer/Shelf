@@ -690,6 +690,70 @@ struct ImportRunnerTests {
         #expect(outcome.report.newBooks == 1)
     }
 
+    /// The EPUB of a book fails, its PDF does not. The PDF is then the book:
+    /// with its own number, and not a format of something that does not exist.
+    @Test("when a book's first file fails, its second one makes the book")
+    func secondFormatStandsIn() async throws {
+        let folder = try TemporaryFolder()
+        let (library, _) = try Library.create(at: try folder.folder("Lib"))
+        let book = Book(title: "Emma", authors: ["Jane Austen"])
+        let gone = try makeSource(folder, name: "gone.epub", book: book)
+        let second = try makeSource(folder, name: "second.epub", book: book)
+        try FileManager.default.removeItem(at: gone.source)
+        let plan = ImportPlan(operations: [
+            .newBook(.init(candidate: gone, number: 7, folder: "Austen, Jane/Emma (7)", fileName: "Emma.epub")),
+            .addFormat(
+                .init(
+                    candidate: second, bookID: gone.book.id, folder: "Austen, Jane/Emma (7)",
+                    fileName: "Emma 2.epub")),
+        ])
+
+        let outcome = try await runner().run(
+            ImportRunner.Options(library: library, plan: plan, sourceDescription: "x"))
+
+        #expect(outcome.report.failures.count == 1)
+        #expect(outcome.report.newBooks == 1)
+        #expect(outcome.entries.map(\.number) == [7])
+        #expect(outcome.entries.map(\.id) == [gone.book.id])
+        #expect(outcome.entries.first?.formats.map(\.fileName) == ["Emma 2.epub"])
+    }
+
+    @Test("a book that failed leaves no empty folder behind")
+    func noEmptyFolder() async throws {
+        let folder = try TemporaryFolder()
+        let (library, _) = try Library.create(at: try folder.folder("Lib"))
+        let gone = try makeSource(folder, name: "gone.epub", book: Book(title: "Emma", authors: ["Jane Austen"]))
+        try FileManager.default.removeItem(at: gone.source)
+
+        let plan = ImportPlanner.plan(candidates: [gone], startingNumber: 1)
+        _ = try await runner().run(ImportRunner.Options(library: library, plan: plan, sourceDescription: "x"))
+
+        #expect(!FileManager.default.fileExists(atPath: folder.url.appendingPathComponent("Lib/Austen, Jane").path))
+    }
+
+    /// Shelf was killed in the middle of a copy. The half file has a name of
+    /// Shelf's own, and the next import takes it away wherever it lies.
+    @Test("what a killed import left half-written is gone after the next one")
+    func leftoversOfAKilledRun() async throws {
+        let folder = try TemporaryFolder()
+        let (library, _) = try Library.create(at: try folder.folder("Lib"))
+        let killed = try makeSource(folder, name: "a.epub", book: Book(title: "A", authors: ["B"]))
+        let half = "Lib/Austen, Jane/Emma (3)/\(ImportRunner.partialPrefix)0123abcd.part"
+        let beside = "Lib/Brontë, Anne/Agnes Grey (4)/\(ImportRunner.partialPrefix)4567cdef.part"
+        try folder.write(half, data: Data("half".utf8))
+        try folder.write(beside, data: Data("half".utf8))
+        try folder.write("Lib/Brontë, Anne/Agnes Grey (4)/Agnes Grey.epub", data: Data("whole".utf8))
+        try folder.write("Lib/.shelf/import-running", data: Data())
+
+        let plan = ImportPlanner.plan(candidates: [killed], startingNumber: 5)
+        _ = try await runner().run(ImportRunner.Options(library: library, plan: plan, sourceDescription: "x"))
+
+        let manager = FileManager.default
+        #expect(!manager.fileExists(atPath: folder.url.appendingPathComponent("Lib/Austen, Jane").path))
+        #expect(folder.names(in: "Lib/Brontë, Anne/Agnes Grey (4)") == ["Agnes Grey.epub"])
+        #expect(!manager.fileExists(atPath: folder.url.appendingPathComponent("Lib/.shelf/import-running").path))
+    }
+
     /// The counter must move forward even when every book failed, or the next
     /// import would aim at folder 1.
     @Test("the book counter never goes backwards, even after a failed run")

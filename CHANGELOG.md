@@ -3,6 +3,16 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — what is left when an import goes wrong · 28 December 2026
+
+- **When a book's first file fails, its second one makes the book.** It used to
+  become a format of a book with the number 0 that was not there.
+- **No empty folder stays behind** for a book that could not be copied.
+- **After a crash in the middle of an import**, the next one takes away the half
+  copies. Only files under Shelf's own temporary name, and only then.
+
+Checked with core tests. Not checked: a real crash.
+
 ## Fix — small things in the library and the search · 28 December 2026
 
 - **"Müller" is one author**, whichever way the ü is stored. Existing double rows
