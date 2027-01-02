@@ -21,8 +21,9 @@ struct OrphanSheet: View {
     @Environment(LibraryModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
-    /// Which folders the user has left ticked. Everything found starts ticked;
-    /// a folder is only ever acted on because it is in here.
+    /// Which folders are ticked. One with a book in it starts unticked
+    /// (`OrphanedFolder.startsTicked`); a folder is only ever acted on because
+    /// it is in here.
     @State private var chosen: Set<String> = []
     @State private var isConfirming = false
 
@@ -47,14 +48,14 @@ struct OrphanSheet: View {
         .padding(20)
         .frame(width: 560)
         .background(Slate.windowBackground)
-        // Everything found starts ticked, but only what is still there: a
-        // second scan after a move must not leave a tick on a folder that has
-        // gone.
-        .onChange(of: model.orphanedFolders.map(\.path)) { _, paths in
-            chosen = chosen.intersection(paths).union(paths)
-            if paths.isEmpty { isConfirming = false }
+        // Only what is still there, and what the person has unticked stays so:
+        // the list gets shorter with every move.
+        .onChange(of: model.orphanedFolders) { before, now in
+            let new = Set(now.filter(\.startsTicked).map(\.path)).subtracting(before.map(\.path))
+            chosen = chosen.intersection(now.map(\.path)).union(new)
+            if now.isEmpty { isConfirming = false }
         }
-        .onAppear { chosen = Set(model.orphanedFolders.map(\.path)) }
+        .onAppear { chosen = Set(model.orphanedFolders.filter(\.startsTicked).map(\.path)) }
     }
 
     // MARK: States
@@ -99,6 +100,16 @@ struct OrphanSheet: View {
             .font(.caption)
             .foregroundStyle(Slate.textSecondary)
 
+            if model.orphanedFolders.contains(where: \.holdsABook) {
+                Text(
+                    Loc.string(
+                        "Folders with a book in them are not ticked. Library ▸ Rebuild Index from "
+                            + "Folders takes such a book back, unless it is a copy.")
+                )
+                .font(.caption)
+                .foregroundStyle(Slate.textSecondary)
+            }
+
             ScrollView {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(model.orphanedFolders) { folder in
@@ -139,6 +150,13 @@ struct OrphanSheet: View {
                 )
                 .font(.caption2)
                 .foregroundStyle(Slate.textSecondary)
+                if let original = folder.copyOf {
+                    Text(Loc.string("A copy of the book in “%@”", original))
+                        .font(.caption2)
+                        .foregroundStyle(Slate.textSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
             }
         }
         .toggleStyle(.checkbox)
@@ -205,6 +223,9 @@ struct OrphanSheet: View {
                     dismiss()
                 }
                 if !model.orphanedFolders.isEmpty {
+                    SlateSecondaryButton(Loc.string("Select All")) {
+                        chosen = Set(model.orphanedFolders.map(\.path))
+                    }
                     SlatePrimaryButton(Loc.string("Move to Trash…")) { isConfirming = true }
                         .disabled(chosenFolders.isEmpty || model.isScanningForOrphans)
                 }

@@ -110,11 +110,11 @@ struct ShelfApp: App {
             Divider()
             Button(Loc.string("Add Books…")) { model.presentAddBooksPanel() }
                 .shortcut(.addBooks)
-                .disabled(model.library == nil || model.isLoading)
+                .disabled(model.library == nil || model.isChangingBooks)
             // The reason most people will open Shelf at all (CONCEPT §7).
             Button(Loc.string("Import from Calibre…")) { model.presentCalibrePanel() }
                 .shortcut(.importFromCalibre)
-                .disabled(model.isLoading)
+                .disabled(model.isChangingBooks)
             Divider()
             // The way out. A library that cannot leave is a library nobody
             // should put ten years into (Leitlinie, principle 3).
@@ -208,25 +208,25 @@ struct ShelfApp: App {
             Button(Loc.string("Rebuild Index from Folders")) {
                 Task { await model.rebuildIndex() }
             }
-            .disabled(model.library == nil || model.isLoading || model.isChangingBooks)
+            .disabled(model.library == nil || model.isChangingBooks)
             // What an interrupted import leaves behind. It only looks; the
             // sheet names every file before anything can move, and what moves
             // moves to the Trash.
             Button(Loc.string("Find Orphaned Folders…")) {
                 Task { await model.findOrphanedFolders() }
             }
-            .disabled(model.library == nil || model.isLoading)
+            .disabled(model.library == nil || model.isChangingBooks)
             // The one command that moves a book's folder. It shows the whole
             // list first and moves nothing until a button is pressed
             // (ADR 0018).
             Button(Loc.string("Organize Library…")) { model.beginOrganize() }
-                .disabled(model.library == nil || model.isLoading)
+                .disabled(model.library == nil || model.isChangingBooks)
             // Every book already grouped by B3's own safe rule (Sprint 18),
             // across the whole library, not only what is currently visible.
             // The preview is the plan (ADR 0018): nothing merges until the
             // sheet's own button is pressed.
             Button(Loc.string("Merge All Safe Groups…")) { model.beginMergeAllSafeGroups() }
-                .disabled(model.library == nil || model.isLoading)
+                .disabled(model.library == nil || model.isChangingBooks)
             // Proposes only; nothing merges until the sheet's own checked
             // groups are confirmed (ADR 0018, addendum — docs/adr/0018-…).
             Button(Loc.string("Similar Spellings…")) { model.beginSimilarSpellings() }

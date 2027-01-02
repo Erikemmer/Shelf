@@ -2399,6 +2399,23 @@
         }
       }
     },
+    "A copy of the book in “%@”": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Kopie des Buchs in „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A copy of the book in “%@”"
+          }
+        }
+      }
+    },
     "A language code: en, de, fr": {
       "extractionState": "manual",
       "localizations": {
@@ -5160,6 +5177,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Folders that would move"
+          }
+        }
+      }
+    },
+    "Folders with a book in them are not ticked. Library ▸ Rebuild Index from Folders takes such a book back, unless it is a copy.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordner mit einem Buch darin sind nicht angehakt. Bibliothek ▸ Index aus den Ordnern neu aufbauen nimmt ein solches Buch wieder auf, außer es ist eine Kopie."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folders with a book in them are not ticked. Library ▸ Rebuild Index from Folders takes such a book back, unless it is a copy."
           }
         }
       }
@@ -12964,6 +12998,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "“%@” is being written to. Stop the transfer first."
+          }
+        }
+      }
+    },
+    "“%@” is busy with something else. Finish or close that first, and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ ist noch mit etwas anderem beschäftigt. Bitte das zuerst beenden oder schließen und es dann noch einmal versuchen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is busy with something else. Finish or close that first, and try again."
           }
         }
       }

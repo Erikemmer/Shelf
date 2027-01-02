@@ -513,6 +513,11 @@ final class LibraryModel {
     /// would go on in whatever library is open when it is done.
     var isWritingBooks: Bool {
         if isRebuilding || isImportRunning { return true }
+        // Pressed, and still loading covers: leaving now would drop them
+        // without a word.
+        if fillMissingFields?.isApplying == true || onlineMetadata?.isFetchingCover == true { return true }
+        // A run whose sheet is gone. An export only reads what it leaves.
+        if bookRun.isRunning, exportPhase == nil { return true }
         switch organizePhase {
         case .planning, .running: return true
         case .ready, .done, nil: break
@@ -534,6 +539,36 @@ final class LibraryModel {
         errorMessage = Loc.string(
             "Shelf is still working on the books of “%@”. Wait until it is done, or stop it, and "
                 + "try again.", library.name)
+        return false
+    }
+
+    /// What is open or going in this library (`LibraryOccupancy`).
+    private var occupancy: LibraryOccupancy {
+        var open: Set<LibraryWork> = []
+        if isRebuilding { open.insert(.rebuild) }
+        if isImportSheetPresented || isImportRunning || importModel?.phase.isBusy == true {
+            open.insert(.importing)
+        }
+        if organizePhase != nil { open.insert(.organize) }
+        if mergePhase != nil { open.insert(.merge) }
+        if epubWritePhase != nil { open.insert(.bookFileWrite) }
+        if isOrphanSheetPresented { open.insert(.orphans) }
+        return LibraryOccupancy(
+            open: open, isRunning: isLoading || isRebuilding || isImportRunning || bookRun.isRunning)
+    }
+
+    /// For the menu items of the commands that move books or write the index.
+    var isChangingBooks: Bool { !occupancy.mayOpen }
+
+    /// Asked by every one of those commands before it opens anything.
+    private func mayOpen() -> Bool { occupancy.mayOpen || refuseAsBusy() }
+
+    /// Asked again by the button that carries a plan out.
+    private func mayRun(_ work: LibraryWork) -> Bool { occupancy.mayRun(work) || refuseAsBusy() }
+
+    private func refuseAsBusy() -> Bool {
+        errorMessage = Loc.string(
+            "“%@” is busy with something else. Finish or close that first, and try again.", library?.name ?? "")
         return false
     }
 
@@ -1122,7 +1157,7 @@ final class LibraryModel {
     // MARK: Adding books
 
     func presentAddBooksPanel() {
-        guard let importModel else { return }
+        guard let importModel, mayOpen() else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = true
@@ -1150,7 +1185,7 @@ final class LibraryModel {
     /// planner's judgement and not this method's, which is the point of not
     /// having a second path for it.
     func presentAddFormatPanel() {
-        guard let importModel, let entry = selectedEntry else { return }
+        guard let importModel, let entry = selectedEntry, mayOpen() else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
@@ -1208,7 +1243,7 @@ final class LibraryModel {
         do {
             let result = try FormatDisposal.remove(format, from: entry, library: library)
             registerFormatRemovalUndo(result, undoManager: undoManager)
-            Task { await self.applyFormatRemoval(result, to: entry) }
+            startFormatRemoval(result, from: entry)
         } catch let refusal as FormatDisposal.Refusal {
             formatDisposalMessage = (Loc.core(refusal.message), refusal.detail)
         } catch {
@@ -1231,18 +1266,44 @@ final class LibraryModel {
     /// `FormatDisposal.remove` moved it synchronously — so registering the
     /// undo before this runs can never race a write that has not happened
     /// yet.
-    private func applyFormatRemoval(_ result: FormatDisposal.Result, to entry: LibraryEntry) async {
+    private func startFormatRemoval(_ result: FormatDisposal.Result, from entry: LibraryEntry) {
+        startIndexing(
+            doing: Loc.string("update the index after moving “%@” to the Trash", result.format.fileName)
+        ) { model in
+            if let now = model.entries.first(where: { $0.id == entry.id }) {
+                model.replace(now.removing(result.format))
+            }
+        } index: { model, index in
+            try await index.save(model.latest(entry, in: index).removing(result.format))
+        }
+    }
+
+    /// Brings the index level with a file or a folder that has just been moved.
+    ///
+    /// In the line of the pending writes, because a rebuild may be reading the
+    /// folders at this moment. What it found before the move replaces the whole
+    /// index, and a book brought back with ⌘Z would be gone again.
+    ///
+    /// The window does not wait: the next step looks a book up in `entries`, and
+    /// "is this its last file?" must not be answered from before this one. It is
+    /// told a second time afterwards, because a rebuild reads `entries` anew.
+    private func startIndexing(
+        doing what: String, inWindow show: @escaping @MainActor (LibraryModel) -> Void,
+        index write: @escaping @MainActor (LibraryModel, LibraryIndex) async throws -> Void
+    ) {
         guard let index else { return }
-        var updated = entry
-        updated.formats.removeAll { $0.id == result.format.id }
-        do {
-            try await index.save(updated)
-            guard self.index === index else { return }
-            replace(updated)
-            totals = try await index.totals(coversOnDisk: coversOnDisk)
-            refilter()
-        } catch {
-            show(error, doing: Loc.string("update the index after moving “%@” to the Trash", result.format.fileName))
+        show(self)
+        refilter()
+        pendingWrites.enqueue {
+            do {
+                try await write(self, index)
+                guard self.index === index else { return }
+                show(self)
+                self.totals = try await index.totals(coversOnDisk: self.coversOnDisk)
+                self.refilter()
+            } catch {
+                self.show(error, doing: what)
+            }
         }
     }
 
@@ -1273,7 +1334,7 @@ final class LibraryModel {
         registerUndo(Loc.string("Move to Trash"), on: undoManager) { model in
             model.performFormatRemoval(result, undoManager: undoManager)
         }
-        Task { await self.applyFormatRestoration(result) }
+        startFormatRestoration(result, to: entry)
     }
 
     /// The redo half of `performFormatRestoration`: removes the file again,
@@ -1285,7 +1346,7 @@ final class LibraryModel {
         do {
             let redone = try FormatDisposal.remove(result.format, from: entry, library: library)
             registerFormatRemovalUndo(redone, undoManager: undoManager)
-            Task { await self.applyFormatRemoval(redone, to: entry) }
+            startFormatRemoval(redone, from: entry)
         } catch let refusal as FormatDisposal.Refusal {
             formatDisposalMessage = (Loc.core(refusal.message), refusal.detail)
         } catch {
@@ -1293,18 +1354,15 @@ final class LibraryModel {
         }
     }
 
-    private func applyFormatRestoration(_ result: FormatDisposal.Result) async {
-        guard let index, let entry = entries.first(where: { $0.id == result.format.bookID }) else { return }
-        var updated = entry
-        updated.formats.append(result.format)
-        do {
-            try await index.save(updated)
-            guard self.index === index else { return }
-            replace(updated)
-            totals = try await index.totals(coversOnDisk: coversOnDisk)
-            refilter()
-        } catch {
-            show(error, doing: Loc.string("update the index after bringing back “%@”", result.format.fileName))
+    private func startFormatRestoration(_ result: FormatDisposal.Result, to entry: LibraryEntry) {
+        startIndexing(
+            doing: Loc.string("update the index after bringing back “%@”", result.format.fileName)
+        ) { model in
+            if let now = model.entries.first(where: { $0.id == entry.id }) {
+                model.replace(now.adding(result.format))
+            }
+        } index: { model, index in
+            try await index.save(model.latest(entry, in: index).adding(result.format))
         }
     }
 
@@ -1330,7 +1388,7 @@ final class LibraryModel {
             // Without a folder nothing went to the Trash, and nothing can come
             // back out of it.
             if result.trashedAt != nil { registerBookRemovalUndo(result, undoManager: undoManager) }
-            Task { await self.applyBookRemoval(result) }
+            startBookRemoval(result)
         } catch let refusal as BookDisposal.Refusal {
             errorMessage = [Loc.core(refusal.message), refusal.detail].compactMap { $0 }.joined(separator: " ")
         } catch {
@@ -1349,16 +1407,13 @@ final class LibraryModel {
     /// `BookDisposal.remove` moved it synchronously — so registering the
     /// undo before this runs can never race a write that has not happened
     /// yet.
-    private func applyBookRemoval(_ result: BookDisposal.Result) async {
-        guard let index else { return }
-        do {
+    private func startBookRemoval(_ result: BookDisposal.Result) {
+        startIndexing(
+            doing: Loc.string("update the index after moving “%@” to the Trash", result.entry.book.title)
+        ) { model in
+            model.removeEntry(id: result.entry.id)
+        } index: { _, index in
             try await index.delete(id: result.entry.id)
-            guard self.index === index else { return }
-            removeEntry(id: result.entry.id)
-            totals = try await index.totals(coversOnDisk: coversOnDisk)
-            refilter()
-        } catch {
-            show(error, doing: Loc.string("update the index after moving “%@” to the Trash", result.entry.book.title))
         }
     }
 
@@ -1380,7 +1435,7 @@ final class LibraryModel {
         registerUndo(Loc.string("Move Book to Trash"), on: undoManager) { model in
             model.performBookRemoval(result, undoManager: undoManager)
         }
-        Task { await self.applyBookRestoration(result) }
+        startBookRestoration(result)
     }
 
     /// The redo half of `performBookRestoration`: removes the book again,
@@ -1391,7 +1446,7 @@ final class LibraryModel {
         do {
             let redone = try BookDisposal.remove(entry, library: library)
             registerBookRemovalUndo(redone, undoManager: undoManager)
-            Task { await self.applyBookRemoval(redone) }
+            startBookRemoval(redone)
         } catch let refusal as BookDisposal.Refusal {
             errorMessage = [Loc.core(refusal.message), refusal.detail].compactMap { $0 }.joined(separator: " ")
         } catch {
@@ -1399,18 +1454,15 @@ final class LibraryModel {
         }
     }
 
-    private func applyBookRestoration(_ result: BookDisposal.Result) async {
-        guard let index else { return }
-        do {
-            try await index.save(result.entry)
-            guard self.index === index else { return }
-            entries.append(result.entry)
-            totals = try await index.totals(coversOnDisk: coversOnDisk)
-            refilter()
-        } catch {
-            show(
-                error,
-                doing: Loc.string("update the index after bringing back “%@”", result.entry.book.title))
+    private func startBookRestoration(_ result: BookDisposal.Result) {
+        startIndexing(
+            doing: Loc.string("update the index after bringing back “%@”", result.entry.book.title)
+        ) { model in
+            // A rebuild may have found the folder first.
+            guard !model.entries.contains(where: { $0.id == result.entry.id }) else { return }
+            model.entries.append(result.entry)
+        } index: { model, index in
+            try await index.save(model.latest(result.entry, in: index))
         }
     }
 
@@ -1453,7 +1505,7 @@ final class LibraryModel {
     /// uses; nothing here yet lets a person choose a different one on
     /// purpose (`docs/BACKLOG.md`).
     func beginMerge(_ selected: [LibraryEntry]) {
-        guard selected.count > 1 else { return }
+        guard selected.count > 1, mayOpen() else { return }
         mergePhase = .planning
         Task { await planMerge(groups: [MergeGroup(bookIDs: selected.map(\.id))]) }
     }
@@ -1462,6 +1514,7 @@ final class LibraryModel {
     /// *whole* library — "Merge All Safe Groups…", offered from the
     /// Duplicates collection.
     func beginMergeAllSafeGroups() {
+        guard mayOpen() else { return }
         mergePhase = .planning
         Task {
             guard let index else {
@@ -1502,7 +1555,7 @@ final class LibraryModel {
     /// survivors' metadata through `BookMergeMetadata`, group by group, so
     /// that a run cut off halfway leaves whole groups behind it.
     func runMerge(_ plan: BookMergePlan) {
-        guard let library, let index, !bookRun.isRunning else { return }
+        guard let library, let index, mayRun(.merge) else { return }
         mergePhase = .running(BookMergeRunner.Progress(done: 0, total: plan.groups.count, currentTitle: ""))
         let manifest = BookMergeManifest.read(in: library)
         let entriesByID = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
@@ -1536,7 +1589,7 @@ final class LibraryModel {
     /// entry, every moved or discarded file, and out of the survivor's
     /// metadata what the merge brought. A group that fails stays undoable.
     func undoMerge() {
-        guard let library, let index, !bookRun.isRunning else { return }
+        guard let library, let index, mayRun(.merge) else { return }
         mergePhase = .running(BookMergeRunner.Progress(done: 0, total: 0, currentTitle: ""))
         let manifest = BookMergeManifest.read(in: library)
         let folders = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0.folder) })
@@ -1615,7 +1668,7 @@ final class LibraryModel {
     /// library. **Only ever read** — and the database only through a copy
     /// (ADR 0009). Nothing is written anywhere until Import is pressed.
     func presentCalibrePanel() {
-        guard let importModel else { return }
+        guard let importModel, mayOpen() else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
@@ -1636,7 +1689,7 @@ final class LibraryModel {
             if let first = urls.first, first.hasDirectoryPath { open(first) }
             return
         }
-        guard !urls.isEmpty, !isRebuilding else { return }
+        guard !urls.isEmpty, mayOpen() else { return }
         isImportSheetPresented = true
         Task { await importModel.examine(urls) }
     }
@@ -1700,7 +1753,7 @@ final class LibraryModel {
 
     /// Starts the sheet's confirmed plan in its own tracked `Task`.
     func beginImportRun() {
-        guard importRunTask == nil else { return }
+        guard importRunTask == nil, mayRun(.importing) else { return }
         importRunTask = Task { [weak self] in
             await self?.runImport()
             self?.importRunTask = nil
@@ -1908,9 +1961,12 @@ final class LibraryModel {
     /// only ever write into an empty folder, which meant a cover fetched once
     /// could never be corrected.
     func fetchCoverFromTheNet(undoManager: UndoManager?) async {
-        guard let online = onlineMetadata, let entry = online.currentBook,
+        guard let library, let online = onlineMetadata, let entry = online.currentBook,
             let data = await online.fetchCoverData()
         else { return }
+        // The folder is relative to a library, and the next one can have the
+        // same: a copy of this one, for instance.
+        guard self.library == library else { return }
         switch CoverImage.prepare(data) {
         case .success(let prepared):
             let current = entries.first { $0.id == entry.id } ?? entry
@@ -1992,6 +2048,8 @@ final class LibraryModel {
         let read = await Task.detached(priority: .userInitiated) {
             FileReader.read(url: url, format: bookFormat)
         }.value
+        // A large file takes a while, and another library may be open by now.
+        guard self.library == library else { return }
         guard let cover = read.cover, !cover.isEmpty else {
             coverRefusal = .notAnImage
             return
@@ -2731,8 +2789,11 @@ final class LibraryModel {
         }
         self.descriptor = descriptor
         pendingWrites.enqueue {
+            // As they are when this has its turn: a rebuild before it may have
+            // added a shelf that only the books remembered.
+            let now = self.index === index ? self.descriptor?.shelves : nil
             do {
-                try await index.saveShelves(tree.shelves)
+                try await index.saveShelves(now ?? tree.shelves)
             } catch {
                 self.show(error, doing: Loc.string("save the shelves"))
             }
@@ -3047,6 +3108,7 @@ final class LibraryModel {
 
     /// Opens the sheet on a fresh preview. Nothing is moved by this.
     func beginOrganize() {
+        guard mayOpen() else { return }
         organizeSuggestion = nil
         organizePhase = .planning
         Task { await planOrganize() }
@@ -3082,7 +3144,7 @@ final class LibraryModel {
 
     /// Moves the folders the preview named — and only those.
     func runOrganize(_ plan: OrganizePlan) {
-        guard let library, !bookRun.isRunning else { return }
+        guard let library, mayRun(.organize) else { return }
         organizePhase = .running(OrganizeRunner.Progress(done: 0, total: plan.moves.count, currentTitle: ""))
         let manifest = OrganizeManifest.read(in: library)
         bookRun.start { report in
@@ -3110,7 +3172,7 @@ final class LibraryModel {
 
     /// Puts every folder the manifest names back where it came from.
     func undoOrganize() {
-        guard let library, !bookRun.isRunning else { return }
+        guard let library, mayRun(.organize) else { return }
         organizePhase = .running(OrganizeRunner.Progress(done: 0, total: 0, currentTitle: ""))
         let manifest = OrganizeManifest.read(in: library)
         bookRun.start { report in
@@ -3291,6 +3353,7 @@ final class LibraryModel {
     }
 
     func beginEPUBWrite(for books: [LibraryEntry]) {
+        guard mayOpen() else { return }
         epubWritePhase = .planning
         Task { await planEPUBWrite(books) }
     }
@@ -3309,7 +3372,7 @@ final class LibraryModel {
     /// own rule, never a `TaskGroup` here either. The plan handed in is the
     /// exact plan `beginEPUBWrite` showed; nothing is replanned first.
     func runEPUBWrite(_ plan: EPUBWrite.Plan) {
-        guard let library, let index, !bookRun.isRunning else { return }
+        guard let library, let index, mayRun(.bookFileWrite) else { return }
         epubWritePhase = .running(EPUBWrite.Progress(done: 0, total: plan.books.count, currentTitle: ""))
         epubWriteStopRequested = false
         let ids = Set(plan.books.map(\.entryID))
@@ -3421,15 +3484,17 @@ final class LibraryModel {
     /// only *reads*: names, sizes and each folder's `metadata.opf`. Nothing is
     /// moved, and the sheet shows every file by name before anything can be.
     func findOrphanedFolders() async {
-        guard let library, let index else { return }
+        guard let library, let index, mayOpen() else { return }
         isOrphanSheetPresented = true
         isScanningForOrphans = true
         defer { isScanningForOrphans = false }
         do {
             let found = try await session.result(of: {
-                let known = Set(try await index.allEntries().map(\.folder))
+                let books = Dictionary(
+                    try await index.allEntries().map { ($0.id, $0.folder) }, uniquingKeysWith: { first, _ in first })
                 return try await Task.detached(priority: .userInitiated) {
-                    try OrphanedFolders.findForCleanup(in: library, knownFolders: known)
+                    try OrphanedFolders.findForCleanup(
+                        in: library, knownFolders: Set(books.values), knownBooks: books)
                 }.value
             })
             if let found { orphanedFolders = found }
@@ -3448,8 +3513,22 @@ final class LibraryModel {
     /// is a judgement, and the difference between a mistake and a disaster is
     /// whether the folder can be dragged back out. The library's own books are
     /// never in this list — it is built from what the index does *not* hold.
-    func trashOrphanedFolders(_ folders: [OrphanedFolder]) async {
-        guard let library, !folders.isEmpty else { return }
+    func trashOrphanedFolders(_ asked: [OrphanedFolder]) async {
+        guard let library, let index, !asked.isEmpty, mayRun(.orphans) else { return }
+        let folders: [OrphanedFolder]
+        do {
+            // An undo may have brought a book back into one of them since.
+            await pendingWrites.finish()
+            let known = Set(try await index.allEntries().map(\.folder))
+            folders = OrphanedFolders.stillOrphaned(asked, knownFolders: known)
+            guard self.index === index else { return }
+        } catch {
+            show(error, doing: Loc.string("look for orphaned folders"))
+            return
+        }
+        let gone = Set(asked.map(\.path)).subtracting(folders.map(\.path))
+        orphanedFolders.removeAll { gone.contains($0.path) }
+        guard !folders.isEmpty else { return }
         let failures = await Task.detached(priority: .userInitiated) {
             OrphanedFolders.moveToTrash(folders, in: library)
         }.value
@@ -3478,16 +3557,9 @@ final class LibraryModel {
     /// folders disagree" – and it is safe to offer precisely because the folder
     /// is the truth (ADR 0001). It never writes or deletes a book file.
     func rebuildIndex() async {
-        guard let library, let descriptor, let index, !isRebuilding, !isChangingBooks else { return }
+        guard let library, let descriptor, let index, mayOpen() else { return }
         await rebuild(library, descriptor: descriptor, index: index, setAside: nil)
         focusGrid()
-    }
-
-    /// Whether something that writes book folders or the index by itself is
-    /// running, or is one click away in an open sheet.
-    var isChangingBooks: Bool {
-        isImportSheetPresented || isImportRunning || importModel?.phase.isBusy == true
-            || organizePhase != nil || mergePhase != nil || epubWritePhase != nil
     }
 
     /// In the line of the pending writes: an edit started before it is on disk

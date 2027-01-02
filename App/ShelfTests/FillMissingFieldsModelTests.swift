@@ -100,4 +100,21 @@ final class FillMissingFieldsModelTests: XCTestCase {
         try? await Task.sleep(for: .milliseconds(100))
         XCTAssertFalse(wrote)
     }
+
+    /// The library must not be changed while this is true: nothing of the
+    /// preview is on the disk before its covers are loaded.
+    func testApplyingLastsUntilTheWritingIsThrough() async {
+        let model = model()
+        var wasApplying = false
+        model.apply { wasApplying = model.isApplying }
+        XCTAssertTrue(model.isApplying)
+        await model.finishRunning()
+        XCTAssertTrue(wasApplying)
+        XCTAssertFalse(model.isApplying)
+
+        model.apply { try? await Task.sleep(for: .seconds(30)) }
+        XCTAssertTrue(model.isApplying)
+        model.reset()
+        XCTAssertFalse(model.isApplying)
+    }
 }

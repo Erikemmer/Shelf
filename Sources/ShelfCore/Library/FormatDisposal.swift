@@ -168,3 +168,20 @@ public enum FormatDisposal {
         return destination
     }
 }
+
+extension LibraryEntry {
+    /// The entry without a file that went to the Trash.
+    public func removing(_ format: BookFormat) -> LibraryEntry {
+        var updated = self
+        updated.formats.removeAll { $0.id == format.id }
+        return updated
+    }
+
+    /// The entry with a file that came back. Once, also when a rebuild found
+    /// the file in the folder first.
+    public func adding(_ format: BookFormat) -> LibraryEntry {
+        var updated = removing(format)
+        updated.formats.append(format)
+        return updated
+    }
+}
