@@ -302,6 +302,12 @@ struct WriteIntoBookSheet: View {
                 .foregroundStyle(Slate.textSecondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
+            if plan.isSigned, plan.hasChange {
+                Text(Loc.string("This book is signed. Writing into it makes the signature invalid."))
+                    .font(.caption)
+                    .foregroundStyle(Slate.accent)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             ForEach(plan.changes, id: \.field) { fieldRow($0) }
             coverRow(plan.cover)
         }

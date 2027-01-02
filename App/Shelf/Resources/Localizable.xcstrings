@@ -10758,6 +10758,23 @@
         }
       }
     },
+    "This book is signed. Writing into it makes the signature invalid.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Buch ist signiert. Nach dem Schreiben ist die Signatur ungültig."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This book is signed. Writing into it makes the signature invalid."
+          }
+        }
+      }
+    },
     "This EPUB file would not change.": {
       "extractionState": "manual",
       "localizations": {

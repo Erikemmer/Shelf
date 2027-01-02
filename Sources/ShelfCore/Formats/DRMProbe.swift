@@ -124,21 +124,22 @@ public enum DRMProbe {
         return archive.entries.contains { $0.path.lowercased().hasSuffix(".voucher") } ? .found : .notChecked
     }
 
-    /// How much of a PDF's tail is read looking for `/Encrypt`.
-    ///
-    /// The trailer is at the end of the file by construction, and 8 KB is far
-    /// more than any trailer. Reading the whole of a 400 MB scan to answer one
+    /// How much of a PDF is read at a time looking for `/Encrypt`: its end, and
+    /// what the end points to. Reading the whole of a 400 MB scan to answer one
     /// question is what this number exists to avoid.
     static let pdfTailBytes = 8 * 1024
+    /// The same for the section `startxref` names. More, because the trailer
+    /// there comes after a table of 20 bytes for every object it lists.
+    private static let pdfSectionBytes = 64 * 1024
 
     /// Whether a PDF declares an `/Encrypt` dictionary.
     ///
     /// **A heuristic, and named as one.** An encrypted PDF names `/Encrypt` in
-    /// its trailer, and the trailer is at the end — so the tail of the file is
-    /// where the answer is. What this cannot see is a cross-reference *stream*
-    /// whose dictionary is compressed, which is why the app layer asks PDFKit
-    /// instead at import time and PDFKit's answer is the one stored. This is
-    /// the rebuild's answer, and the rebuild runs where PDFKit may not exist.
+    /// its trailer. That is at the end of the file, or — in one prepared for the
+    /// web, and in one with a cross-reference stream — at the offset the last
+    /// `startxref` gives. The app layer asks PDFKit instead at import time and
+    /// PDFKit's answer is the one stored. This is the rebuild's answer, and the
+    /// rebuild runs where PDFKit may not exist.
     ///
     /// Erring towards "not protected" is deliberate: a badge that is missing is
     /// a smaller wrong than a badge on a file that is perfectly readable.
@@ -148,13 +149,26 @@ public enum DRMProbe {
 
         guard let size = try? handle.seekToEnd(), size > 0 else { return false }
         let start = size > UInt64(pdfTailBytes) ? size - UInt64(pdfTailBytes) : 0
-        guard (try? handle.seek(toOffset: start)) != nil,
-            let tail = try? handle.readToEnd(), !tail.isEmpty
-        else { return false }
+        let tail = text(in: handle, from: start, count: pdfTailBytes)
+        if tail.contains("/Encrypt") { return true }
 
-        // Latin-1, because the tail is bytes and may hold anything; the marker
-        // being looked for is ASCII either way.
-        let text = String(decoding: tail, as: UTF8.self)
-        return text.contains("/Encrypt")
+        guard let marker = tail.range(of: "startxref", options: .backwards),
+            let offset = UInt64(
+                tail[marker.upperBound...].drop(while: \.isWhitespace).prefix(while: \.isNumber)),
+            offset < start
+        else { return false }
+        let section = text(in: handle, from: offset, count: pdfSectionBytes)
+        // What follows the dictionary is the book's own content, where the word
+        // means nothing.
+        let ends = ["stream", "startxref"].compactMap { section.range(of: $0)?.lowerBound }
+        return section[..<(ends.min() ?? section.endIndex)].contains("/Encrypt")
+    }
+
+    /// Decoded leniently: the bytes may hold anything, what is looked for in
+    /// them is ASCII.
+    private static func text(in handle: FileHandle, from offset: UInt64, count: Int) -> String {
+        guard (try? handle.seek(toOffset: offset)) != nil, let data = try? handle.read(upToCount: count)
+        else { return "" }
+        return String(decoding: data, as: UTF8.self)
     }
 }

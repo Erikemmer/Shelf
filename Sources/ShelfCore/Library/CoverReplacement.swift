@@ -311,7 +311,8 @@ public enum CoverReplacement {
             }
         } catch {
             for pair in done { try? FileManager.default.moveItem(at: pair.aside, to: pair.original) }
-            try? FileManager.default.removeItem(at: holder)
+            // Only if empty: a cover that would not go back is still in it.
+            rmdir(holder.path)
             throw error
         }
         return done

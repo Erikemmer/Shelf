@@ -92,21 +92,31 @@ public enum EPUBCoverPatch {
         }
 
         let resolved = EPUBMetadata.resolve(existingHref, relativeTo: opfPath)
-        guard let coverIndex = entries.firstIndex(where: { $0.path == resolved }) else {
-            throw Failure.notAnOPF("the manifest's own cover \(resolved) is not among the archive's entries")
+        let coverIndex = entries.firstIndex { $0.path == resolved }
+        if let coverIndex {
+            // The type is only what the manifest says. An empty entry holds
+            // nothing that could be lost.
+            if let existing = try? archive.data(at: resolved), !existing.isEmpty, !Self.looksLikeAnImage(existing) {
+                throw Failure.coverIsNotAnImage(resolved)
+            }
+            entries[coverIndex] = .raw(path: resolved, data: coverData)
+        } else {
+            // Declared and not there: the book gets the file it already names.
+            // Not one that differs only in case, which some disks cannot hold.
+            guard !resolved.isEmpty, !existingHref.contains(":"),
+                !entries.contains(where: { $0.path.lowercased() == resolved.lowercased() })
+            else {
+                throw Failure.notAnOPF("the manifest's own cover \(resolved) is not among the archive's entries")
+            }
+            entries.append(.raw(path: resolved, data: coverData))
         }
-
-        // The type is only what the manifest says. An empty entry holds nothing
-        // that could be lost.
-        if let existing = try? archive.data(at: resolved), !existing.isEmpty, !Self.looksLikeAnImage(existing) {
-            throw Failure.coverIsNotAnImage(resolved)
-        }
-        entries[coverIndex] = .raw(path: resolved, data: coverData)
 
         let mediaTypeCorrected = Self.correctMediaTypeIfNeeded(
             for: coverData, existingHref: existingHref, opfPath: opfPath, opfText: opfText, entries: &entries)
 
-        return Result(entries: entries, replacedExisting: true, mediaTypeCorrected: mediaTypeCorrected, changed: true)
+        return Result(
+            entries: entries, replacedExisting: coverIndex != nil, mediaTypeCorrected: mediaTypeCorrected,
+            changed: true)
     }
 
     // MARK: Case b — adding a cover the manifest does not have yet
