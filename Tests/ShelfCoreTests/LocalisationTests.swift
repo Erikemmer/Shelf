@@ -441,6 +441,11 @@ struct LocalisationTests {
             .sorted { $0.path < $1.path }
     }
 
+    /// `LibraryModel.swift` and its extensions, one file per subject.
+    static func libraryModelSources() throws -> [URL] {
+        try swiftSources().filter { $0.lastPathComponent.hasPrefix("LibraryModel") }
+    }
+
     /// `Loc.string("…")` / `Loc.count("…")`, including a key written across
     /// several lines with `+`.
     static func locKeys(

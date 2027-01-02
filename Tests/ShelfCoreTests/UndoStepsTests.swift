@@ -202,9 +202,9 @@ struct PendingWritesTests {
     /// the index for the totals and filters the whole library again.
     @Test("no command writes a list of books one edit at a time")
     func listsGoInOneBatch() throws {
-        let model = try #require(
-            try LocalisationTests.swiftSources().first { $0.lastPathComponent == "LibraryModel.swift" })
-        let source = try String(contentsOf: model, encoding: .utf8)
+        let source = try LocalisationTests.libraryModelSources()
+            .map { try String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n")
+        #expect(!source.isEmpty)
         let loops = source.matches(of: #/for [^\n]* in [^\n]*\{\s*apply\(/#).map { String($0.output) }
         #expect(loops.isEmpty, "\(loops)")
     }
