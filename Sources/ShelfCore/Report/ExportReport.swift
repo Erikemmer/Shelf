@@ -31,6 +31,22 @@ public struct ExportReport: Equatable, Sendable {
         }
     }
 
+    /// One of the export's own two files that could not be written.
+    public enum RecordProblem: String, Equatable, Sendable, CaseIterable {
+        case manifest
+        case report
+
+        public var label: String {
+            switch self {
+            case .manifest:
+                return "The list of what this export wrote could not be saved in that folder. "
+                    + "The next export has to compare every file again."
+            case .report:
+                return "The report could not be written into that folder."
+            }
+        }
+    }
+
     public struct Failure: Equatable, Sendable {
         public var title: String
         public var path: String
@@ -65,13 +81,14 @@ public struct ExportReport: Equatable, Sendable {
     public var occupied: [String]
     /// Ones that should have gone to the Trash and could not, so they stayed.
     public var notTrashed: [String]
+    public var recordProblems: [RecordProblem]
 
     public init(
         libraryName: String, destination: URL, startedAt: Date, duration: TimeInterval,
         written: [Written], unchanged: Int, skipped: [SkippedExport], failures: [Failure],
         copiedBytes: Int64, hardLinkCount: Int, options: ExportOptions,
         removed: [String] = [], keptBack: [String] = [],
-        occupied: [String] = [], notTrashed: [String] = []
+        occupied: [String] = [], notTrashed: [String] = [], recordProblems: [RecordProblem] = []
     ) {
         self.libraryName = libraryName
         self.destination = destination
@@ -88,6 +105,7 @@ public struct ExportReport: Equatable, Sendable {
         self.keptBack = keptBack
         self.occupied = occupied
         self.notTrashed = notTrashed
+        self.recordProblems = recordProblems
     }
 
     public var bookCount: Int {
@@ -191,6 +209,11 @@ public struct ExportReport: Equatable, Sendable {
             lines.append("")
             lines.append("NOT WRITTEN – these are not in this folder:")
             for failure in failures { lines.append("  \(failure.title): \(failure.message)") }
+        }
+
+        for problem in recordProblems {
+            lines.append("")
+            lines.append(problem.label)
         }
 
         lines.append("")

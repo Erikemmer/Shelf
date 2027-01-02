@@ -368,9 +368,17 @@ struct ExportSheet: View {
                 .foregroundStyle(Slate.accent)
                 .fixedSize(horizontal: false, vertical: true)
             }
-            Text(Loc.string("The full report is in Shelf-Export-Report.txt in that folder."))
-                .font(.caption2)
-                .foregroundStyle(Slate.textSecondary)
+            ForEach(report.recordProblems, id: \.self) { problem in
+                Text(Loc.core(problem.label))
+                    .font(.caption)
+                    .foregroundStyle(Slate.accent)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !report.recordProblems.contains(.report) {
+                Text(Loc.string("The full report is in Shelf-Export-Report.txt in that folder."))
+                    .font(.caption2)
+                    .foregroundStyle(Slate.textSecondary)
+            }
         }
     }
 

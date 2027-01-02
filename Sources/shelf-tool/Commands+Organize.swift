@@ -196,6 +196,7 @@ extension Commands {
                 manifest: previous)
         print(outcome.report.headline)
         print("copied \(ByteCount.format(outcome.report.copiedBytes)) · hard links \(outcome.report.hardLinkCount)")
+        for problem in outcome.report.recordProblems { print("  \(problem.label)") }
         for path in outcome.report.removed { print("  TO THE TRASH \(path)") }
         for path in outcome.report.notTrashed + outcome.report.keptBack { print("  KEPT \(path)") }
         for path in outcome.report.occupied { print("  NAME TAKEN \(path)") }

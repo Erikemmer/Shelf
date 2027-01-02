@@ -3,6 +3,19 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — export: room for links, and a record that survives a crash · 28 December 2026
+
+- **An export with hard links is no longer refused for want of the room a copy
+  would take.** Only the `metadata.opf` files count. When a link fails and a copy
+  has to stand in, the room is checked for that file.
+- **The manifest is saved every five seconds during a run** and not only at the
+  end, so after a crash Shelf still knows what it has written.
+- **A manifest or a report that cannot be written is said**, in the dialogue and,
+  for the manifest, in the report. Both were swallowed.
+
+Checked with core tests. Not checked: a real crash, a full disk, and the copy
+that stands in for a failed link.
+
 ## Fix — an export takes away only what it has replaced · 28 December 2026
 
 - **An old file goes only when its book is in this export, a new file of the same

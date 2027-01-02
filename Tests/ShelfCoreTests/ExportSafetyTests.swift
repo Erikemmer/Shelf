@@ -526,4 +526,86 @@ struct ExportSafetyTests {
         #expect(gate.admits(try #require(latest)))
         #expect(!gate.admits(try #require(slow)))
     }
+
+    // MARK: Room, and the record of the run
+
+    @Test("links are not refused for want of the room a copy would take")
+    func linksNeedNoRoom() async throws {
+        let fixture = try Fixture()
+        let entry = try fixture.book("Emma")
+        // Not made yet, as it is when a new folder is named on the command line.
+        let destination = fixture.temporary.url.appendingPathComponent("out")
+        let runner = ExportRunner(
+            makeHasher: PortableSHA256Hasher.factory, freeSpace: { _ in 1 }, disposal: fixture.trash)
+
+        let copies = fixture.plan([entry], into: destination, options: Self.flat())
+        await #expect(throws: ExportRunner.Failure.self) {
+            try await runner.run(.init(destination: destination, plan: copies, libraryName: "Test"))
+        }
+
+        let links = fixture.plan([entry], into: destination, options: Self.flat(links: true))
+        let outcome = try await runner.run(
+            .init(destination: destination, plan: links, libraryName: "Test"))
+        #expect(outcome.report.hardLinkCount == 1)
+        #expect(outcome.report.failures.isEmpty)
+    }
+
+    /// Collects what the progress closure sees.
+    private final class Seen: @unchecked Sendable {
+        private let lock = NSLock()
+        private var counts: [Int] = []
+        func add(_ count: Int) { lock.withLock { counts.append(count) } }
+        var all: [Int] { lock.withLock { counts } }
+    }
+
+    @Test("the manifest is saved while the run is under way, so a crash leaves it right")
+    func manifestIsSavedDuringTheRun() async throws {
+        let fixture = try Fixture()
+        let entries = [
+            try fixture.book("Emma", number: 1), try fixture.book("Persuasion", number: 2),
+        ]
+        let destination = try fixture.temporary.folder("out")
+        let seen = Seen()
+        let runner = ExportRunner(
+            makeHasher: PortableSHA256Hasher.factory, disposal: fixture.trash, saveInterval: 0)
+        _ = try await runner.run(
+            .init(
+                destination: destination, plan: fixture.plan(entries, into: destination),
+                libraryName: "Test"),
+            progress: { _ in seen.add(ExportManifest.read(at: destination).entries.count) })
+        #expect(seen.all == [0, 1])
+    }
+
+    @Test("a manifest or a report that cannot be written is said, not swallowed")
+    func recordProblemsAreReported() async throws {
+        let fixture = try Fixture()
+        let entry = try fixture.book("Emma")
+        let destination = try fixture.temporary.folder("out")
+        _ = try fixture.temporary.folder("out/\(ExportManifest.fileName)")
+        let first = try await fixture.export([entry], into: destination, options: Self.flat())
+        #expect(first.recordProblems == [.manifest])
+        #expect(first.rendered().contains(ExportReport.RecordProblem.manifest.label))
+
+        let other = try fixture.temporary.folder("other")
+        _ = try fixture.temporary.folder("other/\(ExportReport.fileName)")
+        let second = try await fixture.export([entry], into: other, options: Self.flat())
+        #expect(second.recordProblems == [.report])
+    }
+
+    /// The new file is there and the manifest still has the old row.
+    @Test("a file replaced just before a crash is known by its contents")
+    func replacedJustBeforeACrash() async throws {
+        let fixture = try Fixture()
+        let entry = try fixture.book("Emma")
+        let destination = try fixture.temporary.folder("out")
+        try await fixture.export([entry], into: destination, options: Self.flat())
+        let newer = try fixture.book("Emma", text: "a longer, newer edition", id: entry.book.id)
+        try fixture.temporary.write(
+            "out/Jane Austen - Emma.epub", text: "a longer, newer edition")
+
+        let plan = fixture.plan([newer], into: destination, options: Self.flat())
+        let report = try await fixture.run(plan, into: destination, disposal: FolderDisposal.none)
+        #expect(report.keptBack.isEmpty)
+        #expect(report.unchanged == 1)
+    }
 }

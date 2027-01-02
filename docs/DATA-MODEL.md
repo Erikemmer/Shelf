@@ -989,7 +989,8 @@ anything.
 ```
 
 A dot file, so a folder handed to somebody else does not look like Shelf left
-rubbish in it. What each field is for:
+rubbish in it. Saved every few seconds during a run and once at the end, whole
+and atomically. What each field is for:
 
 * **`sha256` is the digest of the bytes in the *library***, not of the exported
   file — that is what decides whether a second run needs to write it again. For
