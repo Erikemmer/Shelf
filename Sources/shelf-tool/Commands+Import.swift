@@ -85,15 +85,7 @@ extension Commands {
         // What the library already holds for each book a format is being
         // added to. Without it the runner writes an entry holding only the new
         // file and the index forgets the ones already there.
-        var collectedKnownentries: [UUID: LibraryEntry] = [:]
-        for operation in plan.operations {
-            guard case .addFormat(let add) = operation, collectedKnownentries[add.bookID] == nil else { continue }
-            collectedKnownentries[add.bookID] = try await index.entry(id: add.bookID)
-        }
-
-        // `let`, so the runner's `@Sendable` closure captures a value rather
-        // than a variable it could race with.
-        let knownEntries = collectedKnownentries
+        let knownEntries = try await index.entriesGrown(by: plan)
 
         // MARK: Run
         let runner = ImportRunner(makeHasher: PortableSHA256Hasher.factory)

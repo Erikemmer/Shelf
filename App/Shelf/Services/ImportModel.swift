@@ -372,7 +372,12 @@ final class ImportModel {
     /// Copies the files the plan names, verifying each one.
     func run() async {
         guard case .ready = phase, !plan.isEmpty else { return }
+        // The entries the plan is going to add a format to. Only those: a
+        // library of 8 000 books has no business being held in memory to copy
+        // three files into it.
+        let known: [UUID: LibraryEntry]
         do {
+            known = try await index.entriesGrown(by: plan)
             try await saveCalibreColumns()
             try await registerShelves()
         } catch {
@@ -389,18 +394,6 @@ final class ImportModel {
                 filesDone: 0, filesTotal: plan.fileCount, bytesDone: 0, bytesTotal: plan.totalBytes,
                 currentTitle: ""))
 
-        // The entries the plan is going to add a format to. Only those: a
-        // library of 8 000 books has no business being held in memory to copy
-        // three files into it.
-        var collectedKnown: [UUID: LibraryEntry] = [:]
-        for operation in plan.operations {
-            guard case .addFormat(let add) = operation, collectedKnown[add.bookID] == nil else { continue }
-            collectedKnown[add.bookID] = try? await index.entry(id: add.bookID)
-        }
-
-        // `let`, so the runner's `@Sendable` closure captures a value rather
-        // than a variable it could race with.
-        let known = collectedKnown
         // `index` itself is a `let` already; named again so the `.detached`
         // closure below captures it explicitly, crossing the actor boundary.
         let index = index

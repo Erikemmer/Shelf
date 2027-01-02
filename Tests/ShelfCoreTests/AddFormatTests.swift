@@ -102,6 +102,30 @@ struct AddFormatTests {
         #expect(entry.book.title == "A Desolation")
     }
 
+    /// What both commands of `shelf-tool` and the window ask before a run.
+    @Test("the index answers with every book the plan adds a file to")
+    func booksThePlanGrows() async throws {
+        let temporary = try TemporaryFolder()
+        let (library, _) = try Library.create(at: try temporary.folder("Lib"))
+        let index = try LibraryIndex(inMemory: "grown-\(UUID().uuidString)")
+        let book = Book(title: "A Desolation", authors: ["Becky Lefevre"])
+        let first = ImportPlanner.plan(candidates: [
+            try candidate(temporary, "a.epub", .epub, book),
+            try candidate(temporary, "b.epub", .epub, Book(title: "Another", authors: ["Somebody"])),
+        ])
+        let existing = try await ImportRunner(makeHasher: hasher())
+            .run(.init(library: library, plan: first, sourceDescription: "run 1")).entries
+        try await index.save(existing)
+
+        let second = ImportPlanner.plan(
+            candidates: [try candidate(temporary, "a.azw3", .azw3, book)],
+            knowledge: knowledge(from: existing), startingNumber: 3)
+        let known = try await index.entriesGrown(by: second)
+
+        #expect(Array(known.keys) == [book.id])
+        #expect(known[book.id]?.formats.map(\.format) == [.epub])
+    }
+
     /// The same run creating the book and then adding to it always worked,
     /// because the runner has that entry in hand. Kept so a fix to the case
     /// above cannot break the case below.

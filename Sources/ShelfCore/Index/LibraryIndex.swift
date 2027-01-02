@@ -478,6 +478,17 @@ public final class LibraryIndex: Sendable {
         }
     }
 
+    /// What the library holds for each book `plan` adds a file to. This is what
+    /// `ImportRunner.run` asks for as `existingEntry`; without it the index
+    /// forgets the files the book had before.
+    public func entriesGrown(by plan: ImportPlan) async throws -> [UUID: LibraryEntry] {
+        let books = plan.operations.compactMap { operation -> UUID? in
+            if case .addFormat(let add) = operation { return add.bookID } else { return nil }
+        }
+        let found = try await entries(ids: Array(Set(books)))
+        return Dictionary(found.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
     private static func entries(
         matching ids: [UUID]?, sortedBy sort: BookOrder, in database: Database
     ) throws -> [LibraryEntry] {
