@@ -3176,7 +3176,9 @@ enum Commands {
         else { return [] }
         var files: [URL] = []
         while let next = walker.nextObject() as? URL {
-            guard BookFileFormat.of(next) != nil else { continue }
+            guard BookFileFormat.of(next) != nil,
+                !BookFileReader.isAuxiliarySidecarFile(next)
+            else { continue }
             files.append(next)
         }
         return files.sorted { $0.path < $1.path }

@@ -204,6 +204,8 @@ public struct LibraryFilter: Equatable, Sendable {
     public var series: String?
     public var publisher: String?
     public var format: BookFileFormat?
+    public var savedDeviceID: UUID?
+    public var savedDeviceName: String?
     public var searchText: String
 
     public init(
@@ -214,6 +216,8 @@ public struct LibraryFilter: Equatable, Sendable {
         series: String? = nil,
         publisher: String? = nil,
         format: BookFileFormat? = nil,
+        savedDeviceID: UUID? = nil,
+        savedDeviceName: String? = nil,
         searchText: String = ""
     ) {
         self.collection = collection
@@ -223,6 +227,8 @@ public struct LibraryFilter: Equatable, Sendable {
         self.series = series
         self.publisher = publisher
         self.format = format
+        self.savedDeviceID = savedDeviceID
+        self.savedDeviceName = savedDeviceName
         self.searchText = searchText
     }
 
@@ -232,13 +238,14 @@ public struct LibraryFilter: Equatable, Sendable {
     /// status bar uses to decide between "8 412 books" and "312 of 8 412".
     public var isNarrowed: Bool {
         shelfPath != nil || tag != nil || author != nil || series != nil || publisher != nil
-            || format != nil || !searchText.trimmingCharacters(in: .whitespaces).isEmpty
+            || format != nil || savedDeviceID != nil
+            || !searchText.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
     /// What the window shows as its subject: "Science Fiction", "Jane Austen",
     /// or the collection's own name.
     public var title: String {
-        tag ?? author ?? series ?? publisher
+        savedDeviceName ?? tag ?? author ?? series ?? publisher
             ?? shelfPath?.components(separatedBy: ShelfTree.pathSeparator).last
             ?? format?.rawValue.uppercased() ?? collection.title
     }
@@ -252,12 +259,18 @@ public struct LibraryFilter: Equatable, Sendable {
         _ entry: LibraryEntry,
         coversOnDisk: Set<UUID> = [],
         duplicates: DuplicateGroups = .none,
+        savedDeviceBookIDs: Set<UUID>? = nil,
         now: Date = Date()
     ) -> Bool {
         guard
             collection.contains(
                 entry, coversOnDisk: coversOnDisk, duplicates: duplicates, now: now)
         else { return false }
+        if savedDeviceID != nil {
+            guard let savedDeviceBookIDs, savedDeviceBookIDs.contains(entry.id) else {
+                return false
+            }
+        }
         if let shelfPath, !Self.stands(entry.book, on: shelfPath) { return false }
         if let tag, !entry.book.tags.contains(tag) { return false }
         if let author, !entry.book.authors.contains(author) { return false }

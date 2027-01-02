@@ -61,13 +61,35 @@ final class DeviceModel {
     /// stick across launches.
     private(set) var manualAssignments: [String: String] = [:]
 
+    /// Where KOReader finds this Mac, for typing in by hand. Only while the
+    /// port is really open.
+    private(set) var wirelessAddressHint: String?
+    /// The port could not be opened — Calibre listens on the same one.
+    private(set) var isWirelessPortTaken = false
+    /// The name of a device that asks to be let in.
+    private(set) var waitingWirelessDevice: String?
+
+    private static let wirelessEnabledKey = "wirelessServerEnabled"
+    /// Whether Shelf listens for KOReader on the local network (TCP 9090 + UDP discovery).
+    private(set) var isWirelessEnabled = WirelessAdmission.isEnabled(
+        stored: UserDefaults.standard.object(forKey: wirelessEnabledKey) as? Bool)
+
     @ObservationIgnored private let watcher = DeviceWatcher()
+    @ObservationIgnored private let wirelessServer = WirelessDeviceServer()
     @ObservationIgnored private var transferTask: Task<Void, Never>?
     @ObservationIgnored private var manifests: [String: DeviceManifest] = [:]
+    @ObservationIgnored private var lastEntries: [LibraryEntry] = []
 
     // MARK: Watching
 
     func start() {
+        wirelessServer.onStateChanged = { [weak self] in
+            guard let self else { return }
+            self.readWirelessState()
+            Task { @MainActor in await self.refresh() }
+        }
+        if isWirelessEnabled { wirelessServer.start() }
+        readWirelessState()
         watcher.start { [weak self] in
             guard let self else { return }
             Task { @MainActor in await self.refresh() }
@@ -75,8 +97,30 @@ final class DeviceModel {
         Task { await refresh() }
     }
 
+    func setWirelessEnabled(_ enabled: Bool) {
+        guard isWirelessEnabled != enabled else { return }
+        isWirelessEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: Self.wirelessEnabledKey)
+        if enabled { wirelessServer.start() } else { wirelessServer.stop() }
+        readWirelessState()
+        Task { await refresh() }
+    }
+
+    private func readWirelessState() {
+        isWirelessPortTaken = wirelessServer.state == .failed
+        waitingWirelessDevice = wirelessServer.waitingGuest?.name
+        wirelessAddressHint =
+            wirelessServer.state == .listening
+            ? WirelessDeviceServer.localIPv4Address().map { "\($0):\(WirelessDiscovery.defaultTCPPort)" }
+            : nil
+    }
+
+    func allowWaitingWirelessDevice() { wirelessServer.allowGuest() }
+    func refuseWaitingWirelessDevice() { wirelessServer.refuseGuest() }
+
     func stop() {
         watcher.stop()
+        wirelessServer.stop()
         transferTask?.cancel()
     }
 
@@ -86,15 +130,22 @@ final class DeviceModel {
     /// `LibraryModel`'s and they change for reasons that have nothing to do
     /// with devices.
     func refresh(entries: [LibraryEntry] = []) async {
+        if !entries.isEmpty { lastEntries = entries }
+        let effectiveEntries = entries.isEmpty ? lastEntries : entries
         let manual = manualAssignments
-        let found = await Task.detached(priority: .userInitiated) {
+        var found = await Task.detached(priority: .userInitiated) {
             await MainActor.run { DeviceWatcher.connectedDevices(manual: manual) }
         }.value
+        if let wireless = wirelessServer.connectedClient?.device {
+            found.append(wireless)
+        }
         devices = found
         if selectedDeviceID == nil || !found.contains(where: { $0.id == selectedDeviceID }) {
             selectedDeviceID = found.first?.id
         }
-        if !entries.isEmpty || !found.isEmpty { await readContents(of: found, entries: entries) }
+        if !effectiveEntries.isEmpty || !found.isEmpty {
+            await readContents(of: found, entries: effectiveEntries)
+        }
     }
 
     /// The listing, the manifest and — on a Kobo — the reading positions.
@@ -104,12 +155,35 @@ final class DeviceModel {
     /// not stutter the grid.
     private func readContents(of found: [ConnectedDevice], entries: [LibraryEntry]) async {
         let cache = Self.cacheDirectory
+        let wirelessClient = wirelessServer.connectedClient
         let result = await Task.detached(priority: .utility) {
             () -> ([String: [DeviceFile]], [String: DeviceManifest], [String: KoboReadingState.Reading]) in
             var files: [String: [DeviceFile]] = [:]
             var manifests: [String: DeviceManifest] = [:]
             var readings: [String: KoboReadingState.Reading] = [:]
             for device in found {
+                if device.isWireless {
+                    let records = wirelessClient?.device.id == device.id ? (wirelessClient?.records ?? []) : []
+                    let matched = WirelessDeviceMatching.matchedFiles(from: records, to: entries)
+                    files[device.id] = matched
+                    var manifest = DeviceManifest(deviceID: device.profile.id)
+                    let entriesByID = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
+                    for file in matched {
+                        guard let bookID = file.bookID,
+                            let entry = entriesByID[bookID],
+                            let fmt = entry.formats.first(where: { $0.format == file.format })
+                                ?? entry.formats.first
+                        else { continue }
+                        manifest.record(
+                            DeviceManifest.Entry(
+                                path: file.path, bookID: bookID, title: entry.book.title,
+                                author: entry.book.authors.joined(separator: ", "),
+                                format: fmt.format, byteSize: file.byteSize,
+                                sha256: fmt.sha256, sentAt: file.modifiedAt))
+                    }
+                    manifests[device.id] = manifest
+                    continue
+                }
                 let manifest = DeviceManifest.read(fromVolume: device.volume.url, deviceID: device.profile.id)
                 manifests[device.id] = manifest
                 files[device.id] = DeviceContents.matched(
@@ -200,18 +274,27 @@ final class DeviceModel {
         phase = .planning
         isSendSheetPresented = true
 
-        let manifest =
-            manifests[device.id]
-            ?? DeviceManifest.read(
-                fromVolume: device.volume.url, deviceID: device.profile.id)
+        let manifest: DeviceManifest
+        if device.isWireless {
+            manifest = manifests[device.id] ?? DeviceManifest(deviceID: device.profile.id)
+        } else {
+            manifest =
+                manifests[device.id]
+                ?? DeviceManifest.read(
+                    fromVolume: device.volume.url, deviceID: device.profile.id)
+        }
         let candidates = entries.map {
             TransferCandidate(
                 entry: $0, folder: libraryRoot.appendingPathComponent($0.folder, isDirectory: true))
         }
+        let probe: DeviceFileProbe =
+            device.isWireless
+            ? .none
+            : .onVolume(device.volume.url, makeHasher: SHA256Hasher.factory)
         let plan = await Task.detached(priority: .userInitiated) {
             TransferPlanner.plan(
                 candidates: candidates, device: device, manifest: manifest,
-                onDevice: .onVolume(device.volume.url, makeHasher: SHA256Hasher.factory))
+                onDevice: probe)
         }.value
 
         manifests[device.id] = manifest
@@ -248,6 +331,21 @@ final class DeviceModel {
         }
 
         transferTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            if device.isWireless {
+                do {
+                    let entriesByID = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
+                    let report = try await self.wirelessServer.sendBooks(
+                        plan, entriesByID: entriesByID, progress: onProgress)
+                    self.phase = .finished(report)
+                    await self.refresh(entries: entries)
+                } catch {
+                    self.errorMessage = Self.describe(error, device: device)
+                    self.phase = .ready(plan)
+                }
+                return
+            }
+
             let runner = TransferRunner(makeHasher: SHA256Hasher.factory)
             do {
                 // `run` is not actor-isolated, so it leaves the main actor of
@@ -261,12 +359,10 @@ final class DeviceModel {
                 // Writing to the card is not window work either.
                 await Task.detached { try? report.append(toVolume: volume) }.value
 
-                guard let self else { return }
                 self.manifests[device.id] = outcome.manifest
                 self.phase = .finished(outcome.report)
                 await self.refresh(entries: entries)
             } catch {
-                guard let self else { return }
                 self.errorMessage = Self.describe(error, device: device)
                 self.phase = .ready(plan)
             }
@@ -290,6 +386,9 @@ final class DeviceModel {
                 "Not enough room on “%1$@”: %2$@ needed, %3$@ free. Nothing was copied.", device.name,
                 Loc.size(needed), Loc.size(available))
         }
+        if error is WirelessFailure {
+            return Loc.string("The connection to “%@” was lost.", device.name)
+        }
         return (error as NSError).localizedDescription
     }
 
@@ -310,6 +409,22 @@ final class DeviceModel {
     /// Only ever reached from the confirmation's own button.
     func confirmDelete(on device: ConnectedDevice, entries: [LibraryEntry]) {
         guard let confirmation = deleteConfirmation else { return }
+        if device.isWireless {
+            let lpaths = confirmation.files.map(\.path)
+            deleteConfirmation = nil
+            Task {
+                do {
+                    self.deleteOutcome = try await self.wirelessServer.deleteBooks(lpaths)
+                } catch {
+                    // Not known to be deleted is not deleted.
+                    let reason = Self.describe(error, device: device)
+                    self.deleteOutcome = DeviceDeletion.Outcome(
+                        failed: Dictionary(lpaths.map { ($0, reason) }, uniquingKeysWith: { first, _ in first }))
+                }
+                await self.refresh(entries: entries)
+            }
+            return
+        }
         var manifest = manifests[device.id] ?? DeviceManifest(deviceID: device.profile.id)
         let outcome = DeviceDeletion.delete(
             confirmation.files, fromVolume: device.volume.url, manifest: &manifest)
@@ -331,8 +446,13 @@ final class DeviceModel {
     /// Never while a transfer is running (CONCEPT §8.4). The check is here
     /// rather than in the menu item, so every route to ejecting has it.
     func eject(_ device: ConnectedDevice) {
-        guard !phase.isRunning else {
+        guard !phase.isRunning, !syncPhase.isRunning else {
             errorMessage = Loc.string("“%@” is being written to. Stop the transfer first.", device.name)
+            return
+        }
+        if device.isWireless {
+            wirelessServer.disconnect()
+            Task { await refresh() }
             return
         }
         do {
@@ -343,6 +463,147 @@ final class DeviceModel {
                 "“%1$@” could not be ejected: %2$@", device.name,
                 (error as NSError).localizedDescription)
         }
+    }
+
+    enum SyncPhase: Equatable {
+        case idle
+        case uploading(TransferRunner.Progress)
+        case removing(Int)
+        case finished(DeviceSyncResult)
+        case failed(String)
+
+        var isRunning: Bool {
+            switch self {
+            case .uploading, .removing: return true
+            default: return false
+            }
+        }
+    }
+
+    private(set) var syncPhase: SyncPhase = .idle
+
+    /// Best connected target for a saved device sync: prefers a connected
+    /// KOReader wireless session, falling back to the selected USB device.
+    var preferredSyncTarget: ConnectedDevice? {
+        devices.first(where: \.isWireless) ?? selectedDevice
+    }
+
+    func planSync(
+        for savedDevice: SavedDevice,
+        entries: [LibraryEntry],
+        libraryRoot: URL,
+        target: ConnectedDevice
+    ) -> DeviceSyncPlan {
+        let files = filesByDevice[target.id] ?? []
+        let manifest = manifests[target.id] ?? DeviceManifest(deviceID: target.profile.id)
+        return DeviceSyncPlanner.plan(
+            savedDevice: savedDevice,
+            entries: entries,
+            libraryRoot: libraryRoot,
+            connectedDevice: target,
+            filesOnDevice: files,
+            manifest: manifest)
+    }
+
+    func runSync(
+        plan: DeviceSyncPlan,
+        to device: ConnectedDevice,
+        entries: [LibraryEntry],
+        onCompleted: (([UUID: String], Set<UUID>) -> Void)? = nil
+    ) {
+        guard !syncPhase.isRunning, !phase.isRunning else { return }
+
+        let uploadPlan = plan.transferPlan
+        let removals = plan.removals
+
+        if !uploadPlan.isEmpty && !uploadPlan.fits(freeBytes: device.volume.freeBytes) {
+            syncPhase = .failed(
+                Loc.string(
+                    "Not enough room on “%1$@”: %2$@ needed, %3$@ free. Nothing was copied.",
+                    device.name, Loc.size(uploadPlan.requiredBytes),
+                    Loc.size(device.volume.freeBytes ?? 0)))
+            return
+        }
+
+        let onProgress: @Sendable (TransferRunner.Progress) -> Void = { [weak self] progress in
+            guard let self else { return }
+            Task { @MainActor in
+                guard self.syncPhase.isRunning else { return }
+                self.syncPhase = .uploading(progress)
+            }
+        }
+
+        syncPhase =
+            uploadPlan.isEmpty
+            ? .removing(removals.count)
+            : .uploading(
+                TransferRunner.Progress(
+                    filesDone: 0, filesTotal: uploadPlan.fileCount,
+                    bytesDone: 0, bytesTotal: uploadPlan.totalBytes,
+                    currentTitle: ""))
+
+        transferTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let report =
+                    uploadPlan.isEmpty
+                    ? nil : try await self.uploadForSync(plan, to: device, entries: entries, progress: onProgress)
+                // "Stop" stops: before this, a run stopped while it was still
+                // copying went on to delete.
+                let deletion =
+                    Task.isCancelled || removals.isEmpty
+                    ? DeviceDeletion.Outcome() : await self.removeForSync(removals, from: device)
+                let result = DeviceSyncResult(
+                    plan: plan, sentPaths: Set(report?.sent.map(\.path) ?? []),
+                    failures: report?.failures ?? [], deletion: deletion)
+                onCompleted?(result.syncedDigests, result.removedBookIDs)
+                await self.refresh(entries: entries)
+                self.syncPhase = .finished(result)
+            } catch {
+                self.syncPhase = .failed(Self.describe(error, device: device))
+            }
+        }
+    }
+
+    private func uploadForSync(
+        _ plan: DeviceSyncPlan, to device: ConnectedDevice, entries: [LibraryEntry],
+        progress: @escaping @Sendable (TransferRunner.Progress) -> Void
+    ) async throws -> TransferReport {
+        if device.isWireless {
+            return try await wirelessServer.sendBooks(
+                plan.transferPlan, entriesByID: Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) }),
+                replacing: Set(plan.updateUploads.map(\.operation.destinationPath)), progress: progress)
+        }
+        let manifest = manifests[device.id] ?? DeviceManifest(deviceID: device.profile.id)
+        let outcome = try await TransferRunner(makeHasher: SHA256Hasher.factory).run(
+            .init(device: device, plan: plan.transferPlan, manifest: manifest), progress: progress)
+        manifests[device.id] = outcome.manifest
+        return outcome.report
+    }
+
+    /// Never throws: the books already sent have to be reported whatever
+    /// becomes of the deletions.
+    private func removeForSync(_ files: [DeviceFile], from device: ConnectedDevice) async -> DeviceDeletion.Outcome {
+        syncPhase = .removing(files.count)
+        guard device.isWireless else {
+            var manifest = manifests[device.id] ?? DeviceManifest(deviceID: device.profile.id)
+            let outcome = DeviceDeletion.delete(files, fromVolume: device.volume.url, manifest: &manifest)
+            try? manifest.write(toVolume: device.volume.url)
+            manifests[device.id] = manifest
+            return outcome
+        }
+        let paths = files.map(\.path)
+        do {
+            return try await wirelessServer.deleteBooks(paths)
+        } catch {
+            let reason = Self.describe(error, device: device)
+            return DeviceDeletion.Outcome(
+                failed: Dictionary(paths.map { ($0, reason) }, uniquingKeysWith: { first, _ in first }))
+        }
+    }
+
+    func resetSyncPhase() {
+        if !syncPhase.isRunning { syncPhase = .idle }
     }
 
     func dismissError() { errorMessage = nil }

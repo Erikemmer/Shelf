@@ -24,6 +24,29 @@ preferredLocalizationsFromArray:`); the combined, both-languages text
 below is what a GitHub release page shows (no per-viewer language there)
 and what any system language Sparkle cannot match falls back to.
 
+## 1.3.0
+
+### Deutsch
+
+Shelf gleicht Bücher jetzt über WLAN mit KOReader ab. Lege unter „Geräte“ ein
+Gerät an, ziehe Bücher darauf und starte den Abgleich; über USB geht es
+genauso. Jedes Buch wird vom Gerät zurückgelesen und geprüft, bevor es als
+gesendet zählt. WLAN ist aus, bis du es einschaltest, und jedes neue Gerät
+fragt um Erlaubnis. Die Bereiche der Seitenleiste lassen sich ein- und
+ausblenden, und Cover erscheinen im üblichen Buchformat. Beim Import
+übergeht Shelf Kindle-Hilfsdateien, und ein Untertitel mit Bindestrich bleibt
+beim Titel. Shelf trägt ein neues Symbol.
+
+### English
+
+Shelf now syncs books with KOReader over Wi-Fi. Create a device under
+"Devices", drag books onto it and start the sync; USB works the same way.
+Every book is read back from the device and checked before it counts as sent.
+Wi-Fi is off until you turn it on, and every new device asks for permission.
+Sidebar sections can be shown and hidden, and covers use the usual book
+proportions. Imports skip Kindle helper files, and a subtitle with a dash
+stays with its title. Shelf has a new icon.
+
 ## 1.2.0
 
 ### Deutsch

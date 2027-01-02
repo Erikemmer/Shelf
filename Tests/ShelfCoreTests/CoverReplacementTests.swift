@@ -21,7 +21,7 @@ struct CoverReplacementTests {
         Data([0xFF, 0xD8, 0xFF] + Array(repeating: filler, count: 29))
     }
 
-    private static func png(_ filler: UInt8 = 0x22) -> Data {
+    static func png(_ filler: UInt8 = 0x22) -> Data {
         Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] + Array(repeating: filler, count: 24))
     }
 
