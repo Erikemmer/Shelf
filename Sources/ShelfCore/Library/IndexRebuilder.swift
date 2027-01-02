@@ -33,6 +33,22 @@ public struct IndexRebuilder: Sendable {
         /// The highest folder number found, so the library's counter can be
         /// repaired if `library.json` was lost.
         public var highestNumber: Int
+        /// Folders carrying the UUID of a book that is in another folder too,
+        /// which is what duplicating one in the Finder makes. They are not in
+        /// `entries`: the index holds one row per UUID, so two would silently
+        /// become whichever was written last.
+        public var duplicateFolders: [DuplicateFolder] = []
+
+        /// A folder left out, and the one that stands for the book.
+        public struct DuplicateFolder: Equatable, Sendable {
+            public var folder: String
+            public var kept: String
+
+            public init(folder: String, kept: String) {
+                self.folder = folder
+                self.kept = kept
+            }
+        }
 
         public init(
             entries: [LibraryEntry] = [], unreadableFolders: [String] = [], withoutOPF: [String] = [],
@@ -63,9 +79,13 @@ public struct IndexRebuilder: Sendable {
     /// on a rebuild the size and modification date are enough to tell whether a
     /// stored digest still applies. The import, where the digest decides
     /// whether a file is a duplicate, always hashes.
+    ///
+    /// `knownFolders` is where the index has each book now. It decides which of
+    /// two folders with one UUID stands for the book.
     public func rebuild(
         _ library: Library,
         knownDigests: [String: String] = [:],
+        knownFolders: [UUID: String] = [:],
         progress: @Sendable (Int, String) -> Void = { _, _ in }
     ) throws -> Result {
         var result = Result()
@@ -101,7 +121,28 @@ public struct IndexRebuilder: Sendable {
                 result.highestNumber = max(result.highestNumber, found.entry.number)
             }
         }
+        Self.settleDuplicates(in: &result, knownFolders: knownFolders)
         return result
+    }
+
+    /// Leaves one folder per UUID in `entries` and names the others.
+    private static func settleDuplicates(in result: inout Result, knownFolders: [UUID: String]) {
+        let doubled = Dictionary(grouping: result.entries, by: \.id).filter { $0.value.count > 1 }
+        guard !doubled.isEmpty else { return }
+        let kept = doubled.mapValues { folderToKeep(of: $0, known: knownFolders[$0[0].id]) }
+        for entry in result.entries {
+            guard let keep = kept[entry.id], keep != entry.folder else { continue }
+            result.duplicateFolders.append(.init(folder: entry.folder, kept: keep))
+        }
+        result.entries.removeAll { entry in kept[entry.id].map { $0 != entry.folder } ?? false }
+    }
+
+    /// The folder the index already has, so a copy never takes a book's place.
+    /// Without one, the first that still has its number: the Finder puts its
+    /// "copy" behind it. Case-insensitively, because APFS is.
+    private static func folderToKeep(of entries: [LibraryEntry], known: String?) -> String {
+        let match = entries.first { $0.folder.lowercased() == known?.lowercased() }
+        return (match ?? entries.first { $0.number > 0 } ?? entries[0]).folder
     }
 
     /// One book's folder, read exactly as a full rebuild reads it.

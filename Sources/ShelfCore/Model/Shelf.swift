@@ -51,6 +51,23 @@ public struct ShelfTree: Equatable, Sendable {
             .sorted { $0.position == $1.position ? $0.name < $1.name : $0.position < $1.position }
     }
 
+    /// Every shelf after the one it is in, level by level — the order a table
+    /// with a foreign key on the parent has to be written in.
+    ///
+    /// A shelf that cannot be reached from the top, because its parent is
+    /// missing or it is inside itself, is not in here; the sidebar does not
+    /// draw it either. Only a file edited by hand can hold one.
+    public var parentsFirst: [Shelf] {
+        let byParent = Dictionary(grouping: shelves, by: \.parentID)
+        var ordered: [Shelf] = []
+        var level = byParent[nil] ?? []
+        while !level.isEmpty {
+            ordered += level
+            level = level.flatMap { byParent[$0.id] ?? [] }
+        }
+        return ordered
+    }
+
     /// "Fiction ▸ Science Fiction ▸ Space Opera" – what the inspector shows and
     /// what a report names, so a shelf is never ambiguous.
     /// A shelf that has itself somewhere above it – only possible from a

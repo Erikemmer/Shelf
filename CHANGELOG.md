@@ -3,6 +3,28 @@
 Newest first. Measured numbers belong here, with the machine they were measured
 on and what was *not* measured.
 
+## Fix — a library opens without its index, and a rebuild cannot empty it · 28 December 2026
+
+ADR 0001 says the index may be lost at any time. The app did not keep to it.
+
+- **A rebuild is one transaction.** It used to empty the index first, and a tree
+  of shelves three levels deep could stop it there: no books shown, and every
+  further rebuild failed the same way. A failure now leaves the old index, and
+  shelves are written parents first on every level.
+- **A damaged index no longer locks the library.** On opening it is set aside as
+  `library.sqlite.damaged-<date>`, never deleted, and built again from the
+  folders. The whole file is checked, not only its first page.
+- **A missing index is built instead of showing an empty library**, and Find
+  Orphaned Folders refuses while the index is empty. It would have offered every
+  book to the Trash.
+- **A book folder duplicated in the Finder** is named after a rebuild, and the
+  folder already known stays the book's. Before, whichever was read last won.
+- **The window is locked during a rebuild**, and a rebuild waits for edits that
+  are still being written. A book added meanwhile was in no list.
+
+Not checked: the locked window and the new messages on screen, and a rebuild of
+a large library on opening. Without an index every file is hashed again.
+
 ## Fix — export: room for links, and a record that survives a crash · 28 December 2026
 
 - **An export with hard links is no longer refused for want of the room a copy

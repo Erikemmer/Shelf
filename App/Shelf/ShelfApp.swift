@@ -108,10 +108,11 @@ struct ShelfApp: App {
             Divider()
             Button(Loc.string("Add Books…")) { model.presentAddBooksPanel() }
                 .shortcut(.addBooks)
-                .disabled(model.library == nil)
+                .disabled(model.library == nil || model.isLoading)
             // The reason most people will open Shelf at all (CONCEPT §7).
             Button(Loc.string("Import from Calibre…")) { model.presentCalibrePanel() }
                 .shortcut(.importFromCalibre)
+                .disabled(model.isLoading)
             Divider()
             // The way out. A library that cannot leave is a library nobody
             // should put ten years into (Leitlinie, principle 3).
@@ -129,7 +130,7 @@ struct ShelfApp: App {
             // C4). Strictly ISBN, plus the narrow Title+Author exception for
             // a description only; see the ADR 0015 addendum.
             Button(Loc.string("Fill Missing Fields…")) { model.presentFillMissingFields() }
-                .disabled(model.library == nil)
+                .disabled(model.library == nil || model.isLoading)
             Divider()
             Button(Loc.string("Show in Finder")) { model.revealSelectedInFinder() }
                 .shortcut(.showInFinder)
@@ -205,7 +206,7 @@ struct ShelfApp: App {
             Button(Loc.string("Rebuild Index from Folders")) {
                 Task { await model.rebuildIndex() }
             }
-            .disabled(model.library == nil || model.isLoading)
+            .disabled(model.library == nil || model.isLoading || model.isChangingBooks)
             // What an interrupted import leaves behind. It only looks; the
             // sheet names every file before anything can move, and what moves
             // moves to the Trash.

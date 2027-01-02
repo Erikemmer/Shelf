@@ -23,6 +23,9 @@ extension Commands {
 
         print("books in the index: \(known.count)")
         print("orphaned folders: \(found.count)")
+        if known.isEmpty, found.contains(where: \.holdsABook) {
+            print("  the index is empty, so these may all be books: run shelf-tool rebuild first")
+        }
         for folder in found {
             print("  \(folder.path)")
             print("    \(folder.summary)")

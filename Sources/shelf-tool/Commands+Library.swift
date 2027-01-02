@@ -94,57 +94,41 @@ extension Commands {
             exit(2)
         }
         let libraryURL = URL(fileURLWithPath: (path as NSString).expandingTildeInPath, isDirectory: true)
-        let (library, stored) = try Library.open(libraryURL)
-        var descriptor = stored
-        let index = try LibraryIndex(library: library)
+        let (library, descriptor) = try Library.open(libraryURL)
+        let opened = try await IndexOpening.open(library)
+        let index = opened.index
+        if let aside = opened.setAside {
+            print("the index was damaged; it is kept as \(aside.lastPathComponent)")
+        }
 
-        let before = try await index.count()
+        let known = try await index.allEntries()
+        let before = known.count
         let digests = try await knownDigests(index)
         print("index holds \(before) books; rebuilding from \(library.root.path)")
 
         let started = Date()
         let rebuilder = IndexRebuilder(makeHasher: PortableSHA256Hasher.factory)
-        let result = try rebuilder.rebuild(library, knownDigests: digests) { scanned, folder in
+        let folders = Dictionary(known.map { ($0.id, $0.folder) }, uniquingKeysWith: { first, _ in first })
+        let result = try rebuilder.rebuild(library, knownDigests: digests, knownFolders: folders) {
+            scanned, folder in
             if scanned % 1_000 == 0 { print("  \(scanned) · \(folder)") }
         }
-
-        try await index.eraseAll()
-        // The tree before the books, and every path any book named made sure
-        // of. The index resolves a book's shelf paths against the shelves it
-        // holds and skips what it cannot find, so saving the books first files
-        // every one of them nowhere. A path `library.json` has lost — a backup
-        // restored without the `.shelf` folder — is created rather than
-        // dropped: the book said where it stands, and the folder is the truth.
-        var tree = ShelfTree(descriptor.shelves)
-        for path in result.shelfPathsSeen.sorted() { _ = tree.ensure(path: path) }
-        try await index.saveShelves(tree.shelves)
-        // The columns' definitions travel with the tree and for the same
-        // reason: `library.json` is the authority for both shapes, and the
-        // index is a cache of them. Without this a rebuild leaves every column
-        // named after its own label, because a book's OPF carries the values
-        // and never the names — which is what a proof run found.
-        try await index.saveCustomColumns(descriptor.customColumns)
-        descriptor.shelves = tree.shelves
-
-        for batch in result.entries.chunked(into: 500) {
-            try await index.save(batch)
-        }
-        // After the books, same as the app: an author has no row until a
-        // book claims one.
-        try await index.applyAuthorSortOverrides(descriptor.authorSortOverrides)
-        descriptor.nextBookNumber = max(descriptor.nextBookNumber, result.highestNumber + 1)
-        try library.write(descriptor)
+        let stored = try await IndexRebuilder.store(
+            result, in: library, descriptor: descriptor, index: index)
 
         let after = try await index.count()
         let shelved = try await index.totals().notOnAnyShelf
         print("")
         print("rebuilt in \(ImportReport.duration(Date().timeIntervalSince(started)))")
-        print("  shelves: \(tree.shelves.count); books on one: \(after - shelved)")
+        print("  shelves: \(stored.shelves.count); books on one: \(after - shelved)")
         print("  before: \(before) books")
         print("  after:  \(after) books")
         print("  folders with no readable book: \(result.unreadableFolders.count)")
         print("  books whose metadata came from the file rather than an OPF: \(result.withoutOPF.count)")
         for folder in result.unreadableFolders.prefix(10) { print("    \(folder)") }
+        for double in result.duplicateFolders {
+            print("  left out, the same book as \(double.kept): \(double.folder)")
+        }
         // An index that was empty before is not a disagreement: that is what
         // "the index was deleted" looks like, and rebuilding it is the point.
         // Saying MISMATCH there taught the proof run to ignore the word.

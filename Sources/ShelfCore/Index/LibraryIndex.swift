@@ -88,6 +88,9 @@ public final class LibraryIndex: Sendable {
         /// The reason is carried, not swallowed: "cannot open the index" alone
         /// tells whoever reads it nothing they can act on.
         case cannotOpen(String, reason: String)
+        /// The same, when the file itself is broken. Told apart because only
+        /// this one is put right by building a new index (`IndexOpening`).
+        case damaged(String, reason: String)
     }
 
     /// Opens – or creates – the index of a library.
@@ -101,10 +104,25 @@ public final class LibraryIndex: Sendable {
             // rolls back. The index being rebuildable is the second net.
             configuration.foreignKeysEnabled = true
             let onDisk = try DatabasePool(path: library.indexURL.path, configuration: configuration)
+            try Self.refuseDamage(in: onDisk)
             try IndexSchema.migrator.migrate(onDisk)
             pool = onDisk
+        } catch let error as DatabaseError
+            where [.SQLITE_CORRUPT, .SQLITE_NOTADB].contains(error.resultCode.primaryResultCode)
+        {
+            throw Failure.damaged(library.name, reason: "\(error)")
         } catch {
             throw Failure.cannotOpen(library.name, reason: "\(error)")
+        }
+    }
+
+    /// Looks through the whole file once. SQLite opens a database whose first
+    /// page is fine and finds the broken one when a query happens to need it —
+    /// in the middle of an import, or never, with books missing from a list.
+    private static func refuseDamage(in database: any DatabaseWriter) throws {
+        let verdict = try database.read { try String.fetchOne($0, sql: "PRAGMA quick_check(1)") }
+        guard verdict == "ok" else {
+            throw DatabaseError(resultCode: .SQLITE_CORRUPT, message: verdict)
         }
     }
 
@@ -1029,15 +1047,17 @@ public final class LibraryIndex: Sendable {
     }
 
     public func saveCustomColumns(_ columns: [CalibreCustomColumn]) async throws {
-        try await pool.write { database in
-            for column in columns {
-                try database.execute(
-                    sql: """
-                        INSERT INTO custom_columns (id, label, name, kind) VALUES (?, ?, ?, ?)
-                        ON CONFLICT(id) DO UPDATE SET name = excluded.name, kind = excluded.kind
-                        """,
-                    arguments: [column.label, column.label, column.name, column.kind.rawValue])
-            }
+        try await pool.write { try Self.write(columns, in: $0) }
+    }
+
+    private static func write(_ columns: [CalibreCustomColumn], in database: Database) throws {
+        for column in columns {
+            try database.execute(
+                sql: """
+                    INSERT INTO custom_columns (id, label, name, kind) VALUES (?, ?, ?, ?)
+                    ON CONFLICT(id) DO UPDATE SET name = excluded.name, kind = excluded.kind
+                    """,
+                arguments: [column.label, column.label, column.name, column.kind.rawValue])
         }
     }
 
@@ -1051,11 +1071,13 @@ public final class LibraryIndex: Sendable {
     /// reused, untouched, for every later book by the same person.
     public func applyAuthorSortOverrides(_ overrides: [String: String]) async throws {
         guard !overrides.isEmpty else { return }
-        try await pool.write { database in
-            for (name, sortForm) in overrides {
-                try database.execute(
-                    sql: "UPDATE authors SET name_sort = ? WHERE name = ?", arguments: [sortForm, name])
-            }
+        try await pool.write { try Self.apply(overrides, in: $0) }
+    }
+
+    private static func apply(_ overrides: [String: String], in database: Database) throws {
+        for (name, sortForm) in overrides {
+            try database.execute(
+                sql: "UPDATE authors SET name_sort = ? WHERE name = ?", arguments: [sortForm, name])
         }
     }
 
@@ -1070,29 +1092,30 @@ public final class LibraryIndex: Sendable {
     }
 
     public func saveShelves(_ shelves: [Shelf]) async throws {
-        try await pool.write { database in
-            let wanted = shelves.map(\.id.uuidString)
-            // `ON DELETE CASCADE` on `parent_id` takes the children with it, and
-            // on `book_shelves` it takes the memberships – which is right: a
-            // shelf that is gone holds no books. What the books' own OPFs say is
-            // untouched; the caller rewrites those, or does not.
+        try await pool.write { try Self.write(shelves, in: $0) }
+    }
+
+    private static func write(_ shelves: [Shelf], in database: Database) throws {
+        // A child before its parent would violate the foreign key.
+        let ordered = ShelfTree(shelves).parentsFirst
+        let wanted = ordered.map(\.id.uuidString)
+        // `ON DELETE CASCADE` on `parent_id` takes the children with it, and
+        // on `book_shelves` it takes the memberships – which is right: a
+        // shelf that is gone holds no books. What the books' own OPFs say is
+        // untouched; the caller rewrites those, or does not.
+        try database.execute(
+            sql: "DELETE FROM shelves WHERE id NOT IN (\(databaseQuestionMarks(count: wanted.count)))",
+            arguments: StatementArguments(wanted.isEmpty ? [""] : wanted))
+        for shelf in ordered {
             try database.execute(
-                sql: "DELETE FROM shelves WHERE id NOT IN (\(databaseQuestionMarks(count: wanted.count)))",
-                arguments: StatementArguments(wanted.isEmpty ? [""] : wanted))
-            // Children first would violate the foreign key; parents first is
-            // the order a tree has to be written in.
-            let ordered = shelves.sorted { ($0.parentID == nil ? 0 : 1) < ($1.parentID == nil ? 0 : 1) }
-            for shelf in ordered {
-                try database.execute(
-                    sql: """
-                        INSERT INTO shelves (id, name, parent_id, position) VALUES (?, ?, ?, ?)
-                        ON CONFLICT(id) DO UPDATE SET
-                            name = excluded.name, parent_id = excluded.parent_id, position = excluded.position
-                        """,
-                    arguments: [
-                        shelf.id.uuidString, shelf.name, shelf.parentID?.uuidString, shelf.position,
-                    ])
-            }
+                sql: """
+                    INSERT INTO shelves (id, name, parent_id, position) VALUES (?, ?, ?, ?)
+                    ON CONFLICT(id) DO UPDATE SET
+                        name = excluded.name, parent_id = excluded.parent_id, position = excluded.position
+                    """,
+                arguments: [
+                    shelf.id.uuidString, shelf.name, shelf.parentID?.uuidString, shelf.position,
+                ])
         }
     }
 
@@ -1119,20 +1142,42 @@ public final class LibraryIndex: Sendable {
 
     // MARK: Rebuilding
 
-    /// Empties every table. Used by `IndexRebuilder` before it walks the
-    /// folders – a rebuild that merged into what was there could not remove a
-    /// book somebody deleted in the Finder.
+    /// Puts a rebuild's result in place of everything the index holds.
     ///
-    /// Shelves are kept by the rebuilder, which reads them back out of
-    /// `library.json` and the OPFs; this call does not decide that.
-    public func eraseAll() async throws {
+    /// **One transaction.** Emptying and filling used to be separate writes, and
+    /// one that failed in between left a library showing no books at all. Now a
+    /// failure leaves the index as it was.
+    ///
+    /// The order is not free: the shelves before the books, because a book's
+    /// paths are resolved against the shelves that are there and skipped
+    /// otherwise; the columns' definitions with them, because a book's OPF
+    /// carries the values and never the names; the authors' sort forms last,
+    /// because an author has no row until a book claims one.
+    public func replaceAll(
+        with entries: [LibraryEntry], shelves: [Shelf], customColumns: [CalibreCustomColumn] = [],
+        authorSortOverrides: [String: String] = [:]
+    ) async throws {
         try await pool.write { database in
-            for table in [
-                "book_shelves", "book_tags", "book_authors", "identifiers", "formats",
-                "custom_values", "device_books", "search", "books", "authors", "series", "tags", "shelves",
-            ] {
-                try database.execute(sql: "DELETE FROM \(table)")
-            }
+            try Self.eraseAll(in: database)
+            try Self.write(shelves, in: database)
+            try Self.write(customColumns, in: database)
+            for entry in entries { try Self.write(entry, in: database) }
+            try Self.apply(authorSortOverrides, in: database)
+        }
+    }
+
+    /// Empties every table. A rebuild that merged into what was there could not
+    /// remove a book somebody deleted in the Finder.
+    public func eraseAll() async throws {
+        try await pool.write { try Self.eraseAll(in: $0) }
+    }
+
+    private static func eraseAll(in database: Database) throws {
+        for table in [
+            "book_shelves", "book_tags", "book_authors", "identifiers", "formats",
+            "custom_values", "device_books", "search", "books", "authors", "series", "tags", "shelves",
+        ] {
+            try database.execute(sql: "DELETE FROM \(table)")
         }
     }
 

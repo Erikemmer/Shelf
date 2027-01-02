@@ -150,8 +150,10 @@ Full schema: [docs/DATA-MODEL.md](DATA-MODEL.md).
 1. `LibraryModel.open(url:)` takes security-scoped access through
    `RecentLibrariesStore`, then `Library.open` reads `library.json` and refuses
    a library written by a newer Shelf.
-2. `LibraryIndex(library:)` opens `.shelf/library.sqlite` as a `DatabasePool`
-   (WAL) and runs the migrations.
+2. `IndexOpening.open` opens `.shelf/library.sqlite` as a `DatabasePool` (WAL),
+   checks the file with `PRAGMA quick_check` and runs the migrations. A damaged
+   one is renamed to `library.sqlite.damaged-<date>` and a new one made. When the
+   index is empty and there are book folders, step 4 is followed by a rebuild.
 3. `CoverDiskCache.cachedBookIDs()` lists which books have a cached cover — one
    directory read, which is what answers "Missing Cover" without a stat per book.
 4. `LibraryModel.reload()` reads everything the window shows in one pass: all
@@ -380,11 +382,17 @@ and what it moves goes to the Trash.
 
 ## Data flow: rebuilding the index
 
-`Library ▸ Rebuild Index from Folders` runs `IndexRebuilder` on a detached task,
-erases the index and writes what the walk found. Digests are reused for files
+`Library ▸ Rebuild Index from Folders` runs `IndexRebuilder` on a detached task
+and hands what the walk found to `IndexRebuilder.store`, which replaces the
+index in one transaction (`LibraryIndex.replaceAll`) and then writes
+`library.json`. A failure leaves both as they were. It runs in the line of
+`PendingWrites`, after the edits still being written, and the window is locked
+meanwhile (`LibraryModel.isRebuilding`). Digests are reused for files
 whose size and modification date are unchanged, so a rebuild is not a re-hash of
 the whole library. Folders that hold no readable book are *reported*, never
-removed. This is the proof behind [ADR 0001](adr/0001-folder-is-the-truth.md) and
+removed, and so are folders with the UUID of a book that is in another folder:
+the folder the index already had stays the book's.
+This is the proof behind [ADR 0001](adr/0001-folder-is-the-truth.md) and
 it is what makes the index safe to treat as a cache.
 
 **The order matters, and silently.** The shelf tree is written *before* the
@@ -394,7 +402,8 @@ of them nowhere without an error
 ([ADR 0008](adr/0008-shelves-membership-in-the-book-hierarchy-in-library-json.md)).
 A path that `library.json` has lost — a backup restored without its `.shelf`
 folder — is *created* from what the books say, because the book said where it
-stands and the folder is the truth.
+stands and the folder is the truth. Within the tree a parent goes before its
+children on every level (`ShelfTree.parentsFirst`), or the foreign key refuses.
 
 ## Data flow: shelves
 
